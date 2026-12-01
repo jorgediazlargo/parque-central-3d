@@ -20,16 +20,18 @@ export async function apply(ctx){
   chairs(ctx,THREE);
   deskWall(ctx,THREE);
   decor(ctx,THREE);
+  // The arched M3 between the stubs (app.js, «Arco del despacho con tabique»), last: the plan's screen keeps its grain.
+  screen(ctx,THREE,'Estudio arco','Mampara estudio en arco');
 }
 
 // --- Screen -------------------------------------------------------------------------
-function screen(ctx,THREE){
-  const study=ctx.doors?.find(d=>d.name==='Estudio');if(!study)return;
+function screen(ctx,THREE,doorName='Estudio',screenName='Mampara estudio'){
+  const study=ctx.doors?.find(d=>d.name===doorName),fixed=ctx.scene.getObjectByName(screenName);if(!study||!fixed)return;
   let frame=null;
   for(const g of study.groups)g.traverse(o=>{if(!frame&&o.isMesh&&o.material?.visible!==false&&!o.material.transparent)frame=o.material;});
   if(!frame)return;
   const groups=[...study.groups];
-  for(const o of ctx.scene.children)if(o.isGroup&&!groups.includes(o)&&o.children.some(c=>c.material===frame))groups.push(o);
+  groups.push(fixed);
 
   // Oak profiles of render 4: mid oak, satin, light enough to read as timber against
   // the plaster (the bronze-dark profiles read as a wireframe). Vertex shade: the faces
@@ -76,7 +78,7 @@ function screen(ctx,THREE){
   const rect=(w,h)=>{const s=new THREE.Shape();s.moveTo(-w/2,-h/2);s.lineTo(w/2,-h/2);s.lineTo(w/2,h/2);s.lineTo(-w/2,h/2);s.lineTo(-w/2,-h/2);return s;};
   const bar=(w,h,d)=>{const g=extrudeShape(rect(w,h),d,bevel(w,h));memberUv(THREE,g,h>=w?'v':'h');return g;};
   // Door opening in the fixed screen's own x (it runs south from fixedStudy[0]).
-  const z0=ctx.data.fixedStudy[0][1],doorFrom=Math.min(study.a[1],study.b[1])-z0,doorTo=Math.max(study.a[1],study.b[1])-z0;
+  const z0=fixed.position.z,doorFrom=Math.min(study.a[1],study.b[1])-z0,doorTo=Math.max(study.a[1],study.b[1])-z0;
   for(const g of groups){
     const parts=[],drop=[];
     // Paired stiles leave a 5 mm slot: a recessed dark web fills it, as the shadow

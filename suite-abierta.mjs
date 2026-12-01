@@ -65,7 +65,7 @@ export function createSuiteAbierta(THREE,{scene,staticMeshes,data,doors,fronts,c
   // The bedroom/estudio partition (x 3,091-3,192) ends against the block: its end face stays.
   const keepFace=()=>false;
   // The study screen (app.js 'Mampara estudio') stands inside the partition's box: never carved.
-  const skip=o=>{for(let n=o;n;n=n.parent){if(n===group||n.userData.door||n.userData.frontGroup||n.name==='Mampara estudio')return true;}return false;};
+  const skip=o=>{for(let n=o;n;n=n.parent){if(n===group||n.userData.door||n.userData.frontGroup||n.name.startsWith('Mampara estudio'))return true;}return false;};
   const users=new Map();scene.traverse(o=>{if(o.isMesh)users.set(o.geometry,(users.get(o.geometry)||0)+1);});
   scene.updateMatrixWorld(true);
   const A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),n=new THREE.Vector3(),box=new THREE.Box3();
@@ -207,7 +207,8 @@ export function createSuiteAbierta(THREE,{scene,staticMeshes,data,doors,fronts,c
   const polysOf=v=>{const z1=LINES[v],z0=z1-LATTICE.lath,dz=tubDz(z1);
     return [[[BLOCK.x0,z0],[BLOCK.x1,z0],[BLOCK.x1,z1],[BLOCK.x0,z1]],...(tubCollider?[tubCollider.poly.map(([x,z])=>[x,z+dz])]:[])];};
 
-  const state={on:'',group,moved:moved.length,lathGap:gap,polys:[],
+  // partition/ends: app.js studyScreen shows the partition again (and drops the skins) for «Arco del despacho con tabique».
+  const state={on:'',partition,ends,group,moved:moved.length,lathGap:gap,polys:[],
     // Where the visitor must not stand when the option changes: the new pieces when it turns
     // on, the block and the tub's own place when it turns off.
     // With its own bake (scripts/bake_abierto.py) the floor carries the tub's shadow: no decal of its own.

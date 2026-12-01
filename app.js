@@ -15,8 +15,8 @@ import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=98fd675c87';
 import {createVitrinas} from './vitrinas.mjs?v=1913e68244';
 import {createChimeneas} from './chimenea.mjs?v=f5fe79aeab';
-import {createSuiteAbierta,fitChart,inBlock} from './suite-abierta.mjs?v=06f00080ff';
-import {createEstudioArco} from './estudio-arco.mjs?v=a31b10f39f';
+import {createSuiteAbierta,fitChart,inBlock} from './suite-abierta.mjs?v=e5e99d6b62';
+import {createEstudioArco} from './estudio-arco.mjs?v=64afdcfe72';
 import {createMirrors} from './mirrors.mjs?v=c517e7a7e7';
 import {applyVertexLight} from './vertex-light.mjs?v=aeaf44f130';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
@@ -35,8 +35,8 @@ let touchVector=[0,0],touchLook=null,dragLook=null,audioCtx,noticeTimer,roomTime
 const mobile=matchMedia('(pointer:coarse)').matches,eyeHeights=[1.69,1.2,.95];
 let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
-const settings={sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches,night:false,lamps:true,fullscreen:true,fireplace:'',suiteOpen:'',studyArch:false,noKitchenDoor:false,eye:1.69};
-try{const saved=JSON.parse(localStorage.getItem('parque-preferences')||'{}');for(const key of ['night','lamps','fullscreen','fireplace','suiteOpen','studyArch','noKitchenDoor','eye'])if(key in saved)settings[key]=saved[key];}catch{}
+const settings={sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches,night:false,lamps:true,fullscreen:true,fireplace:'',suiteOpen:'',studyArch:false,studyWall:false,noKitchenDoor:false,eye:1.69};
+try{const saved=JSON.parse(localStorage.getItem('parque-preferences')||'{}');for(const key of ['night','lamps','fullscreen','fireplace','suiteOpen','studyArch','studyWall','noKitchenDoor','eye'])if(key in saved)settings[key]=saved[key];}catch{}
 // Salón: '' (the plan) or 'baja'.
 // Only the low fireplace is left (18/11/2026): a saved long or short one (or the old checkbox) opens it.
 settings.fireplace=settings.fireplace===true||['larga','corta','baja'].includes(settings.fireplace)?'baja':'';
@@ -52,6 +52,9 @@ settings.suiteOpen=settings.suiteOpen==='tabique'?'tabique':settings.suiteOpen?'
 const SUITE_BAKE={a3:'abierto',tabique:'abiertoTabique'};   // house-light.json entries (bake_abierto.py)
 // ?arco=1 opens with the study in an arch, no glass screen and the bench back (estudio-arco.mjs), ?arco=0 as in the plan.
 {const q=new URLSearchParams(location.search).get('arco');if(q!==null)settings.studyArch=q!=='0';}
+// ?tabique=1 opens with the study's arched screen M3 as it was until 18/11/2026: 3,00 x 2,20 between two plaster
+// stubs of 30 cm under a lintel (the bake's own partition, shown again), ?tabique=0 as in the plan.
+{const q=new URLSearchParams(location.search).get('tabique');if(q!==null)settings.studyWall=q!=='0';}
 // ?chimenea=1 (or any value but 0) opens with the fireplace, ?chimenea=0 without.
 // ?puertacocina=0 opens with the kitchen's glass screen (M1) taken away, ?puertacocina=1 with it.
 {const q=new URLSearchParams(location.search).get('puertacocina');if(q!==null)settings.noKitchenDoor=q==='0';}
@@ -63,8 +66,8 @@ const SUITE_BAKE={a3:'abierto',tabique:'abiertoTabique'};   // house-light.json 
 const savePreferences=()=>{try{localStorage.setItem('parque-preferences',JSON.stringify(settings));}catch{}};
 // Footstep sound and the gentle bob are always on (no menu option since 19/11/2026); the bob
 // still stays off when the system asks for reduced motion.
-for(const key of ['night','lamps','fullscreen','studyArch','noKitchenDoor']) {
-  $(key).checked=settings[key];$(key).onchange=()=>{settings[key]=$(key).checked;savePreferences();if(key==='night'||key==='lamps')setLight();if(key==='suiteOpen')setSuiteOpen(settings.suiteOpen);if(key==='studyArch')setStudyArch(settings.studyArch);if(key==='noKitchenDoor')setKitchenDoor(!settings.noKitchenDoor);if(key==='fullscreen'&&!settings.fullscreen)screenMode.exit();};
+for(const key of ['night','lamps','fullscreen','studyArch','studyWall','noKitchenDoor']) {
+  $(key).checked=settings[key];$(key).onchange=()=>{settings[key]=$(key).checked;savePreferences();if(key==='night'||key==='lamps')setLight();if(key==='suiteOpen')setSuiteOpen(settings.suiteOpen);if(key==='studyArch')setStudyArch(settings.studyArch);if(key==='studyWall')setStudyWall(settings.studyWall);if(key==='noKitchenDoor')setKitchenDoor(!settings.noKitchenDoor);if(key==='fullscreen'&&!settings.fullscreen)screenMode.exit();};
 }
 $('eye').value=String(eye);$('eyeMeta').textContent=eyeMeta();
 $('suiteOpen').value=settings.suiteOpen;
@@ -104,7 +107,7 @@ function notice(text){$('notice').textContent=text;$('notice').classList.add('vi
 const terraceDay={value:1};
 // Dormitorio abierto al baño (suite-abierta.mjs): oak to the palillería, and the floor's baked
 // light where the central block stood taken from charts fitted at load (floorBakedFix).
-const suiteOpen={value:0},suiteLine={value:-4.75},suiteBaked={value:0},studyArch={value:0},floorFix={value:0},floorFixA={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixB={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixC={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixL={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixR={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixD={value:[new THREE.Vector3(),new THREE.Vector3()]};
+const studyWallOn={value:0},suiteOpen={value:0},suiteLine={value:-4.75},suiteBaked={value:0},studyArch={value:0},floorFix={value:0},floorFixA={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixB={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixC={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixL={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixR={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixD={value:[new THREE.Vector3(),new THREE.Vector3()]};
 const porcelainMap={value:null},porcelainRough={value:null},vestidorStone={value:0},recibidorCal={value:0},crosscutNormal={value:null},plasterMap={value:null},plasterNormal={value:null},limeMask={value:null},limeBox={value:new THREE.Vector4(0,0,1,1)};
 const PLASTER_TILE=.75;  // metres per plaster.webp tile (style_textures.py)
 // Clear glass: a faint tinted body, reflections (box-projected room probes) at full
@@ -135,7 +138,7 @@ function glassMaterial(){
 // (x 3,091-3,192: its stubs and lintel are gone in both versions, the M3 screen runs pillar to block)
 // the floor takes the bedroom's light 9 cm west of it (L) and the study's 9 cm east (R), blended across.
 // With the open bedroom's own bake loaded (suiteBaked, scripts/bake_abierto.py) none of the suite's fixes apply.
-const FLOOR_FIX=`uniform float suiteOpen,suiteLine,suiteBaked,studyArch,floorFix;uniform vec3 floorFixA[2],floorFixB[2],floorFixC[2],floorFixL[2],floorFixR[2],floorFixD[2];
+const FLOOR_FIX=`uniform float suiteOpen,suiteLine,suiteBaked,studyArch,studyWallOn,floorFix;uniform vec3 floorFixA[2],floorFixB[2],floorFixC[2],floorFixL[2],floorFixR[2],floorFixD[2];
 vec4 floorBakedSample(sampler2D page0,sampler2D page1,vec3 c[2],vec2 p){
   vec2 uv=vec2(dot(c[0],vec3(p,1.0)),dot(c[1],vec3(p,1.0)));
   vec4 s=uv.x<1.0?texture2D(page0,uv):texture2D(page1,uv-vec2(1.0,0.0));return vec4(s.rgb*s.a,1.0);
@@ -146,7 +149,7 @@ vec4 floorAcross(sampler2D page0,sampler2D page1,vec2 p){
 }
 vec4 floorBakedFix(vec4 rgbm,sampler2D page0,sampler2D page1,vec2 p){
   if(floorFix<.5)return rgbm;
-  if(p.x>3.0&&p.x<3.283&&p.y>-9.51&&p.y<-5.91&&(max(suiteOpen,studyArch)>.5||p.y<-9.06||p.y>-6.36)&&!(suiteBaked>.5&&studyArch<.5)){
+  if(p.x>3.0&&p.x<3.283&&p.y>-9.51&&p.y<-5.91&&(max(suiteOpen,studyArch)>.5||p.y<-9.06||p.y>-6.36)&&!(suiteBaked>.5&&studyArch<.5)&&studyWallOn<.5){
     // Without the open bedroom only the stubs' footprint (and 15 cm round it) changes.
     float w=smoothstep(3.0,3.06,p.x)*(1.0-smoothstep(3.223,3.283,p.x))*smoothstep(-9.51,-9.48,p.y)
       *max(max(suiteOpen,studyArch),1.0-smoothstep(-9.21,-9.06,p.y)+smoothstep(-6.36,-6.21,p.y));
@@ -294,7 +297,7 @@ function material(color,kind,roughness=.7){
         // H01 pavements: oak planks (no herringbone) in bedrooms, the play room, their
         // hall and the closet beside the kitchen; 120 cm porcelain at 45° elsewhere.
         shader.uniforms.porcelainMap=porcelainMap;shader.uniforms.vestidorStone=vestidorStone;shader.uniforms.porcelainRough=porcelainRough;
-        Object.assign(shader.uniforms,{suiteOpen,suiteLine,suiteBaked,studyArch,floorFix,floorFixA,floorFixB,floorFixC,floorFixL,floorFixR,floorFixD});
+        Object.assign(shader.uniforms,{suiteOpen,suiteLine,suiteBaked,studyArch,studyWallOn,floorFix,floorFixA,floorFixB,floorFixC,floorFixL,floorFixR,floorFixD});
         shader.fragmentShader='uniform sampler2D porcelainMap,porcelainRough;\nuniform float vestidorStone;\nfloat floorRect(vec2 p,vec4 r){return step(r.x,p.x)*step(p.x,r.z)*step(r.y,p.y)*step(p.y,r.w);}\n'+FLOOR_FIX+shader.fragmentShader;
         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
           vec2 floorAt=houseWorld.xz;
@@ -533,19 +536,20 @@ function box(group,w,h,d,x,y,z,mat){
 // wide as their 180° swing allows: each folds back onto its fixed pane and stops at the outer
 // jamb, so leaf = fixed pane = (3,60 - 2 x 0,035) / 4 -> 0,88 (a 1,76 m opening).
 const STUDY={frame:.035,stile:.026,depth:.045,rails:[.78,1.87],height:2.55,leafWidth:.88,side:.11,radius:.30};
-const STUDY_SPAN=[-9.51008,-5.90989];   // z of the pillar's face and the block's (house.json colliders)
+const STUDY_SPAN=[-9.51008,-5.90989];
+const STUDY_WALL_HEIGHT=2.20;           // the arched M3 between the stubs (?tabique=1), under the lintel   // z of the pillar's face and the block's (house.json colliders)
 const studyFrame=material('#ffffff','wood',.55);
 function studyPanel(group,width,height){
   const {stile,depth,rails}=STUDY;
   box(group,width-.02,height-.02,.010,width/2,height/2,0,mats.glass);
   for(const x of [stile/2,width-stile/2])box(group,stile,height,depth,x,height/2,0,studyFrame);
   // The fixed panes' top rail (STUDY.height - side) runs on across the leaves.
-  for(const y of [.015,...rails,STUDY.height-STUDY.side,height-.015])box(group,width,.032,depth,width/2,y,0,studyFrame);
+  for(const y of [.015,...rails,STUDY.height-STUDY.side,height-.015].filter(y=>y<=height-.015))box(group,width,.032,depth,width/2,y,0,studyFrame);
   // G06 draws no pull on the M3 leaves.
 }
 function leaf(width,height,glass,door){
   const group=new THREE.Group();
-  if(glass&&door?.name==='Estudio')studyPanel(group,width,height);
+  if(glass&&(door?.name==='Estudio'||door?.name==='Estudio arco'))studyPanel(group,width,height);
   else if(door?.finish==='mirror'){
     // M2 (G05): mirror leaf in a slim Rimex bronze frame, the same on both faces.
     box(group,width-.03,height-.03,.012,width/2,height/2,0,mats.mirrorLeaf);
@@ -620,10 +624,15 @@ function setupDoors(){
     piece(w,h,w/2,h/2);piece(w,h,L-w/2,h/2);piece(L-2*w,w,L/2,h-w/2);piece(L-2*w,w,L/2,w/2);
     scene.add(g);runtimeObjects.push(g);
   }
-  const [a,b]=data.fixedStudy,g=new THREE.Group(),length=Math.hypot(b[0]-a[0],b[1]-a[1]);g.name='Mampara estudio';
+  studyScreenGroup('Mampara estudio',data.fixedStudy,'Estudio',STUDY.height);
+  // ?tabique=1 (menu «Arco del despacho con tabique»): M3 as before 18/11/2026, 3,00 x 2,20 between the stubs; hidden until chosen.
+  if(data.fixedStudyArco)studyScreenGroup('Mampara estudio en arco',data.fixedStudyArco,'Estudio arco',STUDY_WALL_HEIGHT).visible=false;
+}
+function studyScreenGroup(name,span,doorName,h){
+  const [a,b]=span,g=new THREE.Group(),length=Math.hypot(b[0]-a[0],b[1]-a[1]);g.name=name;
   g.position.set(a[0],0,a[1]);g.rotation.y=-Math.atan2(b[1]-a[1],b[0]-a[0]);scene.add(g);runtimeObjects.push(g);
-  const study=doors.find(d=>d.name==='Estudio'),along=p=>((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/length;
-  const {frame:f,stile,depth,rails,height:h,side,radius:r}=STUDY,doorFrom=along(study.a),doorTo=along(study.b);
+  const study=doors.find(d=>d.name===doorName),along=p=>((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/length;
+  const {frame:f,stile,depth,rails,side,radius:r}=STUDY,doorFrom=along(study.a),doorTo=along(study.b);
   const extrude=(shape,z=0,mat=studyFrame,d=depth)=>{
     const geo=new THREE.ExtrudeGeometry(shape,{depth:d,bevelEnabled:false,curveSegments:24});geo.translate(0,0,z-d/2);
     const o=new THREE.Mesh(geo,mat);o.castShadow=mat!==mats.glass;o.receiveShadow=true;g.add(o);return o;
@@ -652,6 +661,7 @@ function setupDoors(){
     box(g,x1-x0,stile,depth,(x0+x1)/2,h-side,0,studyFrame);
   }
   g.traverse(o=>{if(o.isMesh)staticMeshes.push(o);});
+  return g;
 }
 // Every texture the scene draws with goes to the GPU now (while the GPU process compiles
 // the programs) rather than during the first capture. Same data: only the time changes.
@@ -722,7 +732,7 @@ async function initScene(buffer,bake){
     scene.add(mirror);staticMeshes.push(mirror);
     // The mirror draws the house a second time (rooms/bano.mjs): only while a line of sight reaches it.
     // With the bedroom open to the bath (suite-abierta.mjs) the central block is not in the way.
-    const walls=kitchenColliders(data).filter(c=>WALL_NAMES.test(c.name)),sight=mirrorSight(m,walls.map(c=>c.poly)),openSight=mirrorSight(m,walls.filter(c=>!inBlock(c)).map(c=>c.poly));
+    const walls=kitchenColliders(data).filter(c=>WALL_NAMES.test(c.name)&&!c.studyWall),sight=mirrorSight(m,walls.map(c=>c.poly)),openSight=mirrorSight(m,walls.filter(c=>!inBlock(c)).map(c=>c.poly));
     mirror.userData.inSight=cam=>{const e=cam.matrixWorld.elements;return (suite?.on?openSight:sight).visible([e[12],e[14]],opaqueDoorPolys());};
     // M2: the mirror leaves on either side of the vanity are coplanar with its mirror. A
     // closed leaf joins the reflection (the probes alone left them a dark grey); an
@@ -906,11 +916,41 @@ async function suiteLight(){
 // instead of the C9 joinery, a plaster arch with the desk, two drawer units and two iMacs.
 let arco=null;
 // M3 goes with either option (the open bedroom or the arch): its fixed panes, its leaves and their colliders.
+// «Arco del despacho con tabique» (?tabique=1, only with neither of those): the arched M3 of 3,00 x 2,20 between the
+// two 30 cm stubs under the lintel, as until 18/11/2026. The stubs and the lintel are the bake's own (suite-abierta.mjs
+// carves them out at load, `partition`): shown again, with their colliders; the pillar's and block's skins go.
 function studyScreen(){
-  const off=!!(suite?.on||arco?.on),screen=scene.getObjectByName('Mampara estudio');
-  if(screen)screen.visible=!off;
-  for(const d of doors)if(d.name==='Estudio'){d.active=!off;for(const g of d.groups)g.visible=!off;if(off)d.t=d.goal=0;}
-  for(const c of kitchenColliders(data))if(c.name==='Vidrio fijo estudio')c.off=off;
+  const off=!!(suite?.on||arco?.on),wall=!off&&!!settings.studyWall&&!!suite?.partition;
+  const screen=scene.getObjectByName('Mampara estudio'),old=scene.getObjectByName('Mampara estudio en arco');
+  if(screen)screen.visible=!off&&!wall;
+  if(old)old.visible=wall;
+  for(const d of doors)if(d.name==='Estudio'||d.name==='Estudio arco'){
+    const on=d.name==='Estudio'?!off&&!wall:wall;
+    const was=d.active!==false;d.active=on;for(const g of d.groups)g.visible=on;
+    if(on!==was){d.t=d.goal=0;placeDoor(d,0);}
+  }
+  for(const c of kitchenColliders(data)){
+    if(c.name==='Vidrio fijo estudio')c.off=off||wall;
+    else if(c.name==='Vidrio fijo estudio arco'||c.studyWall)c.off=!wall;
+  }
+  for(const m of suite?.partition||[])m.visible=wall;
+  if(suite?.ends)suite.ends.visible=!wall;
+  studyWallOn.value=wall?1:0;
+  return wall;
+}
+// The pieces that close round the visitor when the partition comes back: stubs, old panes, old leaves (closed).
+function studyWallPolys(){
+  const d=doors.find(d=>d.name==='Estudio arco');
+  return kitchenColliders(data).filter(c=>c.studyWall||c.name==='Vidrio fijo estudio arco').map(c=>c.poly).concat(d?doorSegments(d,0).map(([a,b])=>footprint(a,b)):[]);
+}
+function setStudyWall(on){
+  timeSwitch=timeSwitch.then(()=>{
+    if(!ready||!suite)return;
+    if(on&&!suite.on&&!arco?.on&&studyWallPolys().some(p=>overlaps(player,physics.radius,p))){player=[2.55,-7.71];camera.position.set(player[0],eye,player[1]);}
+    const wall=studyScreen();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
+    notice(on&&!wall?'El arco con tabique solo se ve con el dormitorio y el estudio según el plano':wall?'Despacho: arco con tabique':'Despacho según el plano');
+  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el despacho.');});
+  return timeSwitch;
 }
 function setStudyArch(on){
   timeSwitch=timeSwitch.then(()=>{
@@ -1098,9 +1138,13 @@ async function load(){
     data=json;
     // M3 without the partition round it (STUDY): the stubs' colliders go and the fixed panes reach the pillar and the block.
     // The leaves: full height and STUDY.leafWidth each, centred as before.
-    {const [z0,z1]=STUDY_SPAN,x=data.fixedStudy[0][0],mid=(z0+z1)/2,w=STUDY.leafWidth;data.fixedStudy=[[x,z0],[x,z1]];
-      data.colliders=data.colliders.filter(c=>!(c.name==='Tabique'&&c.poly.every(([px,pz])=>px>3.08&&px<3.20&&(pz>z0-.01&&pz<-9.20||pz>-6.22&&pz<z1+.01))));
+    // The plan's M3 as it came (fixed panes, leaves and stubs) is kept for «Arco del despacho con tabique» (?tabique=1):
+    // the stubs' colliders stay, off unless that option is on (studyScreen), and the old screen gets its own door and panes.
+    {const [z0,z1]=STUDY_SPAN,x=data.fixedStudy[0][0],mid=(z0+z1)/2,w=STUDY.leafWidth;data.fixedStudyArco=data.fixedStudy.map(p=>[...p]);data.fixedStudy=[[x,z0],[x,z1]];
+      for(const c of data.colliders)if(c.name==='Tabique'&&c.poly.every(([px,pz])=>px>3.08&&px<3.20&&(pz>z0-.01&&pz<-9.20||pz>-6.22&&pz<z1+.01)))c.studyWall=c.off=true;
+      for(const c of data.colliders.filter(c=>c.name==='Vidrio fijo estudio'))data.colliders.push({...c,poly:c.poly.map(p=>[...p]),name:'Vidrio fijo estudio arco',off:true});
       const door=data.doors.find(d=>d.name==='Estudio');
+      if(door)data.doors.push({...door,a:[...door.a],b:[...door.b],name:'Estudio arco',active:false});
       if(door){door.a=[x,mid-w];door.b=[x,mid+w];door.height=STUDY.height-STUDY.frame;}
       const panes=data.colliders.filter(c=>c.name==='Vidrio fijo estudio').sort((p,q)=>p.poly[0][1]-q.poly[0][1]);
       panes.forEach((c,i)=>{const [za,zb]=i?[mid+w,z1]:[z0,mid-w];c.poly=c.poly.map(([px,pz],k)=>[px,pz<(Math.min(...c.poly.map(p=>p[1]))+Math.max(...c.poly.map(p=>p[1])))/2?za:zb]);});}timeOfDay.night=settings.night;await initScene(buffer,bake);progress?.stage(.35);await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);progress?.stage(.5);

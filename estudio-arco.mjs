@@ -70,7 +70,7 @@ export function createEstudioArco(THREE,{scene,staticMeshes,doors,fronts,collide
   for(const f of c9)fronts.set(f,0);
   const frontGroups=c9.map(f=>f.group).filter(Boolean);
   // ---- What goes: every triangle wholly inside GONE, split from its mesh. ----
-  const skip=o=>{for(let n=o;n;n=n.parent){if(n===group||n.userData.door||n.userData.frontGroup||n.name==='Mampara estudio'||n.name==='Dormitorio abierto al baño'||n.name.startsWith('Silla estudio'))return true;}
+  const skip=o=>{for(let n=o;n;n=n.parent){if(n===group||n.userData.door||n.userData.frontGroup||n.name.startsWith('Mampara estudio')||n.name==='Dormitorio abierto al baño'||n.name.startsWith('Silla estudio'))return true;}
     return o.userData.split==='suite-abierta'||/^(Rejillas|Estor)/.test(o.name||'')||['wall','floor','ceiling'].includes(o.userData.exported?.material);};
   const hidden=[],users=new Map();
   scene.traverse(o=>{if(o.isMesh)users.set(o.geometry,(users.get(o.geometry)||0)+1);});
