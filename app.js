@@ -406,7 +406,7 @@ function material(color,kind,roughness=.7){
           diffuseColor.rgb=mix(tileColour,tileColour*.6,tileJoint);`);
       }
       if(kind==='lacquer'){
-        const [sage,cream]=['#bcc2b0','#e6e0d6'].map(c=>new THREE.Color(c));
+        const [sage,cream]=['#c6c4a6','#e6e0d6'].map(c=>new THREE.Color(c));
         shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
           float girlsRoom=step(15.78,houseWorld.x)*step(houseWorld.z,-4.80);
           float playRoom=step(13.0,houseWorld.x)*(1.0-step(15.78,houseWorld.x))*step(houseWorld.z,-4.70);

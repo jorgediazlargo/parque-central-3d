@@ -331,8 +331,61 @@ function print(ctx){
   return g;
 }
 
+// A7 (G09, 'A7 Armario dormitorio secundario'): render 7 rules here, not the plan's oak
+// veneer (owner, 1/12/2026). The carcass and its three leaves (fronts 42, 43: the pair
+// over the hanging module; 48: the shelves) become satin sage lacquer (app.js 'lacquer',
+// girls' room tint), each leaf a shaker door (6,5 cm stiles and rails standing 6 mm proud,
+// a mid rail low down at 0,84) with a 40 cm oak bar pull on its free edge centred at 1,05
+// instead of the Formani pull. Front ids from house.json (proyecto.py build order); the
+// frames and pulls carry them, so fronts.mjs swings them with their leaves.
+const A7={box:[[16.81,-.05,-5.60],[18.44,2.56,-4.90]],leaves:[42,43,48]};
+const SHAKER={T:.019,GAP:.0025,frame:.065,proud:.006,mid:.84,pull:{len:.40,y:1.05,edge:.045,w:.018,d:.016,off:.028}};
+
+function wardrobe(ctx){
+  const {THREE,data,mats,staticMeshes}=ctx;
+  // Formani pulls of the three leaves (bronze, 15 cm at 1,00).
+  ctx.removeExported({material:'bronze',box:[[16.81,.90,-5.60],[18.44,1.10,-5.525]]});
+  // Oak carcass and leaves -> lacquer, keeping their baked light where they have it.
+  const pieces=ctx.splitExported({material:'wood',box:A7.box});
+  for(const piece of pieces){
+    const baked=piece.geometry.getAttribute('uv1')&&ctx.lightmap?.material;
+    piece.material=ctx.cloneMaterial(baked?ctx.lightmap.material(mats.lacquer,'lacquer',piece.userData.exported.region):mats.lacquer);
+    piece.userData.exported={...piece.userData.exported,material:'lacquer'};
+  }
+  const {T,GAP,frame:F,proud,mid,pull}=SHAKER,frames=[],pulls=[];
+  for(const f of data.fronts.filter(f=>A7.leaves.includes(f.id))){
+    const P=new THREE.Vector3(f.pivot[0],0,f.pivot[1]),E=new THREE.Vector3(f.edge[0],0,f.edge[1]);
+    const along=E.clone().sub(P),w=along.length();along.normalize();
+    const out=new THREE.Vector3(f.out[0],0,f.out[1]),turn=Math.atan2(-along.z,along.x);
+    const [y0,y1]=f.y,a=GAP/2,b=w-GAP/2;
+    // s along the leaf from the hinge, t outwards from the carcass front, y up.
+    const box=(list,s0,s1,t0,t1,z0,z1)=>{
+      const g=new THREE.BoxGeometry(s1-s0,z1-z0,t1-t0);g.rotateY(turn);
+      const c=P.clone().addScaledVector(along,(s0+s1)/2).addScaledVector(out,(t0+t1)/2);
+      g.translate(c.x,(z0+z1)/2,c.z);
+      g.setAttribute('frontId',new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(f.id),1));
+      list.push(g);
+    };
+    const t0=T,t1=T+proud;
+    for(const s of [a,b-F])box(frames,s,s+F,t0,t1,y0,y1);                                  // stiles
+    for(const y of [y0,y1-F,mid-F/2])box(frames,a+F,b-F,t0,t1,y,y+F);                      // rails
+    // Bar pull on the free edge (s = w), on its stile: two posts and the bar.
+    const sc=w-pull.edge,ya=pull.y-pull.len/2,yb=pull.y+pull.len/2;
+    for(const y of [ya+.03,yb-.04])box(pulls,sc-.006,sc+.006,t1,t1+pull.off,y,y+.01);
+    box(pulls,sc-pull.w/2,sc+pull.w/2,t1+pull.off-.001,t1+pull.off+pull.d,ya,yb);
+  }
+  const oak=ctx.cloneMaterial(mats.wood);oak.roughness=.5;   // the house oak (render 7: natural oak bar)
+  const out=[];
+  for(const [list,material,name] of [[frames,ctx.cloneMaterial(mats.lacquer),'ninas:armario-plafones'],[pulls,oak,'ninas:armario-tiradores']]){
+    const mesh=new THREE.Mesh(mergeGeometries(list),material);mesh.name=name;
+    mesh.castShadow=mesh.receiveShadow=true;ctx.group.add(mesh);ctx.lightRuntimeObject(mesh);staticMeshes.push(mesh);out.push(mesh);
+  }
+  return {pieces:pieces.length,meshes:out};
+}
+
 export async function apply(ctx){
   const {THREE}=ctx;
+  wardrobe(ctx);
 
   // Exported mattress cloth, pillow and round cushions of both beds.
   ctx.removeExported({material:['linen','sage'],box:ZONE});
