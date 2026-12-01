@@ -14,7 +14,7 @@ import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=e7049251b3';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=98fd675c87';
 import {createVitrinas} from './vitrinas.mjs?v=1913e68244';
-import {createChimeneas} from './chimenea.mjs?v=f5fe79aeab';
+import {createChimeneas} from './chimenea.mjs?v=8d3ec78722';
 import {createSuiteAbierta,fitChart,inBlock} from './suite-abierta.mjs?v=e5e99d6b62';
 import {createEstudioArco} from './estudio-arco.mjs?v=64afdcfe72';
 import {createMirrors} from './mirrors.mjs?v=c517e7a7e7';
@@ -37,9 +37,11 @@ let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
 const settings={sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches,night:false,lamps:true,fullscreen:true,fireplace:'',suiteOpen:'',studyArch:false,studyWall:false,noKitchenDoor:false,eye:1.69};
 try{const saved=JSON.parse(localStorage.getItem('parque-preferences')||'{}');for(const key of ['night','lamps','fullscreen','fireplace','suiteOpen','studyArch','studyWall','noKitchenDoor','eye'])if(key in saved)settings[key]=saved[key];}catch{}
-// Salón: '' (the plan) or 'baja'.
-// Only the low fireplace is left (18/11/2026): a saved long or short one (or the old checkbox) opens it.
-settings.fireplace=settings.fireplace===true||['larga','corta','baja'].includes(settings.fireplace)?'baja':'';
+// Salón: '' (the plan), 'baja' (the current one) or one of the earlier ones (chimeneas-antiguas.mjs, back on
+// 1/12/2026): 'ancha', 'largaBanco', 'larga', 'corta', 'cortaAbierta', 'baja1', 'baja2'. A saved true (the old checkbox)
+// or an unknown value opens the current one, as before.
+const FIREPLACES=['baja','ancha','largaBanco','larga','corta','cortaAbierta','baja1','baja2'];
+settings.fireplace=FIREPLACES.includes(settings.fireplace)?settings.fireplace:settings.fireplace?'baja':'';
 // ?noche (or ?noche=1) opens at night, ?noche=0 by day, whatever was saved; ?luces=0 by day
 // with the artificial lights off, ?luces with them on.
 {const q=new URLSearchParams(location.search);if(q.get('noche')!==null)settings.night=q.get('noche')!=='0';if(q.get('luces')!==null)settings.lamps=q.get('luces')!=='0';}
@@ -55,10 +57,10 @@ const SUITE_BAKE={a3:'abierto',tabique:'abiertoTabique'};   // house-light.json 
 // ?tabique=1 opens with the study's arched screen M3 as it was until 18/11/2026: 3,00 x 2,20 between two plaster
 // stubs of 30 cm under a lintel (the bake's own partition, shown again), ?tabique=0 as in the plan.
 {const q=new URLSearchParams(location.search).get('tabique');if(q!==null)settings.studyWall=q!=='0';}
-// ?chimenea=1 (or any value but 0) opens with the fireplace, ?chimenea=0 without.
+// ?chimenea=1 (or any other value but 0) opens with the current fireplace, ?chimenea=<variant> (FIREPLACES) with that one, ?chimenea=0 without.
 // ?puertacocina=0 opens with the kitchen's glass screen (M1) taken away, ?puertacocina=1 with it.
 {const q=new URLSearchParams(location.search).get('puertacocina');if(q!==null)settings.noKitchenDoor=q==='0';}
-{const q=new URLSearchParams(location.search).get('chimenea');if(q!==null)settings.fireplace=q==='0'?'':'baja';}
+{const q=new URLSearchParams(location.search).get('chimenea');if(q!==null)settings.fireplace=q==='0'?'':FIREPLACES.find(v=>v.toLowerCase()===q.toLowerCase())||'baja';}
 // Altura de vista (menu): an adult 1.80 m tall (eyes at 1.69 m), or eyes at 1.20 m or 0.95 m (the girls'
 // view). ?altura=120 / ?altura=95 (centimetres of eye height; ?altura=180 the adult) forces it; a value saved
 // before (1.60, the old adult eyes) falls back to the adult. Only the camera moves: collisions are 2D, the floor is flat.
@@ -885,7 +887,7 @@ function setFireplace(variant){
     // Never close the block round the visitor: step them out to the salón side first.
     if(fireplace.polysOf(variant).some(p=>overlaps(player,physics.radius,p))){player=[9.3,-6.9];camera.position.set(player[0],eye,player[1]);}
     fireplace.set(variant);reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
-    notice(variant?'Salón con chimenea':'Salón según el plano');
+    notice(variant?'Salón · '+($('fireplace').selectedOptions[0]?.textContent||'con chimenea'):'Salón según el plano');
   }).catch(e=>{console.error(e);notice('No se ha podido cambiar el salón.');settings.fireplace=fireplace?.variant||'';$('fireplace').value=settings.fireplace;savePreferences();});
   return timeSwitch;
 }

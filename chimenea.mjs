@@ -15,6 +15,8 @@
 // block (a soft contact decal stands in) and the flames light nothing (they glow through
 // bloom). Hidden until the option is on; it then also blocks the way (polys, physics).
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
+// The earlier ones (1/12/2026, Jorge: «recupera todas las opciones de la chimenea»), built when first chosen.
+import {createChimeneaAntigua,VARIANTS as OLD} from './chimeneas-antiguas.mjs?v=4f3b294b4d';
 
 // World metres (x east, y up, z south). The column is 10.129-10.567 x -6.71/-6.17.
 const COLUMN={x0:10.129,x1:10.567,z0:-6.71,z1:-6.17};
@@ -24,14 +26,17 @@ export const VARIANTS={
   baja:{Z0:-7.254,Z1:-6.71,FIRE:{z0:-7.214,z1:-6.754}},
 };
 
-// Shown or not: set('' | 'baja').
+// One shown at a time: set('' | 'baja' | one of chimeneas-antiguas.mjs VARIANTS). The current one is
+// built at load as before; the earlier ones the first time they are chosen.
+export const NAMES=['baja',...Object.keys(OLD)];
 export function createChimeneas(THREE,ctx){
   const all=Object.fromEntries(Object.keys(VARIANTS).map(k=>[k,createChimenea(THREE,ctx,k)]));
+  const get=v=>all[v]||(v in OLD?(all[v]=createChimeneaAntigua(THREE,ctx,v)):null);
   const f={variant:'',
     get on(){return !!f.variant;},
     get polys(){return f.variant?all[f.variant].polys:[];},
-    polysOf:v=>v?all[v].polys:[],
-    set(v){v=v in all?v:'';for(const [k,c] of Object.entries(all))c.set(k===v);f.variant=v;},
+    polysOf:v=>get(v)?.polys||[],
+    set(v){v=get(v)?v:'';for(const [k,c] of Object.entries(all))c.set(k===v);f.variant=v;},
     tick(t){if(f.variant)all[f.variant].tick(t);}};
   return f;
 }
