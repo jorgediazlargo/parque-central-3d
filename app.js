@@ -13,7 +13,7 @@ import {loadImageTexture} from './images.mjs?v=3b580fe40e';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=e7049251b3';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=98fd675c87';
-import {createVitrinas} from './vitrinas.mjs?v=1913e68244';
+import {createVitrinas} from './vitrinas.mjs?v=471f1f9ce9';
 import {createChimeneas} from './chimenea.mjs?v=8d3ec78722';
 import {createSuiteAbierta,fitChart,inBlock} from './suite-abierta.mjs?v=e5e99d6b62';
 import {createEstudioArco} from './estudio-arco.mjs?v=64afdcfe72';
@@ -35,8 +35,8 @@ let touchVector=[0,0],touchLook=null,dragLook=null,audioCtx,noticeTimer,roomTime
 const mobile=matchMedia('(pointer:coarse)').matches,eyeHeights=[1.69,1.2,.95];
 let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
-const settings={sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches,night:false,lamps:true,fullscreen:true,fireplace:'',suiteOpen:'',studyArch:false,studyWall:false,noKitchenDoor:false,eye:1.69};
-try{const saved=JSON.parse(localStorage.getItem('parque-preferences')||'{}');for(const key of ['night','lamps','fullscreen','fireplace','suiteOpen','studyArch','studyWall','noKitchenDoor','eye'])if(key in saved)settings[key]=saved[key];}catch{}
+const settings={sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches,night:false,lamps:true,fullscreen:true,fireplace:'',suiteOpen:'',studyArch:false,studyWall:false,vestidor:'',noKitchenDoor:false,eye:1.69};
+try{const saved=JSON.parse(localStorage.getItem('parque-preferences')||'{}');for(const key of ['night','lamps','fullscreen','fireplace','suiteOpen','studyArch','studyWall','vestidor','noKitchenDoor','eye'])if(key in saved)settings[key]=saved[key];}catch{}
 // Salón: '' (the plan), 'baja' (the current one) or one of the earlier ones (chimeneas-antiguas.mjs, back on
 // 1/12/2026): 'ancha', 'largaBanco', 'larga', 'corta', 'cortaAbierta', 'baja1', 'baja2'. A saved true (the old checkbox)
 // or an unknown value opens the current one, as before.
@@ -57,6 +57,12 @@ const SUITE_BAKE={a3:'abierto',tabique:'abiertoTabique'};   // house-light.json 
 // ?tabique=1 opens with the study's arched screen M3 as it was until 18/11/2026: 3,00 x 2,20 between two plaster
 // stubs of 30 cm under a lintel (the bake's own partition, shown again), ?tabique=0 as in the plan.
 {const q=new URLSearchParams(location.search).get('tabique');if(q!==null)settings.studyWall=q!=='0';}
+// Vestidor (menu, 1/12/2026, Jorge: «recupera vestidor de madera»): '' the stone and glass vestidor (vitrinas.mjs, the house
+// since 19/11), 'madera' the vestidor interior in oak as in the plan (oak floor and oak doors on A4 and A6, as before 19/11),
+// 'maderaTodo' that and, with «Dormitorio abierto al baño», the bedroom's oak over the whole dry vestidor y baño to the
+// vanity's front (z -2,46), as in the open bedroom's v2 (d6693c9, 16/11). ?vestidor=madera / maderatodo / piedra.
+{const q=new URLSearchParams(location.search).get('vestidor');if(q!==null)settings.vestidor=q.toLowerCase()==='madera'?'madera':q.toLowerCase()==='maderatodo'?'maderaTodo':'';}
+if(!['','madera','maderaTodo'].includes(settings.vestidor))settings.vestidor='';
 // ?chimenea=1 (or any other value but 0) opens with the current fireplace, ?chimenea=<variant> (FIREPLACES) with that one, ?chimenea=0 without.
 // ?puertacocina=0 opens with the kitchen's glass screen (M1) taken away, ?puertacocina=1 with it.
 {const q=new URLSearchParams(location.search).get('puertacocina');if(q!==null)settings.noKitchenDoor=q==='0';}
@@ -73,6 +79,8 @@ for(const key of ['night','lamps','fullscreen','studyArch','studyWall','noKitche
 }
 $('eye').value=String(eye);$('eyeMeta').textContent=eyeMeta();
 $('suiteOpen').value=settings.suiteOpen;
+$('vestidor').value=settings.vestidor;
+$('vestidor').onchange=()=>{settings.vestidor=$('vestidor').value;savePreferences();setVestidor(settings.vestidor);};
 $('suiteOpen').onchange=()=>{settings.suiteOpen=$('suiteOpen').value;savePreferences();setSuiteOpen(settings.suiteOpen);};
 $('fireplace').value=settings.fireplace;
 $('fireplace').onchange=()=>{settings.fireplace=$('fireplace').value;savePreferences();setFireplace(settings.fireplace);};
@@ -109,7 +117,7 @@ function notice(text){$('notice').textContent=text;$('notice').classList.add('vi
 const terraceDay={value:1};
 // Dormitorio abierto al baño (suite-abierta.mjs): oak to the palillería, and the floor's baked
 // light where the central block stood taken from charts fitted at load (floorBakedFix).
-const studyWallOn={value:0},suiteOpen={value:0},suiteLine={value:-4.75},suiteBaked={value:0},studyArch={value:0},floorFix={value:0},floorFixA={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixB={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixC={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixL={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixR={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixD={value:[new THREE.Vector3(),new THREE.Vector3()]};
+const vestidorOak={value:0},studyWallOn={value:0},suiteOpen={value:0},suiteLine={value:-4.75},suiteBaked={value:0},studyArch={value:0},floorFix={value:0},floorFixA={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixB={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixC={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixL={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixR={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixD={value:[new THREE.Vector3(),new THREE.Vector3()]};
 const porcelainMap={value:null},porcelainRough={value:null},vestidorStone={value:0},recibidorCal={value:0},crosscutNormal={value:null},plasterMap={value:null},plasterNormal={value:null},limeMask={value:null},limeBox={value:new THREE.Vector4(0,0,1,1)};
 const PLASTER_TILE=.75;  // metres per plaster.webp tile (style_textures.py)
 // Clear glass: a faint tinted body, reflections (box-projected room probes) at full
@@ -140,7 +148,7 @@ function glassMaterial(){
 // (x 3,091-3,192: its stubs and lintel are gone in both versions, the M3 screen runs pillar to block)
 // the floor takes the bedroom's light 9 cm west of it (L) and the study's 9 cm east (R), blended across.
 // With the open bedroom's own bake loaded (suiteBaked, scripts/bake_abierto.py) none of the suite's fixes apply.
-const FLOOR_FIX=`uniform float suiteOpen,suiteLine,suiteBaked,studyArch,studyWallOn,floorFix;uniform vec3 floorFixA[2],floorFixB[2],floorFixC[2],floorFixL[2],floorFixR[2],floorFixD[2];
+const FLOOR_FIX=`uniform float vestidorOak,suiteOpen,suiteLine,suiteBaked,studyArch,studyWallOn,floorFix;uniform vec3 floorFixA[2],floorFixB[2],floorFixC[2],floorFixL[2],floorFixR[2],floorFixD[2];
 vec4 floorBakedSample(sampler2D page0,sampler2D page1,vec3 c[2],vec2 p){
   vec2 uv=vec2(dot(c[0],vec3(p,1.0)),dot(c[1],vec3(p,1.0)));
   vec4 s=uv.x<1.0?texture2D(page0,uv):texture2D(page1,uv-vec2(1.0,0.0));return vec4(s.rgb*s.a,1.0);
@@ -299,7 +307,7 @@ function material(color,kind,roughness=.7){
         // H01 pavements: oak planks (no herringbone) in bedrooms, the play room, their
         // hall and the closet beside the kitchen; 120 cm porcelain at 45° elsewhere.
         shader.uniforms.porcelainMap=porcelainMap;shader.uniforms.vestidorStone=vestidorStone;shader.uniforms.porcelainRough=porcelainRough;
-        Object.assign(shader.uniforms,{suiteOpen,suiteLine,suiteBaked,studyArch,studyWallOn,floorFix,floorFixA,floorFixB,floorFixC,floorFixL,floorFixR,floorFixD});
+        Object.assign(shader.uniforms,{vestidorOak,suiteOpen,suiteLine,suiteBaked,studyArch,studyWallOn,floorFix,floorFixA,floorFixB,floorFixC,floorFixL,floorFixR,floorFixD});
         shader.fragmentShader='uniform sampler2D porcelainMap,porcelainRough;\nuniform float vestidorStone;\nfloat floorRect(vec2 p,vec4 r){return step(r.x,p.x)*step(p.x,r.z)*step(r.y,p.y)*step(p.y,r.w);}\n'+FLOOR_FIX+shader.fragmentShader;
         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
           vec2 floorAt=houseWorld.xz;
@@ -337,8 +345,10 @@ function material(color,kind,roughness=.7){
           porcelainFloor=mix(porcelainFloor,porcelainFloor*vec3(.70,.68,.66),porcelainJoint);
           // Dormitorio abierto al baño (suite-abierta.mjs): the bedroom's oak runs on to the palillería.
           // The bedroom's oak runs on to the palillería's line (suiteLine: z -4,75 or -5,87), wall to wall through both
-          // doorways; the vestidor y baño keeps its stone.
-          porcelainMask*=1.0-suiteOpen*floorRect(floorAt,vec4(0.0,-5.92,5.113,suiteLine));
+          // doorways; the vestidor y baño keeps its stone. With «Vestidor: madera también…» (vestidorOak, as in v2 of
+          // 16/11) the oak runs over the whole dry vestidor y baño to the vanity's front (z -2,46): stone stays in the
+          // shower, the WC, under the vanity and in the two strips before their doors.
+          porcelainMask*=1.0-suiteOpen*floorRect(floorAt,vec4(0.0,-5.92,5.113,mix(suiteLine,-2.46,vestidorOak)));
           diffuseColor.rgb=mix(oakFloor,porcelainFloor,porcelainMask);
         `);
         // Honed porcelain: satin (0.62, was 0.82 until 18/11/2026: dead matte read as a
@@ -877,6 +887,17 @@ function setLight(){
 // Vestidor en piedra y vitrinas (vitrinas.mjs), the owner's choice of 19/11/2026: porcelain
 // floor and glass doors in the vestidor interior instead of the plan's oak, always on.
 let closet=null;
+// Vestidor de madera (menu «Vestidor», 1/12/2026): the plan's oak vestidor back (closet off) and, for 'maderaTodo', the oak
+// floor over the open bedroom's vestidor y baño (vestidorOak).
+function setVestidor(v){
+  timeSwitch=timeSwitch.then(()=>{
+    if(!ready||!closet)return;
+    closet.set(!v);vestidorOak.value=v==='maderaTodo'?1:0;
+    reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
+    notice(v?'Vestidor de madera'+(v==='maderaTodo'?' (también en el vestidor y baño abierto)':''):'Vestidor en piedra y vitrinas');
+  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el vestidor.');});
+  return timeSwitch;
+}
 
 // Salón con chimenea (chimenea.mjs): the salón column grown into a plaster block with a
 // low open fireplace against the column's north face (chimenea.mjs).
@@ -1162,7 +1183,7 @@ async function load(){
     await applyVertexLight(THREE,{scene,lightmap}).catch(e=>console.warn('Sin luz por vértice en el salón:',e));
     // Vestidor en piedra y vitrinas (menu option): built now, shown or hidden on demand.
     closet=createVitrinas(THREE,{data,staticMeshes,scene,mats,cloneMaterial,lightObject,lighting,floor:vestidorStone});
-    closet.set(true);
+    closet.set(!settings.vestidor);vestidorOak.value=settings.vestidor==='maderaTodo'?1:0;   // menu «Vestidor»: stone unless chosen in oak
     recibidorCal.value=1;   // Recibidor en cal: the panelling between its doors in lime plaster, always
     // Salón con chimenea (menu option): built now, shown or hidden on demand.
     fireplace=createChimeneas(THREE,{scene,staticMeshes,lightObject,lighting,plaster:plasterMap.value,plasterNormal:plasterNormal.value});

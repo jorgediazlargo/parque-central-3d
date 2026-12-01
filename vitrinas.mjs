@@ -1,5 +1,6 @@
 // Vestidor en piedra y vitrinas: the owner's variant of 25/10/2026, not in the proyecto de
-// ejecución; since 19/11/2026 always on (app.js calls set(true); no menu option).
+// ejecución; since 19/11/2026 the house (app.js calls set(true)); from 1/12/2026 the menu «Vestidor» can turn it
+// off again (Madera: the plan's oak floor and oak doors, set(false)).
 // - Floor: the vestidor interior and its passage take the porcelain of the rest of the
 //   house (and of the suite vestidor) instead of oak (app.js, floor shader, uniform
 //   vestidorStone; this module only flips it).
