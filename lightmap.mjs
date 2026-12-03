@@ -1,6 +1,6 @@
 import * as THREE from './assets/three.module.js';
 import {textile,textileNormal,textileNormalScale} from './textiles.mjs?v=2f3f9752c9';
-import {probeVolume,fetchProbeData,patchLighting} from './lighting.mjs?v=344884d358';
+import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs?v=e32c65cfe0';
 
 // Irradiance baked for the whole dwelling in one Cycles solution (scripts/bake_house.py).
 // Each house.bin vertex gets a lightmap UV: (page + u) / 2 and v, with 1,1 for surfaces
@@ -162,7 +162,12 @@ export async function loadLightmap(renderer,sourceHash,lighting,{upCoves=[],pref
         float salonL=dot(salonE,vec3(.2126,.7152,.0722)),houseL=dot(bakedE,vec3(.2126,.7152,.0722));
         bakedE=mix(bakedE,salonE,salonW*step(.0004,salonL)*smoothstep(.03,.12,salonL/max(houseL,1e-4)));}}`:''}
         ${kind==='wall'?upCoves.filter(([x0,,x1])=>!((x0+x1)/2>5.15&&(x0+x1)/2<10.1)).map(([x0,z0,x1,z1,h])=>`if(houseWorld.y>${(h+.01).toFixed(3)}&&all(greaterThan(houseWorld.xz,vec2(${(x0-.06).toFixed(3)},${(z0-.06).toFixed(3)})))&&all(lessThan(houseWorld.xz,vec2(${(x1+.06).toFixed(3)},${(z1+.06).toFixed(3)})))){float coveL=dot(bakedE,vec3(.2126,.7152,.0722));bakedE*=coveL>2.0?(2.0+.3*(coveL-2.0))/coveL:1.0;}`).join('\n'):''}
-        // Texels the bake never wrote (outside every island: a few faces of mixed
+        ${liveHooks.on?`#ifdef LIVE_LIGHT
+        // Luz en tiempo real (tiempo-real.mjs): the live irradiance replaces the bake in its area.
+        float liveW=liveWeight(lpWorld);vec3 liveE=vec3(0.0);
+        if(liveW>0.0){liveE=liveIrradiance(lpWorld,lpNormalW);bakedE=mix(bakedE,liveE,liveW);}
+        #endif
+        `:''}// Texels the bake never wrote (outside every island: a few faces of mixed
         // orientation or slivers past the margin) read exactly black; they take the
         // probes instead of showing as black notches.
         baked*=smoothstep(.0004,.003,dot(bakedE,vec3(.2126,.7152,.0722)));
@@ -180,7 +185,10 @@ export async function loadLightmap(renderer,sourceHash,lighting,{upCoves=[],pref
         float specOcc=envLum>1e-4?clamp(dot(bakedE,vec3(.2126,.7152,.0722))/envLum*1.5,0.0,1.0):1.0;
         // Unbaked fragments (sheers indoors) take the probes; outdoors the sun and sky.
         float lpCover=0.0;vec3 lpE=vec3(0.0);
-        if(baked<.999){lpCover=probeInterior(lpWorld+lpNormalW*.1);lpE=probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix));}
+        if(baked<.999){lpCover=probeInterior(lpWorld+lpNormalW*.1);lpE=probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix));}${liveHooks.on?`
+        #ifdef LIVE_LIGHT
+        if(liveW>0.0)lpE=mix(lpE,liveE,liveW*lpCover);
+        #endif`:''}
         float inside=max(baked,lpCover);
         irradiance*=1.0-inside;
         iblIrradiance=mix(mix(iblIrradiance,lpE,lpCover),bakedE,baked);

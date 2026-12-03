@@ -16,6 +16,21 @@ import * as THREE from './assets/three.module.js';
 
 export const ROOM_HEIGHT=2.5;
 
+// Luz en tiempo real (tiempo-real.mjs, loaded only when the option is on): its GLSL and the
+// hooks below enter the shaders only while `on`, behind the LIVE_LIGHT define of the
+// materials it switches. Off, every shader is the baked one, character for character.
+export const liveHooks={on:false,pars:''};
+const LIVE_RUNTIME=`
+      #ifdef LIVE_LIGHT
+      {float liveW=liveWeight(lpWorld)*lpCover;if(liveW>0.0)lpE=mix(lpE,liveIrradiance(lpWorld,lpNormalW)*probeStrength,liveW);}
+      #endif`;
+// Sheers (translucent) keep the baked probes, scaled with the live sky: lit through from
+// behind, the distance field (which leaves them out) cannot shade them.
+const LIVE_SHEER=`
+      #ifdef LIVE_LIGHT
+      lpE*=mix(1.0,liveSheer,liveWeight(lpWorld));
+      #endif`;
+
 // Raw float16 probe grid (day: info.file; night: house-light.json night.probes).
 export async function fetchProbeData(file,version){
   const res=await fetch('./assets/'+file+'?v='+version,{cache:'no-cache'});
@@ -226,7 +241,7 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={
   fs=fs.replace('#include <cube_uv_reflection_fragment>',THREE.ShaderChunk.cube_uv_reflection_fragment.replace('uv.y *= CUBEUV_TEXEL_HEIGHT;',`uv.y *= CUBEUV_TEXEL_HEIGHT;
       uv.x = ( uv.x + reflTile ) / float( reflCount );`));
   fs=fs.replace('#include <envmap_physical_pars_fragment>',THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/vec3 getIBLRadiance\([\s\S]*?\n\t}\n/,IBL_RADIANCE+'\n'));
-  fs=fs.replace('#include <common>','#include <common>\n'+LIGHTING_PARS+'\nuniform float probeStrength;\n');
+  fs=fs.replace('#include <common>','#include <common>\n'+LIGHTING_PARS+'\nuniform float probeStrength;\n'+(liveHooks.on?liveHooks.pars:''));
   fs=fs.replace('#include <lights_fragment_begin>',`
     vec3 lpNormalW=normalize(inverseTransformDirection(nonPerturbedNormal,viewMatrix));
     selectReflection(lpWorld,lpNormalW);
@@ -234,13 +249,13 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={
   if(mode==='runtime'){
     fs=fs.replace('#include <lights_fragment_end>',`
       {float lpCover=probeInterior(lpWorld+lpNormalW*.1);
-      vec3 lpE=probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix))*probeStrength;
+      vec3 lpE=probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix))*probeStrength;${liveHooks.on?(translucency>0?LIVE_SHEER:LIVE_RUNTIME):''}
       irradiance*=1.0-lpCover;
       iblIrradiance=mix(iblIrradiance,lpE,lpCover);
       reflectedLight.directDiffuse*=1.0-lpCover;
       reflectedLight.directSpecular*=1.0-lpCover;
       ${translucency>0?`// Sheers and blinds: daylight from behind shines through (diffuse transmission).
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*probeIrradiance(lpWorld-lpNormalW*.12,-lpNormalW)*RECIPROCAL_PI*${translucency.toFixed(3)}*lpCover;
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*probeIrradiance(lpWorld-lpNormalW*.12,-lpNormalW)*RECIPROCAL_PI*${translucency.toFixed(3)}*lpCover${liveHooks.on?'*LIVE_SHEER_F':''};
       // Curtain pockets wash the room face of the sheers (both faces: the folds turn).
       {vec3 lpN=normalize(inverseTransformDirection(normal,viewMatrix));
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*(pocketWash(lpWorld,lpN)+pocketWash(lpWorld,-lpN)*.35)*RECIPROCAL_PI*lpCover*probeStrength;}`:''}}

@@ -1,14 +1,14 @@
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=344884d358';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=e32c65cfe0';
 import {Post} from './post.mjs?v=c70a36d40a';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=c4a66b4072';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=8ddb516e48';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=2f3f9752c9';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=f20c1d700a';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=eb3fb85d6a';
-import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=ac0796b25c';
+import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=f374a7e5d3';
 import {loadImageTexture} from './images.mjs?v=3b580fe40e';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=e7049251b3';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -35,8 +35,8 @@ let touchVector=[0,0],touchLook=null,dragLook=null,audioCtx,noticeTimer,roomTime
 const mobile=matchMedia('(pointer:coarse)').matches,eyeHeights=[1.69,1.2,.95];
 let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
-const settings={sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches,night:false,lamps:true,fullscreen:true,fireplace:'',suiteOpen:'',studyArch:false,studyWall:false,vestidor:'',noKitchenDoor:false,eye:1.69};
-try{const saved=JSON.parse(localStorage.getItem('parque-preferences')||'{}');for(const key of ['night','lamps','fullscreen','fireplace','suiteOpen','studyArch','studyWall','vestidor','noKitchenDoor','eye'])if(key in saved)settings[key]=saved[key];}catch{}
+const settings={sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches,night:false,lamps:true,fullscreen:true,fireplace:'',suiteOpen:'',studyArch:false,studyWall:false,vestidor:'',noKitchenDoor:false,eye:1.69,tiempoReal:false};
+try{const saved=JSON.parse(localStorage.getItem('parque-preferences')||'{}');for(const key of ['night','lamps','fullscreen','fireplace','suiteOpen','studyArch','studyWall','vestidor','noKitchenDoor','eye','tiempoReal'])if(key in saved)settings[key]=saved[key];}catch{}
 // Salón: '' (the plan), 'baja' (the current one) or one of the earlier ones (chimeneas-antiguas.mjs, back on
 // 1/12/2026): 'ancha', 'largaBanco', 'larga', 'corta', 'cortaAbierta', 'baja1', 'baja2'. A saved true (the old checkbox)
 // or an unknown value opens the current one, as before.
@@ -65,6 +65,12 @@ const SUITE_BAKE={a3:'abierto',tabique:'abiertoTabique'};   // house-light.json 
 if(!['','madera','maderaTodo'].includes(settings.vestidor))settings.vestidor='';
 // ?chimenea=1 (or any other value but 0) opens with the current fireplace, ?chimenea=<variant> (FIREPLACES) with that one, ?chimenea=0 without.
 // ?puertacocina=0 opens with the kitchen's glass screen (M1) taken away, ?puertacocina=1 with it.
+// Luz en tiempo real (menu, tiempo-real.mjs, 3/12/2026): ?tiempoReal=1 opens with it, ?tiempoReal=0 baked. ?hora=HH:MM and
+// ?mes=1..12 set its clock (the 15th of the month, local time in Valencia); by default this month at the present hour.
+{const q=new URLSearchParams(location.search).get('tiempoReal');if(q!==null)settings.tiempoReal=q!=='0';}
+const liveClock={month:new Date().getMonth()+1,minutes:new Date().getHours()*60+new Date().getMinutes()};
+{const q=new URLSearchParams(location.search),h=q.get('hora')?.match(/^(\d{1,2}):?(\d{2})?$/),m=+q.get('mes');
+  if(h)liveClock.minutes=+h[1]*60+(+h[2]||0);if(m>=1&&m<=12)liveClock.month=m;}
 {const q=new URLSearchParams(location.search).get('puertacocina');if(q!==null)settings.noKitchenDoor=q==='0';}
 {const q=new URLSearchParams(location.search).get('chimenea');if(q!==null)settings.fireplace=q==='0'?'':FIREPLACES.find(v=>v.toLowerCase()===q.toLowerCase())||'baja';}
 // Altura de vista (menu): an adult 1.80 m tall (eyes at 1.69 m), or eyes at 1.20 m or 0.95 m (the girls'
@@ -74,8 +80,8 @@ if(!['','madera','maderaTodo'].includes(settings.vestidor))settings.vestidor='';
 const savePreferences=()=>{try{localStorage.setItem('parque-preferences',JSON.stringify(settings));}catch{}};
 // Footstep sound and the gentle bob are always on (no menu option since 19/11/2026); the bob
 // still stays off when the system asks for reduced motion.
-for(const key of ['night','lamps','fullscreen','studyArch','studyWall','noKitchenDoor']) {
-  $(key).checked=settings[key];$(key).onchange=()=>{settings[key]=$(key).checked;savePreferences();if(key==='night'||key==='lamps')setLight();if(key==='suiteOpen')setSuiteOpen(settings.suiteOpen);if(key==='studyArch')setStudyArch(settings.studyArch);if(key==='studyWall')setStudyWall(settings.studyWall);if(key==='noKitchenDoor')setKitchenDoor(!settings.noKitchenDoor);if(key==='fullscreen'&&!settings.fullscreen)screenMode.exit();};
+for(const key of ['night','lamps','fullscreen','studyArch','studyWall','noKitchenDoor','tiempoReal']) {
+  $(key).checked=settings[key];$(key).onchange=()=>{settings[key]=$(key).checked;savePreferences();if(key==='night'||key==='lamps')setLight();if(key==='tiempoReal')setLiveLight(settings.tiempoReal);if(key==='suiteOpen')setSuiteOpen(settings.suiteOpen);if(key==='studyArch')setStudyArch(settings.studyArch);if(key==='studyWall')setStudyWall(settings.studyWall);if(key==='noKitchenDoor')setKitchenDoor(!settings.noKitchenDoor);if(key==='fullscreen'&&!settings.fullscreen)screenMode.exit();};
 }
 $('eye').value=String(eye);$('eyeMeta').textContent=eyeMeta();
 $('suiteOpen').value=settings.suiteOpen;
@@ -108,7 +114,7 @@ for(const type of ['fullscreenchange','webkitfullscreenchange'])document.addEven
   // Switching screens can drop the capture (or it was refused): full screen lets it back without a click.
   if(playing&&!mobile&&!document.pointerLockElement)Promise.resolve(canvas.requestPointerLock()).catch(()=>{});
 });
-$('night').disabled=$('lamps').disabled=$('fireplace').disabled=$('suiteOpen').disabled=$('studyArch').disabled=$('noKitchenDoor').disabled=true;  // until the house is lit (load)
+$('night').disabled=$('lamps').disabled=$('fireplace').disabled=$('suiteOpen').disabled=$('studyArch').disabled=$('noKitchenDoor').disabled=$('tiempoReal').disabled=true;  // until the house is lit (load)
 // Luces encendidas: by day only (at night they are all on), once there is a bake without them.
 const syncLampsOption=()=>{$('lamps').closest('label').hidden=settings.night||!lightmap?.data.dayOff;};syncLampsOption();
 function notice(text){$('notice').textContent=text;$('notice').classList.add('visible');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').classList.remove('visible'),2600);}
@@ -782,7 +788,7 @@ async function initScene(buffer,bake){
   applyQuality(quality.level);
 }
 function applyQuality({ratio,samples,ao}){
-  composer.settings.ao=ao?1:0;
+  composer.settings.ao=ao?1:0;live?.quality(quality?.index??0);
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
   if(composer.sceneRT.samples!==samples){composer.sceneRT.samples=samples;composer.sceneRT.dispose();}
   const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer.setSize(size.x,size.y);
@@ -876,6 +882,7 @@ function setLight(){
       await Promise.all([...timeOfDay.listeners].map(fn=>fn(night)));
     }
     reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
+    liveSky();
     notice(night?'Noche · todas las luces encendidas':mode==='day'?'Día':'Día · luces apagadas');
   }).catch(e=>{
     console.error(e);notice('No se ha podido cambiar la luz.');
@@ -884,6 +891,54 @@ function setLight(){
   return timeSwitch;
 }
 
+// Luz en tiempo real (menu, tiempo-real.mjs): the salon, dining room and kitchen lit in the shader
+// every frame instead of the bake. Loaded on first use; off, every material is back on its
+// baked program. Its sky follows the Hora slider (sunrise to sunset of the month), Noche and
+// Luces encendidas (the house's own options) switch it to night and its fixtures on or off.
+let live=null,liveModule=null,liveLight=null;  // live: the controller while the option is on
+const liveUI={hour:$('rtHour'),text:$('rtHourText'),month:$('rtMonth')};
+const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(Math.round(m%60)).padStart(2,'0');
+function liveSky(){
+  if(!live)return;
+  const {sun,sky}=live.set({month:liveClock.month,minutes:liveClock.minutes,night:settings.night,lamps:settings.lamps});
+  liveUI.text.textContent=settings.night?'Noche: cielo apagado, luces del plano encendidas':
+    `${clock(liveClock.minutes)} · sol a ${Math.round(sun.alt)}° de altura, azimut ${Math.round(sun.az)}° · `+(sky.sunInFront?'el sol podría entrar rasante (sol directo desactivado)':'sin sol directo en la fachada');
+}
+function syncLiveClock(){
+  if(!liveModule)return;
+  const {rise,set}=liveModule.daylight(liveClock.month),a=rise-25,b=set+25;
+  liveClock.minutes=Math.min(b,Math.max(a,liveClock.minutes));
+  liveUI.hour.value=String(Math.round((liveClock.minutes-a)/(b-a)*1000));liveUI.month.value=String(liveClock.month);
+}
+liveUI.hour.oninput=()=>{if(!liveModule)return;const {rise,set}=liveModule.daylight(liveClock.month),a=rise-25,b=set+25;liveClock.minutes=a+(b-a)*(+liveUI.hour.value/1000);liveSky();};
+// Reflections follow the new light once the slider rests.
+let liveCapture=0;
+const liveRecapture=()=>{clearTimeout(liveCapture);liveCapture=setTimeout(()=>{timeSwitch=timeSwitch.then(()=>live&&reflections.capture(renderer,scene));},600);};
+liveUI.month.onchange=()=>{liveClock.month=+liveUI.month.value;syncLiveClock();liveSky();liveRecapture();};
+liveUI.hour.onchange=liveRecapture;
+function setLiveLight(on){
+  $('rtPanel').hidden=!on;
+  timeSwitch=timeSwitch.then(async()=>{
+    if(!ready||!!live===on)return;
+    notice(on?'Calculando la luz en tiempo real…':'Volviendo a la luz horneada…');
+    await new Promise(r=>setTimeout(r,30));
+    if(on){
+      liveModule??=await import('./tiempo-real.mjs?v=c82020b651');
+      if(liveLight)liveLight.rebuild();else liveLight=liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
+      live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
+      live.quality(quality.index);syncLiveClock();liveSky();
+      liveModule.setLiveDefine(scene,true);
+      for(let i=0;i<8;i++)live.frame();
+    }else{
+      liveModule.setLiveDefine(scene,false);
+    }
+    await reflections.compile(renderer,scene,camera,composer.sceneRT);
+    if(!on)live=null;
+    reflections.capture(renderer,scene);idle(reportShaderErrors);
+    notice(on?'Luz en tiempo real: salón, comedor y cocina':'Luz horneada');
+  }).catch(e=>{console.error(e);notice('No se ha podido cambiar la luz en tiempo real.');});
+  return timeSwitch;
+}
 // Vestidor en piedra y vitrinas (vitrinas.mjs), the owner's choice of 19/11/2026: porcelain
 // floor and glass doors in the vestidor interior instead of the plan's oak, always on.
 let closet=null;
@@ -1105,6 +1160,7 @@ function frame(time){
   avatar?.update(dt||1/60,{x:player[0],z:player[1],yaw,pitch,eye});
   if(fireplace?.on)fireplace.tick(time/1000);
   renderer.info.reset();
+  live?.frame();
   composer.render(dt||1/60);
 }
 function look(dx,dy){yaw-=dx*.0021;pitch=THREE.MathUtils.clamp(pitch-dy*.0021,-1.3,1.3);}
@@ -1217,7 +1273,8 @@ async function load(){
     // first capture) and again when a door moves, not for every face of every capture.
     renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
     reflections.capture(renderer,scene);
-    ready=true;progress?.done();$('night').disabled=$('lamps').disabled=$('fireplace').disabled=$('suiteOpen').disabled=$('studyArch').disabled=$('noKitchenDoor').disabled=false;syncLampsOption();lampGlow(lightmap.mode!=='dayoff');
+    ready=true;progress?.done();$('night').disabled=$('lamps').disabled=$('fireplace').disabled=$('suiteOpen').disabled=$('studyArch').disabled=$('noKitchenDoor').disabled=$('tiempoReal').disabled=false;syncLampsOption();lampGlow(lightmap.mode!=='dayoff');
+    if(settings.tiempoReal)await setLiveLight(true);
     // The tour starts on the reduced lightmaps: reflections again once the full pages are in.
     lightmap.sharp.then(()=>{timeSwitch=timeSwitch.then(()=>reflections.capture(renderer,scene));});
     const params=new URLSearchParams(location.search);
