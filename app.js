@@ -924,19 +924,19 @@ function setLiveLight(on){
     notice(on?'Calculando la luz en tiempo real…':'Volviendo a la luz horneada…');
     await new Promise(r=>setTimeout(r,30));
     if(on){
-      liveModule??=await import('./tiempo-real.mjs?v=4c8b455642');
-      if(liveLight)liveLight.rebuild();else liveLight=liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
+      liveModule??=await import('./tiempo-real.mjs?v=5bd1bd3efc');
+      if(liveLight)await liveLight.rebuild();else liveLight=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
       live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
       live.quality(quality.index);syncLiveClock();liveSky();
       liveModule.setLiveDefine(scene,true);
-      for(let i=0;i<8;i++)live.frame();
+      for(let i=0;i<8;i++)live.frame(camera.position);
     }else{
       liveModule.setLiveDefine(scene,false);
     }
     await reflections.compile(renderer,scene,camera,composer.sceneRT);
     if(!on)live=null;
     reflections.capture(renderer,scene);idle(reportShaderErrors);
-    notice(on?'Luz en tiempo real: salón, comedor y cocina':'Luz horneada');
+    notice(on?'Luz en tiempo real en toda la casa':'Luz horneada');
   }).catch(e=>{console.error(e);notice('No se ha podido cambiar la luz en tiempo real.');});
   return timeSwitch;
 }
@@ -949,7 +949,7 @@ function setVestidor(v){
   timeSwitch=timeSwitch.then(()=>{
     if(!ready||!closet)return;
     closet.set(!v);vestidorOak.value=v==='maderaTodo'?1:0;
-    reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
+    live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     notice(v?'Vestidor de madera'+(v==='maderaTodo'?' (también en el vestidor y baño abierto)':''):'Vestidor en piedra y vitrinas');
   }).catch(e=>{console.error(e);notice('No se ha podido cambiar el vestidor.');});
   return timeSwitch;
@@ -963,7 +963,7 @@ function setFireplace(variant){
     if(!ready||!fireplace||variant===fireplace.variant)return;
     // Never close the block round the visitor: step them out to the salón side first.
     if(fireplace.polysOf(variant).some(p=>overlaps(player,physics.radius,p))){player=[9.3,-6.9];camera.position.set(player[0],eye,player[1]);}
-    fireplace.set(variant);reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
+    fireplace.set(variant);live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     notice(variant?'Salón · '+($('fireplace').selectedOptions[0]?.textContent||'con chimenea'):'Salón según el plano');
   }).catch(e=>{console.error(e);notice('No se ha podido cambiar el salón.');settings.fireplace=fireplace?.variant||'';$('fireplace').value=settings.fireplace;savePreferences();});
   return timeSwitch;
@@ -977,7 +977,7 @@ function setSuiteOpen(on){
     if(!ready||!suite||on===suite.on)return;
     // Never close the new pieces (or the block, back) round the visitor: step them clear first.
     if(suite.blockedBy(on).some(p=>overlaps(player,physics.radius,p))){player=player[1]>-5.08?[2.6,on?-3.55:-4.55]:[2.6,-6.35];camera.position.set(player[0],eye,player[1]);}
-    suite.set(on);studyScreen();await suiteLight();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
+    suite.set(on);studyScreen();await suiteLight();live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     notice(on==='tabique'?'Dormitorio abierto al baño · palillería en la pared':on?'Dormitorio abierto al baño · palillería hasta A3':'Dormitorio según el plano');
   }).catch(e=>{console.error(e);notice('No se ha podido cambiar el dormitorio.');settings.suiteOpen=suite?.on||'';$('suiteOpen').value=settings.suiteOpen;savePreferences();});
   return timeSwitch;
@@ -1026,7 +1026,7 @@ function setStudyWall(on){
   timeSwitch=timeSwitch.then(()=>{
     if(!ready||!suite)return;
     if(on&&!suite.on&&!arco?.on&&studyWallPolys().some(p=>overlaps(player,physics.radius,p))){player=[2.55,-7.71];camera.position.set(player[0],eye,player[1]);}
-    const wall=studyScreen();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
+    const wall=studyScreen();live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     notice(on&&!wall?'El arco con tabique solo se ve con el dormitorio y el estudio según el plano':wall?'Despacho: arco con tabique':'Despacho según el plano');
   }).catch(e=>{console.error(e);notice('No se ha podido cambiar el despacho.');});
   return timeSwitch;
@@ -1036,7 +1036,7 @@ function setStudyArch(on){
     if(!ready||!arco||on===arco.on)return;
     // Never close the new pieces (or M3 and the old joinery, back) round the visitor: step them clear first.
     if(arco.blockedBy(on).some(p=>overlaps(player,physics.radius,p))){player=[3.75,-7.71];camera.position.set(player[0],eye,player[1]);}
-    arco.set(on);studyScreen();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
+    arco.set(on);studyScreen();live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     notice(on?'Estudio en arco':'Estudio según el plano');
   }).catch(e=>{console.error(e);notice('No se ha podido cambiar el estudio.');settings.studyArch=!!arco?.on;$('studyArch').checked=settings.studyArch;savePreferences();});
   return timeSwitch;
@@ -1057,7 +1057,7 @@ function setKitchenDoor(on){
     if(!ready||!applyKitchenDoor(on))return;
     const d=doors.find(d=>d.name==='Cocina');
     if(on&&d.polys.some(p=>overlaps(player,physics.radius,p))){player=[player[0],d.a[1]+(player[1]>d.a[1]?1:-1)*(physics.radius+.12)];camera.position.set(player[0],eye,player[1]);}
-    reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;
+    live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;
     notice(on?'Cocina con puerta':'Cocina sin puerta');
   });
   return timeSwitch;
@@ -1163,7 +1163,7 @@ function frame(time){
   avatar?.update(dt||1/60,{x:player[0],z:player[1],yaw,pitch,eye});
   if(fireplace?.on)fireplace.tick(time/1000);
   renderer.info.reset();
-  live?.frame();
+  live?.frame(camera.position);
   composer.render(dt||1/60);
 }
 function look(dx,dy){yaw-=dx*.0021;pitch=THREE.MathUtils.clamp(pitch-dy*.0021,-1.3,1.3);}
