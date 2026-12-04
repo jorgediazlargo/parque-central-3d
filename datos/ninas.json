@@ -3,7 +3,6 @@
  "archivo":"ninas",
  "estancias":["estancia-dormitorio-ninas"],
  "modulos":["rooms/ninas.mjs"],
- "zonas":[[[15.78,-0.2,-9.8],[18.7,3.2,-4.87]]],
  "parametros":{
   "rooms/ninas.mjs":{"ZONE":[[15.78,-0.2,-9.8],[18.7,3.2,-4.87]],"HEAD_X":18.432,"BED_L":2,"WH":0.45,"BEDS":[{"cz":-8.575,"seed":51},{"cz":-7.075,"seed":67}],"HEAD_S":0,"BASE_TOP":0.29,"TOP":0.5,"NIGHTSTANDS":[[18.1544,-7.8257,0.23],[18.1544,-6.3256,0.23]],"DRUM_H":0.45,"A7":{"box":[[16.81,-0.05,-5.6],[18.44,2.56,-4.9]]}}
  },

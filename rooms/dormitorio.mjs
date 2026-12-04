@@ -9,8 +9,8 @@
 
 // Measures and pieces: datos/suite.json (parametros and objetos, built with motor/construir.mjs),
 // imported as a JSON module (fetched with this module while the house loads).
-import SUITE from '../datos/suite.json?v=f2cba7c319' with {type:'json'};
-import {construir,valor} from '../motor/construir.mjs?v=46c17ff4b6';
+import SUITE from '../datos/suite.json?v=2bb47f579f' with {type:'json'};
+import {construir,valor} from '../motor/construir.mjs?v=567444adc1';
 const P=SUITE.parametros['rooms/dormitorio.mjs'];
 const objeto=id=>SUITE.objetos.find(o=>o.id===id);
 // A data object ready for construir(): pos/rot/escala evaluated over `v` (and its own vars).

@@ -14,14 +14,14 @@ import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=e7049251b3';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=98fd675c87';
 import {createVitrinas} from './vitrinas.mjs?v=471f1f9ce9';
-import {createChimeneas} from './chimenea.mjs?v=ccdf70aeef';
-import {createSuiteAbierta,fitChart,inBlock} from './suite-abierta.mjs?v=ccbb49f258';
-import {createEstudioArco} from './estudio-arco.mjs?v=1d938a24a7';
+import {createChimeneas} from './chimenea.mjs?v=b63993461a';
+import {createSuiteAbierta,fitChart,inBlock} from './suite-abierta.mjs?v=9380e69edc';
+import {createEstudioArco} from './estudio-arco.mjs?v=b5462808c1';
 import {createMirrors} from './mirrors.mjs?v=c517e7a7e7';
 import {applyVertexLight} from './vertex-light.mjs?v=57113830db';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
 import {crearVariantes} from './motor/variantes.mjs?v=ddb0da4cd9';
-import {recortarEstudio} from './motor/muros.mjs?v=361de9e69a';
+import {recortarEstudio} from './motor/muros.mjs?v=350237fc13';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 let scene,camera,renderer,composer,quality,data,physics,player,doors=[],curtains=[],staticMeshes=[],target=null,fronts={list:[],at:()=>null,step:()=>false};
@@ -1248,5 +1248,5 @@ async function load(){
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }
 }
-if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=eb2fa8a925').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
+if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=ad0876723c').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
 load();

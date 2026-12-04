@@ -38,19 +38,19 @@
 //   puede editar: el panel lo dice. Un dato construido varias veces (p. ej. el zócalo de cada cama) admite
 //   material, no posición.
 import * as THREE from '../assets/three.module.js';
-import CASA from '../datos/casa.json?v=7fce3e9fc6' with {type:'json'};
-import SALON from '../datos/salon.json?v=7f9696c87c' with {type:'json'};
-import COMEDOR from '../datos/salon-comedor.json?v=5e7411d602' with {type:'json'};
+import CASA from '../datos/casa.json?v=c7004cc599' with {type:'json'};
+import SALON from '../datos/salon.json?v=4a5386b1ad' with {type:'json'};
+import COMEDOR from '../datos/salon-comedor.json?v=bdc9f8bebb' with {type:'json'};
 import CHIMENEA from '../datos/salon-chimenea.json?v=67b17469a9' with {type:'json'};
-import SUITE from '../datos/suite.json?v=f2cba7c319' with {type:'json'};
-import BANO from '../datos/suite-bano.json?v=847cef0576' with {type:'json'};
-import VESTIDOR from '../datos/suite-vestidor.json?v=d428acf0c9' with {type:'json'};
+import SUITE from '../datos/suite.json?v=2bb47f579f' with {type:'json'};
+import BANO from '../datos/suite-bano.json?v=2fd20aeeae' with {type:'json'};
+import VESTIDOR from '../datos/suite-vestidor.json?v=bacd0f80b9' with {type:'json'};
 import ABIERTA from '../datos/suite-abierta.json?v=1e65740e90' with {type:'json'};
-import ESTUDIO from '../datos/estudio.json?v=37979a1710' with {type:'json'};
-import JUEGOS from '../datos/estudio-juegos.json?v=930526ff06' with {type:'json'};
+import ESTUDIO from '../datos/estudio.json?v=24054b49e2' with {type:'json'};
+import JUEGOS from '../datos/estudio-juegos.json?v=327a141844' with {type:'json'};
 import ARCO from '../datos/estudio-arco.json?v=e6c97736a1' with {type:'json'};
-import NINAS from '../datos/ninas.json?v=7637a3f3b2' with {type:'json'};
-import COCINA from '../datos/cocina.json?v=6f683ffea6' with {type:'json'};
+import NINAS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
+import COCINA from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};
 import INSTALACIONES from '../datos/instalaciones.json?v=98d27a0500' with {type:'json'};
 import VARIANTES from '../datos/variantes.json?v=b0b05b3203' with {type:'json'};
 

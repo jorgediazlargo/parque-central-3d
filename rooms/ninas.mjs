@@ -1,8 +1,8 @@
 // Room module: ninas. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/ninas.json).
-import {construir,valor} from '../motor/construir.mjs?v=46c17ff4b6';
-import DATOS from '../datos/ninas.json?v=7637a3f3b2' with {type:'json'};
+import {construir,valor} from '../motor/construir.mjs?v=567444adc1';
+import DATOS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
 //
 // Render 7: two 200 × 90 B01 beds dressed like the master bed (bedding.mjs): a
 // fitted sheet on a mattress, a washed-linen duvet with a turned-down head and
@@ -19,7 +19,7 @@ import DATOS from '../datos/ninas.json?v=7637a3f3b2' with {type:'json'};
 // half width WH; HEAD_S 0: B01 has no headboard, the beds reach the wall. NIGHTSTANDS: B01 bedside
 // drums [x, z, radius], the two 0,46 circles at plan (1042.16, 216.52) and (1042.16, 293.83), DRUM_H high.
 const P=DATOS.parametros['rooms/ninas.mjs'];
-const {ZONE,HEAD_X,BED_L,WH,BEDS,HEAD_S,BASE_TOP,TOP,NIGHTSTANDS,DRUM_H,A7}=P;
+const {ZONE,HEAD_X,BED_L,WH,BEDS,TOP,NIGHTSTANDS,DRUM_H,A7}=P;
 const PIEZA=Object.fromEntries(DATOS.objetos.filter(o=>o.id.startsWith('ninas-')).map(o=>[o.id,o]));
 // A piece of datos/ninas.json with its expressions (over P and `extra`) resolved, built by motor/construir.mjs.
 function pieza(ctx,id,mats,extra={}){

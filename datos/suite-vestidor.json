@@ -3,7 +3,6 @@
  "archivo":"suite-vestidor",
  "estancias":[],
  "modulos":["rooms/vestidor.mjs","vitrinas.mjs"],
- "zonas":[[[0,-0.2,-5.9],[4.4,3.2,-4.15]],[[0,-0.2,-4.15],[0.75,3.2,-1.79]],[[4.3,-0.2,-4.15],[4.85,3.2,-0.2]],[[4.4,-0.2,-4.75],[4.85,3.2,-4.15]]],
  "parametros":{
   "rooms/vestidor.mjs":{
    "STRIP_Y":1.84,
@@ -20,10 +19,7 @@
    "ZAPATOS":{"tipos":["loafer","sneaker","boot","pump","loafer","sneaker"],"colores":{"loafer":["#3a2416","#17110d","#7a4a2a"],"sneaker":["#ece8e0","#d8d2c6","#efece6"],"boot":["#4a3426","#1f1812","#7d5f45"],"pump":["#161212","#c79f86","#6e1e22"]}}
   },
   "vitrinas.mjs":{
-   "GLAZED":[29,30,33,34,35,36,40,41],
-   "T":0.019,
-   "GAP":0.0025,
-   "FRAME":0.026
+   "GLAZED":[29,30,33,34,35,36,40,41]
   }
  },
  "objetos":[

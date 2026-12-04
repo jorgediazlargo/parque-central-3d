@@ -18,7 +18,7 @@
 // fireplace). The steel tray, the logs and the floor decal are built from it by motor/construir.mjs; the
 // plaster faces (baked column light), the flames (shader) and the embers stay here, placed from its vars.
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
-import {construir} from './motor/construir.mjs?v=46c17ff4b6';
+import {construir} from './motor/construir.mjs?v=567444adc1';
 import DATOS from './datos/salon-chimenea.json?v=67b17469a9' with {type:'json'};
 // The earlier ones (1/12/2026, Jorge: «recupera todas las opciones de la chimenea»), built when first chosen.
 import {createChimeneaAntigua,VARIANTS as OLD} from './chimeneas-antiguas.mjs?v=54a19b33ff';

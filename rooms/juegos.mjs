@@ -27,7 +27,7 @@
 // - Paler oak; slimmer kids' table and chairs; denser
 //   contact shadows.
 
-import DATOS from '../datos/estudio-juegos.json?v=930526ff06' with {type:'json'};
+import DATOS from '../datos/estudio-juegos.json?v=327a141844' with {type:'json'};
 
 // Cushions, chairs, the kids' table and the rug: datos/estudio-juegos.json
 // (parametros['rooms/juegos.mjs']); edit there and reload.

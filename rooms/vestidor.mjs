@@ -27,8 +27,8 @@
 // light falloff from the shelf (STRIP_Y, TOP_STRIP_Y) is only a soft shading.
 // Measures, colours and sets: datos/suite-vestidor.json (parametros; the glb URLs are its objetos),
 // imported as a JSON module (fetched with this module while the house loads).
-import VESTIDOR from '../datos/suite-vestidor.json?v=d428acf0c9' with {type:'json'};
-import {material} from '../motor/construir.mjs?v=46c17ff4b6';
+import VESTIDOR from '../datos/suite-vestidor.json?v=bacd0f80b9' with {type:'json'};
+import {material} from '../motor/construir.mjs?v=567444adc1';
 const DATOS=VESTIDOR.parametros['rooms/vestidor.mjs'];
 const {STRIP_Y,TOP_STRIP_Y,SHELF_Y,HANG_Y}=DATOS;
 // Render 6 palette (sRGB).

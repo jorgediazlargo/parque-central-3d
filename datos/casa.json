@@ -21,7 +21,7 @@
   "vista":{"ojos":1.69,"pantallaCompleta":true}
  },
  "parametros":{
-  "app.js":{"FIREPLACES":["baja","ancha","largaBanco","larga","corta","cortaAbierta","baja1","baja2"],"SUITE_BAKE":{"a3":"abierto","tabique":"abiertoTabique"},"PLASTER_TILE":0.75,"STUDY":{"frame":0.035,"stile":0.026,"depth":0.045,"rails":[0.78,1.87],"height":2.55,"leafWidth":0.88,"side":0.11,"radius":0.3},"STUDY_SPAN":[-9.51008,-5.90989],"STUDY_WALL_HEIGHT":2.2}
+  "app.js":{"STUDY":{"frame":0.035,"stile":0.026,"depth":0.045,"rails":[0.78,1.87],"height":2.55,"leafWidth":0.88,"side":0.11,"radius":0.3}}
  },
  "estancias":[
   {"id":"estancia-terraza","nombre":"Terraza","caja":[[4.39473,-10.88205],[14.32895,-8.74774]],"archivo":"casa"},

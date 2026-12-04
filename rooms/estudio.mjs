@@ -10,8 +10,8 @@
 // plaster, so the oak top reads against it.
 
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
-import {construir,valor} from '../motor/construir.mjs?v=46c17ff4b6';
-import DATOS from '../datos/estudio.json?v=37979a1710' with {type:'json'};
+import {construir,valor} from '../motor/construir.mjs?v=567444adc1';
+import DATOS from '../datos/estudio.json?v=24054b49e2' with {type:'json'};
 
 // Measures, chairs, books and decor in datos/estudio.json (parametros['rooms/estudio.mjs'], objetos):
 // edit there and reload. STILE, RAIL: app.js STUDY section (face widths); SLIM_STILE, SLIM_RAIL:

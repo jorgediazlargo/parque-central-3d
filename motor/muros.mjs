@@ -16,7 +16,7 @@
 //   de:'id'                       copia que hace el visor al cargar (no se exporta); activa: lo cambian las variantes
 //   Las demás claves (delta, panels, pivot, slide, height, base, glass, stackIndex, trackOffset, open) pasan
 //   tal cual a house.json.
-import {aMetros,PLANO} from './datos.mjs?v=ed8e979fbd';
+import {aMetros,PLANO} from './datos.mjs?v=bcc95d3154';
 
 const S=PLANO.puntosPorMetro;
 const CLAVES_ORIGEN=new Set(['id','nombre','tipo','a','b','bisagra','fin','angulo','vidrio','tope','hoja','acabado',

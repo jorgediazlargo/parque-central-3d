@@ -3,7 +3,6 @@
  "archivo":"salon",
  "estancias":["estancia-salon"],
  "modulos":["rooms/salon.mjs","salon.mjs"],
- "zonas":[[[5.15,-0.2,-8.75],[10.1,3.2,-3.66]],[[4.88,0,-5.52],[5.19,2.21,-4.84]]],
  "nota":"Fuente de rooms/salon.mjs (se lee al cargar). parametros: medidas y telas que usa el código; objetos con piezas: los que construye motor/construir.mjs (la hornacina con baldas, el sofá glb). Las piezas de la hornacina usan expresiones sobre sus vars (sus medidas: la luz LED del código también las lee).",
  "parametros":{
   "rooms/salon.mjs":{

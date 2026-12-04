@@ -34,8 +34,8 @@
 // laths in the lightmaps), the new pieces take the probes.
 
 import ABIERTA from './datos/suite-abierta.json?v=1e65740e90' with {type:'json'};
-import BANO from './datos/suite-bano.json?v=847cef0576' with {type:'json'};
-import {construir,valor} from './motor/construir.mjs?v=46c17ff4b6';
+import BANO from './datos/suite-bano.json?v=2fd20aeeae' with {type:'json'};
+import {construir,valor} from './motor/construir.mjs?v=567444adc1';
 
 // Measures and pieces: datos/suite-abierta.json (parametros and objetos, built with motor/construir.mjs).
 // Imported as a JSON module: part of the module graph, no round trip of its own, and there before

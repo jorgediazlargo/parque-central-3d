@@ -49,10 +49,10 @@
 // vanity tops of the three baths. Slab layout shared with them in rooms/slab.mjs.
 
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e4d727dd31';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e1f2bea0bd';
 import {QUARTZITE,STONE_WHITE,pieceSeeds,slabLayout,slabStone,laminam} from './slab.mjs?v=855fd9d73f';
-import {construir} from '../motor/construir.mjs?v=46c17ff4b6';
-import DATOS from '../datos/cocina.json?v=6f683ffea6' with {type:'json'};
+import {construir} from '../motor/construir.mjs?v=567444adc1';
+import DATOS from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};
 
 // Measures and pieces in datos/cocina.json (parametros['rooms/cocina.mjs'], objetos): edit there and
 // reload. LAUNDRY: lavadero worktop, front, upstands and splashback (G14 / J06). VERSION: texture and

@@ -20,7 +20,7 @@
 // line takes the light either side of it, as with the open bedroom (floor shader, `floor`).
 
 import {mergeGeometries,toCreasedNormals} from './assets/jsm/utils/BufferGeometryUtils.js';
-import {construir} from './motor/construir.mjs?v=46c17ff4b6';
+import {construir} from './motor/construir.mjs?v=567444adc1';
 import DATOS from './datos/estudio-arco.json?v=e6c97736a1' with {type:'json'};
 
 // Measures and pieces in datos/estudio-arco.json (parametros['estudio-arco.mjs'], objetos): edit
@@ -29,7 +29,7 @@ import DATOS from './datos/estudio-arco.json?v=e6c97736a1' with {type:'json'};
 // the back wall (sockets, skirting, old panel); UNIT: drawer units, three fronts each; GONE: exported
 // and runtime pieces wholly inside this box go with the option (walls, floor and ceiling stay).
 const P=DATOS.parametros['estudio-arco.mjs'];
-const {FACE,BACK,ROOM,OPEN,CEILING,SKIN,DESK,UNIT,BENCH,GONE,GONE_COLLIDERS,LED_POWER}=P;
+const {FACE,BACK,ROOM,OPEN,CEILING,DESK,BENCH,GONE,GONE_COLLIDERS,LED_POWER}=P;
 const MID=(OPEN.z0+OPEN.z1)/2,SEATS=[MID-.56,MID+.56];  // the two places, 1,12 m apart
 const STRIP={x:4.525,y:OPEN.top-.012,z0:OPEN.z0+OPEN.r+.02,z1:OPEN.z1-OPEN.r-.02};
 // The objetos built by motor/construir.mjs, by id (expressions over P and these).

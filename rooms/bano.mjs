@@ -18,8 +18,8 @@
 
 // Measures and pieces: datos/suite-bano.json (parametros and objetos, built with motor/construir.mjs),
 // imported as a JSON module (fetched with this module while the house loads).
-import BANO from '../datos/suite-bano.json?v=847cef0576' with {type:'json'};
-import {construir,valor,material} from '../motor/construir.mjs?v=46c17ff4b6';
+import BANO from '../datos/suite-bano.json?v=2fd20aeeae' with {type:'json'};
+import {construir,valor,material} from '../motor/construir.mjs?v=567444adc1';
 import {laminam} from './slab.mjs?v=855fd9d73f';
 
 const DATOS=BANO.parametros['rooms/bano.mjs'],S=DATOS.S;

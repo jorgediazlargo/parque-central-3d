@@ -4,7 +4,6 @@
 // nada visible por su cuenta: cada variante de los módulos actuales es una opción de los datos.
 //
 //   construir(objeto, ctx) -> Object3D (o Promise<Object3D> para glb)
-//   construirTodos(lista, ctx) -> Promise<Group>   (los objetos de otros tipos se saltan)
 //   ctx: {THREE, mats, cloneMaterial?, texturas?, luz?(obj), loadModel?(url), frentes?, puertas?, vars?}
 //     mats       catálogo de materiales compartidos (app.js mats; 'mat-wood' o 'wood')
 //     luz        se llama con cada malla de `luz:true` (lightObject(o,lighting) o ctx.lightRuntimeObject)
@@ -318,7 +317,6 @@ async function glb(o,ctx){
   return acabar(g,{...o,nombre:null,sombra:null},ctx);
 }
 
-export const TIPOS=['box','panel','extrusion','lampara','grupo','frente','puerta','glb'];
 export function construir(o,ctx){
   switch(o.tipo){
     case 'box':case 'panel':case 'extrusion':return acabar(malla(o,ctx),o,ctx);
@@ -333,9 +331,4 @@ export function construir(o,ctx){
     case 'glb':return glb(o,ctx);
     default:throw Error(`${o.id}: tipo sin constructor ${o.tipo}`);
   }
-}
-export async function construirTodos(lista,ctx){
-  const g=new ctx.THREE.Group();
-  for(const o of await Promise.all(lista.filter(o=>TIPOS.includes(o.tipo)).map(o=>construir(o,ctx))))g.add(o);
-  return g;
 }

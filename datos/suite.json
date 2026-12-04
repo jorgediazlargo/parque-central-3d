@@ -4,7 +4,6 @@
  "estancias":["estancia-dormitorio-principal"],
  "modulos":["rooms/dormitorio.mjs"],
  "nota":"Fuente (parte E2): rooms/dormitorio.mjs lo importa como módulo JSON y construye los objetos con motor/construir.mjs. pos/rot/escala admiten expresiones sobre las variables del módulo (top, y en las tiras de sombra del cabecero wallX, alto, W, cz, zN, zS, que salen del cabecero horneado).",
- "zonas":[[[0,-0.2,-9.8],[3.05,3.2,-5.9]]],
  "parametros":{
   "rooms/dormitorio.mjs":{
    "RUG":{"x0":1.025,"x1":2.526,"z0":-8.833,"z1":-6.584,"h":0.012,"color":"#ab9c88","sheen":"#d9cdbd"},

@@ -28,13 +28,13 @@
 
 // Measures, cloths and the pieces built from data: datos/salon.json (parametros of this module; the shelved
 // recess and the sofa glb as objects built by motor/construir.mjs). sofa.glb's ?v= there changes with every rebuild.
-import {construir,valor} from '../motor/construir.mjs?v=46c17ff4b6';
-import DATOS from '../datos/salon.json?v=7f9696c87c' with {type:'json'};
+import {construir,valor} from '../motor/construir.mjs?v=567444adc1';
+import DATOS from '../datos/salon.json?v=4a5386b1ad' with {type:'json'};
 const P=DATOS.parametros['rooms/salon.mjs'],OBJ=Object.fromEntries(DATOS.objetos.map(o=>[o.id,o]));
 // Data pieces whose numbers construir.mjs takes as they are (extrusion profile and options, a part's own
 // vars): their expressions resolved here over the object's vars (a part's vars in order, each seeing the last).
 function resolver(o,vars){
-  const V=x=>valor(x,vars),out={...o};
+  const out={...o};
   if(o.partes)out.partes=o.partes.map(p=>resolver(p,vars));
   if(o.vars){const v={...vars};for(const [k,x] of Object.entries(o.vars))v[k]=valor(x,v);out.vars=Object.fromEntries(Object.keys(o.vars).map(k=>[k,v[k]]));vars=v;}
   const W=x=>valor(x,vars);

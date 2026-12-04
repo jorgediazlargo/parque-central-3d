@@ -1,6 +1,6 @@
-// Motor 3D por datos (parte B): formato de datos, cargador y resolución de variantes. Sin three.js.
-// Los JSON los escribe scripts/extraer-datos.mjs a partir del código y de house.json (no se editan
-// a mano mientras el visor no los lea; después, el JSON pasa a ser la fuente y el script se retira).
+// Motor 3D por datos (parte B): formato de datos y resolución de variantes. Sin three.js.
+// Los JSON de dist/datos/ son la fuente y se editan a mano (el editor, motor/editor.mjs, da variantes);
+// scripts/extraer-datos.mjs solo los valida.
 //
 // MARCO: metros, el del visor: x este, y arriba, z sur (z = (y_plano - 619,85) / 51,539...). Excepción:
 // los campos `pt` van en puntos del PDF B01 (origen 106,5 / 619,85; 51,53901216893343 pt/m), como en
@@ -14,7 +14,7 @@
 //   Muros, suelos, huecos y puertas son la fuente de scripts/model_source.py y export_world.py (house.json,
 //   house.bin): se editan aquí y se vuelve a exportar (parte F, motor/muros.mjs).
 //   estado      {id:'estado', uniformes:{...}, luz:{bake, noche, lamparas, tiempoReal}, vista:{ojos, pantallaCompleta}}
-//   estancias   [{id, nombre, caja:[[x0,z0],[x1,z1]], archivo, zonas?:[[[x0,y0,z0],[x1,y1,z1]],...]}]
+//   estancias   [{id, nombre, caja:[[x0,z0],[x1,z1]], archivo}]
 //   muros       [{id, tipo:'Tabique'|'Estructura', pt:[[x,y],...], fuente?, capa?, activo?}]   (fuente: sólido del PDF)
 //   suelos      [{id, pt}]                                                   (acabado interior B01)
 //   huecos      [{id, tipo:'ventana'|'balconera', a:pt, b:pt, antepecho?, dintel?, interior?, montantes?}]
@@ -52,18 +52,6 @@ const COLECCIONES=['estancias','muros','huecos','techos','puertas','materiales',
 
 // Puntos del plano a metros [x, z], como export_world.point (redondeo a 5 decimales).
 export const aMetros=([x,y])=>[+((x-PLANO.origen[0])/PLANO.puntosPorMetro).toFixed(5),+((y-PLANO.origen[1])/PLANO.puntosPorMetro).toFixed(5)];
-
-const cache=new Map();
-export function cargar(nombre,base=new URL('../datos/',import.meta.url)){
-  const url=new URL(nombre+'.json',base).href;
-  if(!cache.has(url))cache.set(url,fetch(url).then(r=>{if(!r.ok)throw Error(`HTTP ${r.status}: ${nombre}.json`);return r.json();}));
-  return cache.get(url);
-}
-// {casa, salon, ..., variantes}
-export async function cargarTodo(base){
-  const nombres=[...ARCHIVOS,'variantes'],datos=await Promise.all(nombres.map(n=>cargar(n,base)));
-  return Object.fromEntries(nombres.map((n,i)=>[n,datos[i]]));
-}
 
 const copia=v=>JSON.parse(JSON.stringify(v));
 // Índice id -> {archivo, coleccion, obj}. `estado` cuenta como objeto de casa.

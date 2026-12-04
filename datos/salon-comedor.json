@@ -4,7 +4,6 @@
  "estancias":["estancia-comedor"],
  "modulos":["rooms/comedor.mjs"],
  "nota":"Fuente de rooms/comedor.mjs (se lee al cargar): sus medidas en parametros; las piezas siguen en código (superficies paramétricas, tornos con normales analíticas).",
- "zonas":[[[10.1,-0.2,-8.75],[13.02,3.2,-3.66]]],
  "parametros":{
   "rooms/comedor.mjs":{"CHAIRS":[[11.403,-7.07,-1],[11.129,-6.44,-1],[11.403,-5.81,-1],[12.233,-7.07,1],[12.233,-6.44,1],[12.233,-5.81,1]],"PEDESTALS":[[11.818,-7.137],[11.818,-5.74]],"TABLE":{"x0":11.318,"x1":12.318,"z0":-7.625,"z1":-5.255},"TOP":{"y0":0.715,"y1":0.76,"r":0.1,"arris":0.004,"edge":0.02,"under":0.03},"PEDESTAL":{"top":0.07,"waist":0.05,"foot":0.18,"neck":0.56},"BOWL":{"x":11.819,"z":-6.555,"r":0.23,"h":0.085,"wall":0.011,"foot":0.085},"OAK":"#c4cad4","CLAY":"#9c9084","FIGURE":0.55,"SEAT":{"r":0.215,"squash":0.95,"top":0.474,"bottom":0.392,"edge":0.042,"foot":0.012},"BACK":{"r":0.218,"half":1.0821041362364843,"cap":0.075,"thick":0.025,"height":0.088,"y":0.716,"lean":0.14,"n":3.2}}
  },

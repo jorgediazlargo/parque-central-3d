@@ -26,8 +26,8 @@
 // pedestals become oak ones, slim under the top and flaring to the floor; and the
 // small stone cylinder in the middle becomes the wide, low taupe bowl of the render.
 
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e4d727dd31';
-import DATOS from '../datos/salon-comedor.json?v=5e7411d602' with {type:'json'};
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e1f2bea0bd';
+import DATOS from '../datos/salon-comedor.json?v=bdc9f8bebb' with {type:'json'};
 
 // All measures in datos/salon-comedor.json (parametros of this module), world metres:
 //   CHAIRS     seat centres of the six exported chairs (measured from house.bin) and which side their back
