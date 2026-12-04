@@ -1,14 +1,14 @@
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=823aadd85a';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=17574da0a4';
 import {Post} from './post.mjs?v=577c654fca';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=d84ddba11e';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=0e81ca88bc';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=2f3f9752c9';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=f20c1d700a';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=eb3fb85d6a';
-import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=4c0fb52511';
+import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=2c947ebe47';
 import {loadImageTexture} from './images.mjs?v=3b580fe40e';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=e7049251b3';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -890,14 +890,14 @@ function setLiveLight(on){
     notice(on?'Calculando la luz en tiempo real…':'Volviendo a la luz horneada…');
     await new Promise(r=>setTimeout(r,30));
     if(on){
-      liveModule??=await import('./tiempo-real.mjs?v=b77500b8a5');
-      if(liveLight)await liveLight.rebuild();else liveLight=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
+      liveModule??=await import('./tiempo-real.mjs?v=628b8543d3');
+      if(liveLight){liveLight.wake?.();await liveLight.rebuild();}else liveLight=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
       live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
       live.quality(quality.index);syncLiveClock();liveSky();
       liveModule.setLiveDefine(scene,true);
       for(let i=0;i<8;i++)live.frame(camera.position);
     }else{
-      liveModule.setLiveDefine(scene,false);
+      liveModule.setLiveDefine(scene,false);liveLight?.sleep?.();
     }
     await reflections.compile(renderer,scene,camera,composer.sceneRT);
     if(!on)live=null;

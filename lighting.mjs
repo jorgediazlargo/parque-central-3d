@@ -22,12 +22,12 @@ export const ROOM_HEIGHT=2.5;
 export const liveHooks={on:false,pars:''};
 const LIVE_RUNTIME=`
       #ifdef LIVE_LIGHT
-      {float liveW=liveWeight(lpWorld)*lpCover;if(liveW>0.0){
+      {vec3 lpE0=lpE;lpE*=mix(1.0,liveBakedGain(lpWorld,lpNormalW),lpCover);float liveW=liveWeight(lpWorld)*lpCover;if(liveW>0.0){
       #ifdef VERTEX_LIT
       // Cycles' per-vertex light (sofa, armchairs, table) keeps its shading, scaled by the live light
       // over the baked probes around it (hour, month, lamps).
       vec4 liveE4=liveObjectRatio(lpWorld,lpNormalW,probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix)));
-      lpE=mix(lpE,lpE*liveE4.rgb,liveW*liveE4.a);
+      lpE=mix(lpE,lpE0*liveE4.rgb,liveW*liveE4.a);
       #else
       vec4 liveE4=liveObjectE(lpWorld,lpNormalW);lpE=mix(lpE,liveE4.rgb*probeStrength,liveW*liveE4.a);
       #endif

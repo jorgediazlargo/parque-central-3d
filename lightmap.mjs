@@ -1,6 +1,6 @@
 import * as THREE from './assets/three.module.js';
 import {textile,textileNormal,textileNormalScale} from './textiles.mjs?v=2f3f9752c9';
-import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs?v=823aadd85a';
+import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs?v=17574da0a4';
 
 // Irradiance baked for the whole dwelling in one Cycles solution (scripts/bake_house.py).
 // Each house.bin vertex gets a lightmap UV: (page + u) / 2 and v, with 1,1 for surfaces
@@ -144,6 +144,11 @@ export async function loadLightmap(renderer,sourceHash,lighting,{upCoves=[],pref
         shader.vertexShader='attribute vec2 salonUv;\nvarying vec2 vSalonUv;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSalonUv=salonUv;');
         shader.fragmentShader='uniform sampler2D salonLight0,salonLight1;\nvarying vec2 vSalonUv;\n'+shader.fragmentShader;
       }
+      if(liveHooks.on){
+        // Luz en tiempo real: the pieces no bake has (house uv 1,1) get their own place in the live map (tiempo-real.mjs liveUv).
+        shader.vertexShader='#ifdef LIVE_LIGHT\nattribute vec2 liveUv;\nvarying vec2 vLiveUv;\n#endif\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n#ifdef LIVE_LIGHT\nvLiveUv=liveUv;\n#endif');
+        shader.fragmentShader='#ifdef LIVE_LIGHT\nvarying vec2 vLiveUv;\n#endif\n'+shader.fragmentShader;
+      }
       if(region==='salon')shader.fragmentShader=shader.fragmentShader.replace('yarnCloth*.018','yarnCloth*.004');
       // Coves are baked from the real ceiling geometry: drop the painted glow.
       shader.fragmentShader=shader.fragmentShader.replace(/float cove=0\.0;[\s\S]*?outgoingLight\+=vec3\([^)]*\)\*cove;/,'');
@@ -165,7 +170,8 @@ export async function loadLightmap(renderer,sourceHash,lighting,{upCoves=[],pref
         ${liveHooks.on?`#ifdef LIVE_LIGHT
         // Luz en tiempo real (tiempo-real.mjs): the live irradiance replaces the bake in its area.
         float liveW=liveWeight(lpWorld);vec3 liveE=vec3(0.0);
-        if(liveW>0.0){vec4 liveE4=liveSurfaceE(lpWorld,lpNormalW,vLightMapUv);liveE=liveE4.rgb;liveW*=liveE4.a;bakedE=mix(bakedE,liveE,liveW);}
+        bakedE*=liveBakedGain(lpWorld,lpNormalW);
+        if(liveW>0.0){vec4 liveE4=liveSurfaceEU(lpWorld,lpNormalW,vLightMapUv,vLiveUv);liveE=liveE4.rgb;liveW*=liveE4.a;bakedE=mix(bakedE,liveE,liveW);}
         #endif
         `:''}// Texels the bake never wrote (outside every island: a few faces of mixed
         // orientation or slivers past the margin) read exactly black; they take the

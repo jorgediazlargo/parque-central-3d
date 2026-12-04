@@ -36,7 +36,7 @@
 // With the option off nothing here is loaded and no shader changes (liveHooks.on false, no
 // LIVE_LIGHT define): the tour is the baked one, pixel for pixel.
 import * as THREE from './assets/three.module.js';
-import {liveHooks} from './lighting.mjs?v=823aadd85a';
+import {liveHooks} from './lighting.mjs?v=17574da0a4';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -50,7 +50,13 @@ const DAY=[1,.97,.93],WARM=[1,.84,.68],LED=[1,.78,.58];
 const MAX_PTS=24,MAX_LNS=12,MAX_WIN=6,MAX_ROOMS=8,ROOM_IDS=16;
 const SKIP=new Set(['glass','curtain','led','ledStrip']);
 // Desktop (computed once): gains of the sky, fixtures and bounce against the Cycles reference.
-const CAL=[1,1.6,1.6];
+const CAL=[1,1.6,2.0],CAL_MOBILE=[1,1.6,1.6];   // phones: v2's (no final gather)
+const GATHER_RAYS=32,GATHER_GAIN=1.1,VTX_GAIN=1;
+// The bake's level per room against local Cycles renders (median log2 ratio of the baked viewer,
+// v3 references, day and night averaged): games room −1.1 stops, girls' room −0.7, entrance
+// +0.2; the rest within ±0.05. With «Luz en tiempo real» on, rooms still on the bake are scaled by
+// this so they meet the live rooms (calibrated against Cycles) at the same level. Desktop only.
+const BAKED_GAIN={'*':1,'Juegos e invitados':2.1,'Dormitorio niñas':1.6,'Recibidor':.87};
 const REACH=4.5,LEAVE=5.5;   // a room box within REACH of the camera turns live; beyond LEAVE it goes back to the bake
 
 // ---------------------------------------------------------------- GLSL shared by surfaces and probes
@@ -83,6 +89,12 @@ vec3 liveFinite(vec3 v){
   bvec3 bad=equal(floatBitsToUint(v)&uvec3(0x7f800000u),uvec3(0x7f800000u));
   return any(bad)?vec3(0.0):clamp(v,vec3(0.0),vec3(6e4));
 }
+// Light map and volume in RGB10_A2 (4 bytes a texel instead of 8): each channel log2 of the
+// irradiance over 2^-12..2^8 W/m² in 1024 steps (1.4 % each, dithered when written), alpha the
+// coverage; filtered premultiplied like before, so texels with no triangle stay out of the mean.
+vec3 liveEnc(vec3 e,vec2 seed){float d=(fract(sin(dot(seed,vec2(12.9898,78.233)))*43758.5453)-.5)/1023.0;
+  return clamp((log2(max(e,vec3(2.45e-4)))+12.0)/20.0+d,0.0,1.0);}
+vec3 liveDec(vec3 c){return exp2(c*20.0-12.0)-2.44e-4;}
 vec3 liveAlbedo(vec3 p){vec4 a=texture(liveAlb,(p-liveMin)/liveSize);return a.a>.02?a.rgb/a.a:vec3(.5);}
 // Rooms: a 7 cm plan map of which room each cell belongs to (flooded from the plan's room boxes
 // through free space, walls and closed doors as borders, then into the walls up to their
@@ -100,6 +112,16 @@ int liveSlot(vec3 p){
 float liveWeight(vec3 p){
   if(p.y<-.05||p.y>2.9)return 0.0;
   int s=liveSlot(p);return s<0?0.0:liveRoomW[s];
+}
+// The bake where the live light is not (rooms out of reach, and under a room's fade-in), scaled
+// per room to the live light's level (BAKED_GAIN): the bake clamps the indirect light and is
+// darker than the live light calibrated against Cycles, so far rooms looked darker than near ones.
+uniform float liveBakeG[${ROOM_IDS}];
+float liveBakedGain(vec3 p,vec3 n){
+  p+=n*.1;   // the room the face looks into: a wall's two faces belong to two rooms
+  ivec2 c=ivec2(floor((p.xz-liveMin.xz)/${VOX.toFixed(2)}));
+  if(c.x<0||c.y<0||c.x>=${DIMS[0]}||c.y>=${DIMS[2]}||p.y<-.05||p.y>2.9)return 1.0;
+  return liveBakeG[int(texelFetch(liveRooms,c,0).r&15u)];
 }
 // Gain of the room p is in (x: sky, y: fixtures), calibrated against the bake per room.
 vec2 liveGain(vec3 p){int s=liveSlot(p);return s<0?vec2(1.0):liveRoomG[s];}
@@ -290,12 +312,69 @@ float liveAOHQ(vec3 p,vec3 n){
   for(int i=0;i<8;i++){float h=.06+.07*float(i);occ+=(h-clamp(liveDist(p+n*h),0.0,h))*sca;sca*=.72;}
   return clamp(1.0-occ*.75,.3,1.0);
 }
+#ifdef LIVE_GATHER
+// Final gather (light map only): ${GATHER_RAYS} cosine rays per texel through the distance field,
+// each hit shaded with the 14 cm volume just computed (the work half: direct light and the
+// probes' bounce there), times its albedo. Rays out of the flat (windows: their sky is in the
+// direct term already) bring nothing. Corners, contact and the floor's bounce onto ceilings and
+// window reveals come out at texel scale, where the 60 cm probes only had a smooth field.
+uniform highp sampler2D liveVol;uniform int liveOld;uniform float liveGatherGain;
+// The volume's ambient cubes round p (trilinear, cells behind the surface left out), work half.
+vec4 liveVolNear(vec3 p,vec3 n){
+  const vec3 st=vec3(${(2*VOX).toFixed(2)});vec3 o0=liveMin+st*.5;
+  vec3 q=p+n*.07,f=clamp((q-o0)/st,vec3(0.0),vec3(${ADIMS.map(d=>d-1).join(',')})-.001),b=floor(f),t=f-b;
+  vec3 sum=vec3(0.0),n2=n*n;float ws=0.0;
+  ivec3 fn=ivec3(n.x>=0.0?0:1,n.y>=0.0?2:3,n.z>=0.0?4:5);
+  for(int i=0;i<8;i++){
+    vec3 o=vec3(float(i&1),float((i>>1)&1),float((i>>2)&1));
+    ivec3 c=ivec3(b+o);vec3 w3=mix(1.0-t,t,o);float w=w3.x*w3.y*w3.z;
+    w*=smoothstep(-.04,.06,dot(o0+vec3(c)*st-p,n))+.002;
+    ivec2 at=ivec2((1-liveOld)*${ADIMS[0]*6}+c.x*6,c.z*${ADIMS[1]}+c.y);
+    vec4 ex=texelFetch(liveVol,at+ivec2(fn.x,0),0),ey=texelFetch(liveVol,at+ivec2(fn.y,0),0),ez=texelFetch(liveVol,at+ivec2(fn.z,0),0);
+    w*=ex.a;sum+=w*(n2.x*liveDec(ex.rgb)+n2.y*liveDec(ey.rgb)+n2.z*liveDec(ez.rgb));ws+=w;
+  }
+  return ws>1e-3?vec4(sum/ws,1.0):vec4(0.0);
+}
+float liveRadInv(uint b){b=(b<<16u)|(b>>16u);b=((b&0x55555555u)<<1u)|((b&0xAAAAAAAAu)>>1u);b=((b&0x33333333u)<<2u)|((b&0xCCCCCCCCu)>>2u);
+  b=((b&0x0F0F0F0Fu)<<4u)|((b&0xF0F0F0F0u)>>4u);b=((b&0x00FF00FFu)<<8u)|((b&0xFF00FF00u)>>8u);return float(b)*2.3283064e-10;}
+vec3 liveGather(vec3 p,vec3 n,vec2 seed){
+  vec3 tx=normalize(cross(abs(n.y)<.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0),n)),ty=cross(n,tx);
+  // One Hammersley set for every texel (in each texel's own frame): neighbours send the same rays,
+  // so the result changes smoothly along a surface. Rotated per texel it was noise: 7 cm blotches
+  // on ceilings lit only by the bounce.
+  const float rot=.37,sh=.61;
+  vec3 sum=vec3(0.0);float wn=0.0;
+  for(int r=0;r<${GATHER_RAYS};r++){
+    vec2 u=vec2(fract((float(r)+.5)/${GATHER_RAYS}.0+sh),fract(liveRadInv(uint(r))+rot));
+    float phi=6.2831853*u.x,ct=sqrt(1.0-u.y),s=sqrt(u.y);
+    vec3 dir=tx*(cos(phi)*s)+ty*(sin(phi)*s)+n*ct;
+    // From 8 cm off the surface; grazing rays that touch the texel's own plane (the 7 cm field
+    // is blurred there) go on: only a hit off that plane counts.
+    vec3 p0=p+n*.08;float t=.0;bool hit=false;vec3 q;
+    for(int i=0;i<48;i++){
+      q=p0+dir*t;if(liveOutside(q))break;
+      float d=liveDist(q);
+      if(d<.015){if(dot(q-p,n)>.10){hit=true;break;}d=.05;}
+      t+=max(d,.025);if(t>9.0)break;
+    }
+    if(!hit){if(liveOutside(q))wn+=1.0;continue;}   // out of the flat: no light (windows' sky is direct)
+    vec3 hn=liveGrad(q);if(dot(hn,dir)>0.0)hn=-hn;
+    vec4 v=liveVolNear(q,hn);if(v.a<.5)continue;    // a cell with no value (outside the live area): not counted
+    sum+=liveAlbedo(q-hn*${(VOX*.5).toFixed(3)})*v.rgb;wn+=1.0;
+  }
+  return wn>0.0?sum/wn:liveBounce(p,n);
+}
+#endif
 vec3 liveIrradianceHQ(vec3 p,vec3 n){
   n=liveDir(n);
   vec3 o=p+n*.09,e=vec3(0.0);int zone=liveZone(p);vec2 g=liveGain(p);
   if((liveMask&1)!=0)e+=liveCal.x*g.x*liveSkyHQ(p,n,o,zone);
   if((liveMask&2)!=0)e+=liveCal.y*g.y*(liveLampHQ(p,n,o,zone)+liveLedE(p,n));
+#ifdef LIVE_GATHER
+  if((liveMask&4)!=0)e+=liveGatherGain*liveGather(p+n*.01,n,gl_FragCoord.xy);
+#else
   if((liveMask&4)!=0)e+=liveCal.z*liveBounce(p,n)*((liveMask&8)!=0?liveAOHQ(p+n*.02,n):1.0);
+#endif
   return liveFinite(e);
 }
 #endif
@@ -307,7 +386,7 @@ vec3 liveIrradianceHQ(vec3 p,vec3 n){
 // .a: 1 where the live value exists, 0 where the bake must stay.
 #ifdef LIVE_CACHE
 // Old and new results side by side in one texture each (left half: 0, right: 1); liveOld: the old one's half.
-uniform highp sampler2D liveMap,liveVol;uniform float liveMapT;uniform int liveOld;
+uniform highp sampler2D liveMap,liveVol;uniform float liveMapT,liveVtxGain;uniform int liveOld;
 vec4 liveBlend(vec3 eo,float vo,vec3 en,float vn){
   float a=(1.0-liveMapT)*vo,b=liveMapT*vn;
   if(a+b<1e-4){a=vo;b=vn;}
@@ -327,7 +406,7 @@ vec3 liveVolSide(int half_,vec3 p,vec3 n,out float ws){
     ivec2 at=ivec2(half_*${ADIMS[0]*6}+c.x*6,c.z*${ADIMS[1]}+c.y);
     vec4 ex=texelFetch(liveVol,at+ivec2(fn.x,0),0),ey=texelFetch(liveVol,at+ivec2(fn.y,0),0),ez=texelFetch(liveVol,at+ivec2(fn.z,0),0);
     w*=ex.a;
-    sum+=w*(n2.x*ex.rgb+n2.y*ey.rgb+n2.z*ez.rgb);ws+=w;
+    sum+=w*(n2.x*liveDec(ex.rgb)+n2.y*liveDec(ey.rgb)+n2.z*liveDec(ez.rgb));ws+=w;
   }
   return sum;
 }
@@ -337,24 +416,34 @@ vec4 liveVolE(vec3 p,vec3 n){
 }
 // Atlas of the live map: page 0 of the bake at half its size on the left (2048²), page 1 at
 // its own size on the right (1024², lower half).
-vec4 liveSurfaceE(vec3 p,vec3 n,vec2 uv){
-  vec2 u=vec2(uv.x*2.0,uv.y);
-  if(u.x>=1.999)return liveVolE(p,n);
-  vec2 st=u.x<1.0?vec2(u.x*${(2/3).toFixed(7)},u.y):vec2((u.x+1.0)/3.0,u.y*.5);
+vec4 liveMapAt(vec3 p,vec3 n,vec2 st){
   st.x*=.5;vec2 ho=vec2(float(liveOld)*.5,0.0),hn=vec2(float(1-liveOld)*.5,0.0);
   vec4 a=texture(liveMap,st+ho),b=texture(liveMap,st+hn);
   float va=step(.04,a.a),vb=step(.04,b.a);
   if(va+vb<.5)return liveVolE(p,n);
-  return liveBlend(a.rgb/max(a.a,1e-3),va,b.rgb/max(b.a,1e-3),vb);
+  return liveBlend(liveDec(a.rgb/max(a.a,1e-3)),va,liveDec(b.rgb/max(b.a,1e-3)),vb);
+}
+vec4 liveSurfaceE(vec3 p,vec3 n,vec2 uv){
+  vec2 u=vec2(uv.x*2.0,uv.y);
+  if(u.x>=1.999)return liveVolE(p,n);
+  return liveMapAt(p,n,u.x<1.0?vec2(u.x*${(2/3).toFixed(7)},u.y):vec2((u.x+1.0)/3.0,u.y*.5));
+}
+// Pieces no bake has (house uv 1,1: the salon's soffits and risers, window reveals…) are
+// mapped with UVs made here (liveUv, see liveCharts) in the atlas's free corner (right third,
+// upper half); 0,0: none.
+vec4 liveSurfaceEU(vec3 p,vec3 n,vec2 uv,vec2 luv){
+  if(uv.x*2.0<1.999||luv.x<.5)return liveSurfaceE(p,n,uv);
+  return liveMapAt(p,n,luv);
 }
 // Doors and furniture: the volume (14 cm) plus their own contact occlusion from the distance field,
 // which the cells, taken a few centimetres off the surface, do not see.
 vec4 liveObjectE(vec3 p,vec3 n){vec4 e=liveVolE(p,n);n=liveDir(n);e.rgb*=liveAO(p+n*.02,n);return e;}
 // Cycles' own per-vertex light over the baked probes, scaled by the live light over the probes;
 // liveCal.z is how much brighter the calibrated live light is than the bake (its bounce clamped).
-vec4 liveObjectRatio(vec3 p,vec3 n,vec3 baked){vec4 e=liveVolE(p,n);return vec4(clamp((e.rgb/liveCal.z+.02)/(baked+.02),vec3(.05),vec3(8.0)),e.a);}
+vec4 liveObjectRatio(vec3 p,vec3 n,vec3 baked){vec4 e=liveVolE(p,n);return vec4(clamp((e.rgb*liveVtxGain/liveCal.z+.02)/(baked+.02),vec3(.05),vec3(8.0)),e.a);}
 #else
 vec4 liveSurfaceE(vec3 p,vec3 n,vec2 uv){return vec4(liveIrradiance(p,n),1.0);}
+vec4 liveSurfaceEU(vec3 p,vec3 n,vec2 uv,vec2 luv){return vec4(liveIrradiance(p,n),1.0);}
 vec4 liveObjectE(vec3 p,vec3 n){return vec4(liveIrradiance(p,n),1.0);}
 vec4 liveObjectRatio(vec3 p,vec3 n,vec3 baked){return vec4(clamp((liveIrradiance(p,n)+.02)/(baked+.02),vec3(.05),vec3(8.0)),1.0);}
 #endif
@@ -418,20 +507,23 @@ void main(){
 // draw), and the 14 cm volume (one texel per cell face, laid out like the probes).
 const MAP_VS=`
 attribute vec2 uv1;varying vec3 vP,vN;varying float vBaked;
+attribute vec2 liveUv;
 void main(){
   vec4 w=modelMatrix*vec4(position,1.0);vP=w.xyz;vN=normalize(mat3(modelMatrix)*normal);
   vec2 u=vec2(uv1.x*2.0,uv1.y);vBaked=u.x<1.999?1.0:0.0;
   vec2 st=u.x<1.0?vec2(u.x*${(2/3).toFixed(7)},u.y):vec2((u.x+1.0)/3.0,u.y*.5);
+  if(vBaked<.5&&liveUv.x>.5){vBaked=1.0;st=liveUv;}   // pieces no bake has (liveCharts)
   gl_Position=vec4(st*2.0-1.0,0.0,1.0);
 }`;
 const MAP_FS=`
 #define LIVE_LIGHT
 #define LIVE_HQ
+#define LIVE_GATHER
 ${GLSL}
 uniform int liveBakeSlot;varying vec3 vP,vN;varying float vBaked;
 void main(){
   if(vBaked<.999||liveSlot(vP)!=liveBakeSlot)discard;
-  gl_FragColor=vec4(liveIrradianceHQ(vP,vN),1.0);
+  gl_FragColor=vec4(liveEnc(liveIrradianceHQ(vP,vN),gl_FragCoord.xy),1.0);
 }`;
 const VOL_FS=`
 #define LIVE_LIGHT
@@ -447,7 +539,7 @@ void main(){
   for(int k=0;k<4;k++){float d=liveDist(q);if(d>.10)break;q+=liveGrad(q)*(.12-d);}
   if(liveDist(q)<.03){gl_FragColor=vec4(0.0);return;}
   vec3 axis=vec3(0.0);axis[face/2]=(face&1)==0?1.0:-1.0;
-  gl_FragColor=vec4(liveIrradianceHQ(q,axis),1.0);
+  gl_FragColor=vec4(liveEnc(liveIrradianceHQ(q,axis),gl_FragCoord.xy),1.0);
 }`;
 
 // ---------------------------------------------------------------- the sun over Valencia
@@ -756,20 +848,91 @@ const RAIL_SPOTS=[...[-3.388,-1.111].flatMap(z=>[8.479,9.409,10.339,11.268,12.19
   ...[13.791,14.679].flatMap(x=>[-3.16,-1.96].map(z=>[x,z,24]))];
 const PENDANTS=[[.74,-8.999,1.15,.18,70],[.74,-6.422,1.15,.18,70],[11.818,-6.44,1.55,.34,70]];
 const WALL_LIGHT_POWER=6;
-function fixtures(data,occ,rooms){
+// Fixtures' own gain per room, against local Cycles renders (scripts/luz_salon_cycles.py, v3): the
+// entrance's rail spots and wall light are narrow beams in Cycles, a cosine disc here, so in a
+// 1.7 m corridor the live light came out ≈ 0.9 stops too bright. On the source, not the receiver:
+// no step where the entrance opens to the living room.
+const FIXTURE_GAINS={'Recibidor':.48,'Juegos e invitados':1.18};
+function fixtures(data,occ,rooms,gains=FIXTURE_GAINS){
   const pts=[],lns=[],z=(x,zz)=>zoneAt(rooms,x,zz);
-  for(const [x,zz,power] of DOWNLIGHTS)pts.push({p:[x,ceilingAt(occ,x,zz)-.02,zz],power:power*.3,kind:0,color:WARM,zone:z(x,zz)});
-  for(const [x,zz,power] of RAIL_SPOTS)pts.push({p:[x,ceilingAt(occ,x,zz)-.125,zz],power:power*.3,kind:0,color:WARM,zone:z(x,zz)});
+  const gain=(x,zz)=>{for(const r of rooms){const [x0,z0,x1,z1]=r.box;if(r.name in gains&&x>=x0&&x<=x1&&zz>=z0&&zz<=z1)return gains[r.name];}return 1;};
+  for(const [x,zz,power] of DOWNLIGHTS)pts.push({p:[x,ceilingAt(occ,x,zz)-.02,zz],power:power*.3*gain(x,zz),kind:0,color:WARM,zone:z(x,zz)});
+  for(const [x,zz,power] of RAIL_SPOTS)pts.push({p:[x,ceilingAt(occ,x,zz)-.125,zz],power:power*.3*gain(x,zz),kind:0,color:WARM,zone:z(x,zz)});
   for(const [x,zz,y,d,power] of PENDANTS)pts.push({p:[x,y+d/2,zz],power,kind:1,r:d/2,color:LED,zone:z(x,zz)});
   // Recessed wall lights and sconces: a slot lit downwards 2 cm off its wall (a disc aimed down).
-  for(const w of data.wallLights||[]){const [x,zz]=w.at,[nx,nz]=w.normal;pts.push({p:[x+nx*.04,w.y-.03,zz+nz*.04],power:WALL_LIGHT_POWER*.3,kind:0,color:WARM,zone:z(x+nx*.2,zz+nz*.2)});}
+  for(const w of data.wallLights||[]){const [x,zz]=w.at,[nx,nz]=w.normal;pts.push({p:[x+nx*.04,w.y-.03,zz+nz*.04],power:WALL_LIGHT_POWER*.3*gain(x,zz),kind:0,color:WARM,zone:z(x+nx*.2,zz+nz*.2)});}
   for(const ln of data.lightLines||[]){
     const [ax,az]=ln.a,[bx,bz]=ln.b,[tx,tz]=ln.toward,up=ln.kind==='up',mx=(ax+bx)/2,mz=(az+bz)/2;
     const y=Math.min(ln.y,ceilingAt(occ,mx,mz)-.03);
     const [h,v]=up?[.12,.30]:[.30,-1],l=Math.hypot(tx*h,v,tz*h);
-    lns.push({a:[ax,az,bx,bz],y,power:ln.power*.3,n:[tx*h/l,v/l,tz*h/l],lip:up?ln.y-.10:-9,color:ln.color,zone:z(mx,mz)||z(mx+tx*.25,mz+tz*.25)||z(mx-tx*.25,mz-tz*.25),mid:[mx,mz]});
+    lns.push({a:[ax,az,bx,bz],y,power:ln.power*.3*gain(mx,mz),n:[tx*h/l,v/l,tz*h/l],lip:up?ln.y-.10:-9,color:ln.color,zone:z(mx,mz)||z(mx+tx*.25,mz+tz*.25)||z(mx-tx*.25,mz-tz*.25),mid:[mx,mz]});
   }
   return {pts:pts.filter(p=>p.zone),lns:lns.filter(l=>l.zone)};
+}
+
+// ---------------------------------------------------------------- UVs for what no bake has
+// Faces of the lightmapped meshes that neither bake covers (house uv 1,1: the salon's soffits
+// and their risers, window reveals, sofa plinths… ≈ 600 m², most of it outside or hidden) fell
+// back to the 14 cm volume: dark bands under the coves and on the reveals. Here they get a place
+// in the live map: per mesh, faces grouped by their main direction (±x, ±y, ±z) and by shared
+// corners, each group projected on its plane, shelf-packed in the atlas's free corner (right
+// third, upper half: 1024² texels) at ≈ 4 cm, never under 4 texels across (risers are 9 cm
+// tall). Indexed meshes with such faces are made non-indexed first (a corner shared by two
+// groups needs two UVs). liveUv: the atlas position (half-atlas coordinates); 0,0 elsewhere.
+const CHART={x0:2048,y0:1024,w:1024,h:1024,margin:1,min:4,texel:.04};
+function chartPacker(){
+  let x=0,y=0,row=0;
+  return (tw,th)=>{const W=tw+2*CHART.margin,H=th+2*CHART.margin;
+    if(x+W>CHART.w){x=0;y+=row;row=0;}
+    if(y+H>CHART.h||W>CHART.w)return null;
+    const at=[x+CHART.margin,y+CHART.margin];x+=W;row=Math.max(row,H);return at;};
+}
+function liveCharts(meshes,pack,inRoom){
+  const A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),E1=new THREE.Vector3(),E2=new THREE.Vector3(),Nn=new THREE.Vector3();
+  const charts=[];let full=0;
+  for(const o of meshes){
+    if(o.userData.liveCharts)continue;o.userData.liveCharts=true;
+    let g=o.geometry;const u=g.attributes.uv1,s=g.attributes.salonUv;if(!u||o.isInstancedMesh)continue;
+    const bad=(i)=>u.getX(i)*2>=1.999&&(!s||s.getX(i)*2>=1.999);
+    const tri=(t,idx)=>idx?[idx.getX(t),idx.getX(t+1),idx.getX(t+2)]:[t,t+1,t+2];
+    let any=false;{const idx=g.index,n=idx?idx.count:g.attributes.position.count;for(let t=0;t+2<n;t+=3){if(bad(tri(t,idx)[0])){any=true;break;}}}
+    if(!any)continue;
+    if(g.index){const ng=g.toNonIndexed();ng.userData={...g.userData};o.geometry=ng;g=ng;}
+    const pos=g.attributes.position,uv1=g.attributes.uv1,n=pos.count,liveUv=new Float32Array(n*2);
+    // Faces by direction, joined by shared corners (1 mm) within a direction.
+    const groups=new Map();
+    for(let t=0;t+2<n;t+=3){
+      if(!(uv1.getX(t)*2>=1.999&&(!g.attributes.salonUv||g.attributes.salonUv.getX(t)*2>=1.999)))continue;
+      A.fromBufferAttribute(pos,t).applyMatrix4(o.matrixWorld);B.fromBufferAttribute(pos,t+1).applyMatrix4(o.matrixWorld);C.fromBufferAttribute(pos,t+2).applyMatrix4(o.matrixWorld);
+      const cx=(A.x+B.x+C.x)/3,cy=(A.y+B.y+C.y)/3,cz=(A.z+B.z+C.z)/3;
+      if(cx<MIN[0]||cx>MAX[0]||cy<MIN[1]||cy>MAX[1]||cz<MIN[2]||cz>MAX[2]||!inRoom(cx,cz))continue;
+      Nn.crossVectors(E1.subVectors(B,A),E2.subVectors(C,A));if(Nn.lengthSq()<1e-12)continue;
+      Nn.normalize();if((Nn.y>.5&&cy>2.0)||(Nn.y<-.5&&cy<.25))continue;   // tops of walls and soffits, undersides at the floor: never seen
+      const ax=Math.abs(Nn.x),ay=Math.abs(Nn.y),az=Math.abs(Nn.z),axis=ax>=ay&&ax>=az?0:ay>=az?1:2,d=axis*2+(Nn.getComponent(axis)<0?1:0);
+      (groups.get(d)||groups.set(d,[]).get(d)).push([t,[A.clone(),B.clone(),C.clone()]]);
+    }
+    for(const [d,tris] of groups){
+      const parent=tris.map((_,i)=>i),find=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i;},seen=new Map();
+      tris.forEach(([,P],i)=>{for(const v of P){const k=`${Math.round(v.x*1e3)},${Math.round(v.y*1e3)},${Math.round(v.z*1e3)}`;if(seen.has(k))parent[find(i)]=find(seen.get(k));else seen.set(k,i);}});
+      const comps=new Map();tris.forEach((tr,i)=>{const r=find(i);(comps.get(r)||comps.set(r,[]).get(r)).push(tr);});
+      const axis=d>>1,[ua,va]=axis===0?['z','y']:axis===1?['x','z']:['x','y'];
+      for(const list of comps.values()){
+        let u0=1e9,v0=1e9,u1=-1e9,v1=-1e9;for(const [,P] of list)for(const v of P){u0=Math.min(u0,v[ua]);u1=Math.max(u1,v[ua]);v0=Math.min(v0,v[va]);v1=Math.max(v1,v[va]);}
+        if(u1-u0<.03&&v1-v0<.03)continue;   // crumbs (cushion folds, trims): the volume is enough
+        charts.push({o,liveUv,list,ua,va,u0,v0,w:Math.max(u1-u0,1e-4),h:Math.max(v1-v0,1e-4)});
+      }
+    }
+    o.userData.liveUv=liveUv;
+  }
+  charts.sort((a,b)=>b.h-a.h);
+  for(const c of charts){
+    const tw=Math.max(CHART.min,Math.ceil(c.w/CHART.texel)),th=Math.max(CHART.min,Math.ceil(c.h/CHART.texel)),at=pack(tw,th);
+    if(!at){full++;continue;}
+    for(const [t,P] of c.list)P.forEach((v,k)=>{
+      c.liveUv[(t+k)*2]=(CHART.x0+at[0]+(v[c.ua]-c.u0)/c.w*tw)/3072;c.liveUv[(t+k)*2+1]=(CHART.y0+at[1]+(v[c.va]-c.v0)/c.h*th)/2048;});
+  }
+  for(const o of meshes)if(o.userData.liveUv){o.geometry.setAttribute('liveUv',new THREE.BufferAttribute(o.userData.liveUv,2));delete o.userData.liveUv;}
+  return {charts:charts.length,full,area:+charts.reduce((a,c)=>a+c.w*c.h,0).toFixed(1),big:charts.slice().sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,15).map(c=>[[c.o.material].flat()[0].customProgramCacheKey(),c.ua+c.va,+c.u0.toFixed(2),+c.v0.toFixed(2),+c.w.toFixed(2),+c.h.toFixed(2),c.list.length])};
 }
 
 // ---------------------------------------------------------------- the controller
@@ -798,20 +961,24 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
   const packRooms=(out=new Uint16Array(DIMS[0]*DIMS[2]))=>{roomMap(rooms,field.occ,data);for(let c=0;c<out.length;c++)out[c]=rooms.cellMap[c]|rooms.zoneMap[c]<<4;return out;};
   const roomTex=new THREE.DataTexture(packRooms(),DIMS[0],DIMS[2],THREE.RedIntegerFormat,THREE.UnsignedShortType);
   roomTex.internalFormat='R16UI';roomTex.minFilter=roomTex.magFilter=THREE.NearestFilter;roomTex.generateMipmaps=false;roomTex.unpackAlignment=2;roomTex.needsUpdate=true;
-  let fx=fixtures(data,field.occ,rooms);
+  const fixGains=mobile?{}:FIXTURE_GAINS;   // phones as in v2
+  let fx=fixtures(data,field.occ,rooms,fixGains);
+  const bakeGains=()=>{const g=uniforms.liveBakeG.value;g.fill(1);if(!mobile)for(const r of rooms)g[r.id]=BAKED_GAIN[r.name]??BAKED_GAIN['*'];};
   const V4=(...a)=>new THREE.Vector4(...a),V3=(...a)=>new THREE.Vector3(...a),V2=(...a)=>new THREE.Vector2(...a),fill=(n,f)=>Array.from({length:n},f);
   const windows=(data.sunProtection?.shutters||[]).map(s=>({...s,zone:zoneAt(rooms,(s.x0+s.x1)/2,s.z+.4)})).filter(w=>w.zone);
   const uniforms={
     liveSdf:{value:sdf},liveAlb:{value:alb},liveEmit:{value:emit},liveLed:{value:1},liveMin:{value:V3(...MIN)},liveSize:{value:V3(...DIMS.map(d=>d*VOX))},
     liveProbe:{value:rts[0].texture},liveProbeOrigin:{value:V3(...PROBE.origin)},liveProbeStep:{value:V3(...PROBE.step)},liveProbeDims:{value:PROBE.dims},
     liveWin:{value:fill(MAX_WIN,()=>V4(0,0,-99,0))},liveWinY:{value:fill(MAX_WIN,()=>V2())},
-    liveMask:{value:15},liveCal:{value:V3(...CAL)},liveSky:{value:V3()},liveSheer:{value:1},liveSteps:{value:mobile?8:12},liveLamps:{value:1},
+    liveMask:{value:15},liveCal:{value:V3(...(mobile?CAL_MOBILE:CAL))},liveGatherGain:{value:GATHER_GAIN},liveVtxGain:{value:VTX_GAIN},liveSky:{value:V3()},liveSheer:{value:1},liveSteps:{value:mobile?8:12},liveLamps:{value:1},
     livePt:{value:fill(MAX_PTS,()=>V4())},livePtInfo:{value:fill(MAX_PTS,()=>V4())},livePtCol:{value:fill(MAX_PTS,()=>V3())},
     liveLnA:{value:fill(MAX_LNS,()=>V4())},liveLnB:{value:fill(MAX_LNS,()=>V4())},liveLnN:{value:fill(MAX_LNS,()=>V4())},liveLnCol:{value:fill(MAX_LNS,()=>V3())},
-    liveRooms:{value:roomTex},liveSlotOf:{value:new Int32Array(ROOM_IDS).fill(-1)},liveRoomW:{value:new Float32Array(MAX_ROOMS)},liveRoomZ:{value:new Int32Array(MAX_ROOMS)},liveRoomG:{value:fill(MAX_ROOMS,()=>new THREE.Vector2(1,1))}
+    liveRooms:{value:roomTex},liveBakeG:{value:new Float32Array(ROOM_IDS).fill(1)},liveSlotOf:{value:new Int32Array(ROOM_IDS).fill(-1)},liveRoomW:{value:new Float32Array(MAX_ROOMS)},liveRoomZ:{value:new Int32Array(MAX_ROOMS)},liveRoomG:{value:fill(MAX_ROOMS,()=>new THREE.Vector2(1,1))}
   };
+  bakeGains();
   // Test parameter ?luzMask=N (1 sky, 2 fixtures, 4 bounce, 8 its occlusion): one part of the light alone, for the calibration against Cycles.
-  {const q=new URLSearchParams(globalThis.location?.search||'');if(q.has('luzMask'))uniforms.liveMask.value=+q.get('luzMask')||0;}
+  {const q=new URLSearchParams(globalThis.location?.search||'');if(q.has('luzMask'))uniforms.liveMask.value=+q.get('luzMask')||0;
+    if(q.has('luzCal')){const c=q.get('luzCal').split(',').map(Number);uniforms.liveCal.value.set(c[0],c[1],c[2]);if(c.length>3)uniforms.liveGatherGain.value=c[3];if(c.length>4)uniforms.liveVtxGain.value=c[4];}}
   const pass=new THREE.ShaderMaterial({uniforms:{...uniforms,prevProbe:{value:rts[0].texture},frameSeed:{value:0},rays:{value:mobile?4:8},blend:{value:1}},
     vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',fragmentShader:'#define PI 3.141592653589793\n'+PROBE_FS,depthTest:false,depthWrite:false});
   const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),pass);quad.frustumCulled=false;
@@ -823,8 +990,9 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
   const rtOf=(w,h,filter)=>new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,format:THREE.RGBAFormat,minFilter:filter,magFilter:filter,depthBuffer:false,generateMipmaps:false});
   const MAP=[3072,2048],VW=ADIMS[0]*6,VH=ADIMS[2]*ADIMS[1];
   // Old and new side by side in one target each (texture units are short in the materials).
-  const mapRT=cacheOn?rtOf(2*MAP[0],MAP[1],THREE.LinearFilter):null,volRT=cacheOn?rtOf(2*VW,VH,THREE.NearestFilter):null;
-  let shown=0;
+  const rt10=(w,h,filter)=>{const rt=new THREE.WebGLRenderTarget(w,h,{type:THREE.UnsignedByteType,format:THREE.RGBAFormat,minFilter:filter,magFilter:filter,depthBuffer:false,generateMipmaps:false});rt.texture.internalFormat='RGB10_A2';rt.texture.type='UNSIGNED_INT_2_10_10_10_REV';return rt;};   // three r180 maps a GL constant's name straight to it (WebGLUtils.convert)
+  const mapRT=cacheOn?rt10(2*MAP[0],MAP[1],THREE.LinearFilter):null,volRT=cacheOn?rt10(2*VW,VH,THREE.NearestFilter):null;
+  let shown=0,awake=true;
   const clearHalf=(rt,half)=>{const prior=renderer.getRenderTarget(),w=rt.width/2;rt.scissorTest=true;rt.scissor.set(half*w,0,w,rt.height);rt.viewport.set(0,0,rt.width,rt.height);
     renderer.setRenderTarget(rt);renderer.setClearColor(0x000000,0);renderer.clear(true,false,false);rt.scissorTest=false;renderer.setRenderTarget(prior);};
   if(cacheOn)for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}
@@ -835,8 +1003,11 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
   // The house's lightmapped meshes, drawn again in their lightmap UVs (same geometry, no copy).
   const mapScene=new THREE.Scene(),proxies=new Map();mapScene.matrixWorldAutoUpdate=false;
   const shownInScene=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true;};
+  const packChart=chartPacker();let chartInfo=null;
   function syncProxies(){
-    const live=new Set();
+    const live=new Set(),lit=[];
+    scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.uv1&&[o.material].flat().some(m=>m?.userData?.bakedLit))lit.push(o);});
+    const ci=liveCharts(lit,packChart,(x,z)=>{const i=Math.floor((x-MIN[0])/VOX),k=Math.floor((z-MIN[2])/VOX);return i>=0&&k>=0&&i<DIMS[0]&&k<DIMS[2]&&rooms.cellMap[k*DIMS[0]+i]>0;});if(ci.charts)chartInfo=ci;
     scene.traverse(o=>{
       if(!o.isMesh||!o.geometry?.attributes?.uv1||![o.material].flat().some(m=>m?.userData?.bakedLit))return;
       let px=proxies.get(o);
@@ -845,11 +1016,52 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
     });
     for(const [o,px] of proxies)if(!live.has(o)){mapScene.remove(px);proxies.delete(o);}
   }
+  // Where each room's texels lie in the atlas: per mesh (cached until it moves) the texel area of
+  // its faces by atlas row band (ROWS of 16 px) and 7 cm cell, then summed per room through the
+  // room map. The map pass draws a room in row ranges of about MAP_TEXELS texels each (the gather
+  // costs per texel), rows a room has nothing in are skipped: even frames, fewer of them.
+  const ROWS=128,MAP_TEXELS=15000;
+  const meshRows=new WeakMap(),V=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+  function rowsOf(o){
+    const g=o.geometry,key=o.matrixWorld.elements.join(',');let c=meshRows.get(o);
+    if(c&&c.g===g&&c.key===key)return c.bins;
+    const pos=g.attributes.position,u=g.attributes.uv1,lu=g.attributes.liveUv,idx=g.index,n=idx?idx.count:pos.count,bins=new Map();
+    const at=i=>idx?idx.getX(i):i;
+    const st=(i,out)=>{const ux=u.getX(i)*2,uy=u.getY(i);
+      if(ux<1.999){out[0]=ux<1?ux*2/3:(ux+1)/3;out[1]=ux<1?uy:uy*.5;}else if(lu&&lu.getX(i)>.5){out[0]=lu.getX(i);out[1]=lu.getY(i);}else return false;return true;};
+    const a=[0,0],b=[0,0],c2=[0,0];
+    for(let t=0;t+2<n;t+=3){const i0=at(t),i1=at(t+1),i2=at(t+2);
+      if(!st(i0,a)||!st(i1,b)||!st(i2,c2))continue;
+      const area=Math.abs((b[0]-a[0])*(c2[1]-a[1])-(c2[0]-a[0])*(b[1]-a[1]))*.5*MAP[0]*MAP[1];if(!(area>0))continue;
+      V[0].fromBufferAttribute(pos,i0);V[1].fromBufferAttribute(pos,i1);V[2].fromBufferAttribute(pos,i2);
+      V[0].add(V[1]).add(V[2]).multiplyScalar(1/3).applyMatrix4(o.matrixWorld);
+      const ci=Math.floor((V[0].x-MIN[0])/VOX),ck=Math.floor((V[0].z-MIN[2])/VOX);if(ci<0||ck<0||ci>=DIMS[0]||ck>=DIMS[2])continue;
+      const y0=Math.min(a[1],b[1],c2[1]),y1=Math.max(a[1],b[1],c2[1]),r0=Math.max(0,Math.floor(y0*ROWS)),r1=Math.min(ROWS-1,Math.floor(y1*ROWS));
+      const per=area/(r1-r0+1),cell=ck*DIMS[0]+ci;
+      for(let r=r0;r<=r1;r++){const k=r*DIMS[0]*DIMS[2]+cell;bins.set(k,(bins.get(k)||0)+per);}
+    }
+    meshRows.set(o,{g,key,bins});return bins;
+  }
+  // [{y0,h}] pixel row ranges for one room id.
+  function mapChunks(roomId){
+    const rows=new Float64Array(ROWS),NC=DIMS[0]*DIMS[2];
+    for(const [o,px] of proxies){if(!px.visible)continue;for(const [k,v] of rowsOf(o)){if(rooms.cellMap[k%NC]===roomId)rows[(k/NC)|0]+=v;}}
+    const out=[],hr=MAP[1]/ROWS;let start=-1,acc=0;
+    for(let r=0;r<=ROWS;r++){
+      const v=r<ROWS?rows[r]:0;
+      if(start>=0&&(r===ROWS||acc+v>MAP_TEXELS)){out.push({y0:start*hr,h:(r-start)*hr,texels:Math.round(acc)});start=-1;acc=0;}
+      if(v>0){if(start<0)start=r;acc+=v;}   // empty rows inside a range cost nothing; before one, skipped
+    }
+    return out;
+  }
   // The job after a change: probes to convergence (a few frames, many rays each), then the
   // volume, then the map room by room (nearest first), then a crossfade of 0.4 s from the old
   // result. Changes meanwhile wait for the next job: the light never refines on screen.
-  // One room's map in MAP_BANDS strips of the atlas, one per frame (≈ 10 ms of GPU each on an M-series Mac).
-  const MAP_BANDS=6,PROBE_IT=56,PROBE_PER_FRAME=7,VOL_ROWS=24,FADE_MS=400;
+  // Spread so that no frame costs much more than a live one (v3, 1440×900 ×2 on an M-series Mac):
+  // a probe update in PROBE_STRIPS strips of rows, one per frame; a room's map in row ranges of
+  // even cost (mapChunks). 20 updates: the final gather of the map does the bounce the probes
+  // used to converge on (56 updates gave the same error, ±0.002).
+  const PROBE_IT=20,PROBE_STRIPS=2,VOL_ROWS=24,FADE_MS=400;
   let job=null;const timing={last:null};
   const draw=(target,sceneToDraw,rectPx,view=null)=>{
     const prior=renderer.getRenderTarget(),auto=renderer.autoClear;renderer.autoClear=false;
@@ -857,33 +1069,35 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
     renderer.setRenderTarget(target);renderer.render(sceneToDraw,passCam);
     target.scissorTest=false;renderer.setRenderTarget(prior);renderer.autoClear=auto;
   };
-  function probeStep(it){
+  function probeStep(it,strip=0,strips=1){
     const next=1-cur;
     // Fixed seeds and a fixed count: the same change gives the same light, whatever the frame rate.
     pass.uniforms.prevProbe.value=rts[cur].texture;pass.uniforms.frameSeed.value=it;
     // From zero; bounces build up over the first passes (half the old value kept each time), then a running mean.
     pass.uniforms.blend.value=it===0?1:it<12?.5:1/(it-10);
-    draw(rts[next],passScene,rect);
-    cur=next;uniforms.liveProbe.value=rts[cur].texture;
+    const h=Math.ceil(rect[3]/strips),y=rect[1]+strip*h,hh=Math.min(h,rect[1]+rect[3]-y);
+    if(hh>0)draw(rts[next],passScene,[rect[0],y,rect[2],hh]);
+    if(strip===strips-1){cur=next;uniforms.liveProbe.value=rts[cur].texture;}
   }
   function startJob(){
     dirty=false;const work=1-shown;for(const rt of rts)clearHalf(rt,0),clearHalf(rt,1);clearHalf(mapRT,work);clearHalf(volRT,work);volMat.uniforms.liveVolX0.value=work*VW;
-    job={phase:'probes',it:0,t0:performance.now(),work,rows:0,todo:null,done:[],gpu:0};
+    job={phase:'probes',it:0,strip:0,t0:performance.now(),work,rows:0,todo:null,done:[],gpu:0};
     pass.uniforms.rays.value=16;
   }
   function stepJob(){
     const t=performance.now();
     if(job.phase==='probes'){
-      for(let k=0;k<PROBE_PER_FRAME&&job.it<PROBE_IT;k++)probeStep(job.it++);
+      probeStep(job.it,job.strip,PROBE_STRIPS);if(++job.strip===PROBE_STRIPS){job.strip=0;job.it++;}
       if(job.it>=PROBE_IT){job.phase='volume';const c=(v,a)=>Math.max(0,Math.min(ADIMS[a],Math.floor((v-MIN[a])/(2*VOX))));job.vol=[c(area[0]-.3,0),c(area[1]-.3,2),c(area[2]+.3,0)+1,c(area[3]+.3,2)+1];job.rows=job.vol[1];}
     }else if(job.phase==='volume'){
       const [i0,,i1,k1]=job.vol,k0=job.rows,k=Math.min(k1,k0+VOL_ROWS);
       draw(volRT,volScene,[job.work*VW+i0*6,k0*ADIMS[1],(i1-i0)*6,(k-k0)*ADIMS[1]]);
       job.rows=k;if(k>=k1){job.phase='map';syncProxies();
-        job.todo=slots.map((s,i)=>({i,room:s.room})).filter(e=>e.room).sort((a,b)=>distTo(a.room,...cam)-distTo(b.room,...cam)).flatMap(e=>Array.from({length:MAP_BANDS},(_,band)=>({...e,band})));}
+        job.todo=slots.map((s,i)=>({i,room:s.room})).filter(e=>e.room).sort((a,b)=>distTo(a.room,...cam)-distTo(b.room,...cam))
+          .flatMap(e=>{const ch=mapChunks(e.room.id);return ch.length?ch.map((c,k)=>({...e,...c,last:k===ch.length-1})):[{...e,y0:0,h:0,last:true}];});}
     }else if(job.phase==='map'){
       const e=job.todo.shift();
-      if(e&&slots[e.i].room===e.room){mapMat.uniforms.liveBakeSlot.value=e.i;const hb=Math.ceil(MAP[1]/MAP_BANDS);draw(mapRT,mapScene,[job.work*MAP[0],e.band*hb,MAP[0],hb],[job.work*MAP[0],0,MAP[0],MAP[1]]);if(e.band===MAP_BANDS-1)job.done.push(e);}
+      if(e&&slots[e.i].room===e.room){mapMat.uniforms.liveBakeSlot.value=e.i;if(e.h)draw(mapRT,mapScene,[job.work*MAP[0],e.y0,MAP[0],e.h],[job.work*MAP[0],0,MAP[0],MAP[1]]);if(e.last)job.done.push(e);}
       if(!job.todo.length){job.phase='fade';job.fade0=performance.now();job.ms=job.fade0-job.t0;
         for(const d of job.done)if(slots[d.i].room===d.room)slots[d.i].ready=true;}
     }else if(job.phase==='fade'){
@@ -970,13 +1184,13 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
       await texturesReady(scene);
       do{again=false;const t=performance.now();field=await runSliced(buildField(scene));buildMs=performance.now()-t;}while(again);
       packRooms(roomTex.image.data);roomTex.needsUpdate=true;
-      fx=fixtures(data,field.occ,rooms);activeKey='';activate(...cam);snapshotDoors();upload();building=null;
+      fx=fixtures(data,field.occ,rooms,fixGains);activeKey='';activate(...cam);snapshotDoors();upload();building=null;
     })();
     return building;
   }
   const api={
     uniforms,get buildMs(){return buildMs;},get regionMs(){return regionMs;},get tris(){return field.tris;},get albedos(){return field.albedos;},dims:DIMS,state,
-    get rooms(){return rooms;},get memory(){return {sdf:N,albedo:AN*4,emit:AN*8,probes:W*H*8*2,rooms:DIMS[0]*DIMS[2]*2,map:cacheOn?MAP[0]*MAP[1]*8*2:0,volume:cacheOn?VW*VH*8*2:0};},get active(){return activeKey;},
+    get rooms(){return rooms;},get charts(){return chartInfo;},get memory(){return {sdf:N,albedo:AN*4,emit:AN*8,probes:W*H*8*2,rooms:DIMS[0]*DIMS[2]*2,map:cacheOn&&awake?MAP[0]*MAP[1]*4*2:0,volume:cacheOn&&awake?VW*VH*4*2:0};},get active(){return activeKey;},
     rebuild:rebuildAll,refresh:rebuildAll,
     // Doors that finished opening or closing: their leaves again in the field, the distances
     // redone round their swing only.
@@ -999,13 +1213,13 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
     // Adaptive quality (quality.mjs index, 0 best): fewer shadow steps and probe rays when slow.
     quality(index){uniforms.liveSteps.value=Math.max(4,(mobile?8:12)-2*index);if(!cacheOn)pass.uniforms.rays.value=Math.max(2,(mobile?4:8)-index);},
     // Desktop: the last recompute (ms from the change to the crossfade, rooms baked) and whether one is running.
-    get cache(){return cacheOn?{...timing,busy:!!job,dirty,phase:job?.phase||null}:null;},
+    get cache(){const e=job?.todo?.[0];return cacheOn?{...timing,busy:!!job,dirty,phase:job?.phase||null,next:e&&job.phase==='map'?`${e.room.name} ${e.y0}+${e.h} ${e.texels}`:null}:null;},
     // Settled: nothing left to recompute and every active room faded in (desktop), or the probes
     // converged (phones). settled() resolves then (window.__tiempoReal for review hooks).
     get ready(){return cacheOn?!job&&!dirty&&slots.every(s=>!s.room||s.w>=1):acc>=CONVERGED&&slots.every(s=>!s.room||s.w>=1);},
     settled(){return new Promise(r=>{const f=()=>this.ready?r(true):requestAnimationFrame(f);f();});},
     // Test hook: runs a whole recompute at once, waiting for the GPU after each step (its real cost).
-    bakeNow(){if(!cacheOn)return null;const px=new Uint16Array(4),gl={finish:()=>renderer.readRenderTargetPixels(mapRT,0,0,1,1,px)};const out={};let t=performance.now();
+    bakeNow(){if(!cacheOn)return null;const px=new Uint16Array(4),gl={finish:()=>renderer.readRenderTargetPixels(rts[cur],0,0,1,1,px)};const out={};let t=performance.now();
       if(!job){dirty=true;startJob();}
       while(job){const p=job.phase;if(p==='fade'){gl.finish();job.fade0=-1e9;stepJob();break;}stepJob();gl.finish();
         const now=performance.now();out[p]=(out[p]||0)+now-t;t=now;}
@@ -1030,6 +1244,9 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
       rts[next].scissorTest=false;renderer.setRenderTarget(prior);renderer.autoClear=auto;
       cur=next;uniforms.liveProbe.value=rts[cur].texture;
     },
+    // Option off: the map and the volume (60 MB) are given back; on again, rebuild() recomputes them.
+    sleep(){if(!cacheOn||!awake)return;awake=false;job=null;mapRT.dispose();volRT.dispose();slots.forEach(s=>{s.ready=false;s.w=0;});dirty=true;},
+    wake(){if(!cacheOn||awake)return;awake=true;for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}shown=0;uniforms.liveOld.value=0;uniforms.liveMapT.value=0;dirty=true;},
     dispose(){roomTex.dispose();sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());mapRT?.dispose();volRT?.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
   };
   globalThis.__tiempoReal=api;  // review hooks: await __tiempoReal.settled()
