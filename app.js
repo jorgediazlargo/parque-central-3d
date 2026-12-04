@@ -1,7 +1,7 @@
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
 import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=e32c65cfe0';
-import {Post} from './post.mjs?v=c70a36d40a';
+import {Post} from './post.mjs?v=577c654fca';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
 import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=8ddb516e48';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
@@ -889,7 +889,7 @@ function setLiveLight(on){
     notice(on?'Calculando la luz en tiempo real…':'Volviendo a la luz horneada…');
     await new Promise(r=>setTimeout(r,30));
     if(on){
-      liveModule??=await import('./tiempo-real.mjs?v=5bd1bd3efc');
+      liveModule??=await import('./tiempo-real.mjs?v=3d097345f1');
       if(liveLight)await liveLight.rebuild();else liveLight=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
       live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
       live.quality(quality.index);syncLiveClock();liveSky();

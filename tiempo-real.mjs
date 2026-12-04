@@ -73,6 +73,13 @@ bool liveOutside(vec3 p){vec3 u=(p-liveMin)/liveSize;return any(lessThan(u,vec3(
 vec3 liveGrad(vec3 p){const vec2 k=vec2(1.0,-1.0);const float e=.05;
   vec3 g=k.xyy*liveDist(p+k.xyy*e)+k.yyx*liveDist(p+k.yyx*e)+k.yxy*liveDist(p+k.yxy*e)+k.xxx*liveDist(p+k.xxx*e);
   return g/max(length(g),1e-5);}
+// Non-finite (NaN, ±Inf) to 0 and the rest clamped to what a half float holds: one bad sample
+// must not reach the probes, which feed each other, or the temporal history of the frame.
+// Bit test, not isnan(): fast-math compilers may fold that away.
+vec3 liveFinite(vec3 v){
+  bvec3 bad=equal(floatBitsToUint(v)&uvec3(0x7f800000u),uvec3(0x7f800000u));
+  return any(bad)?vec3(0.0):clamp(v,vec3(0.0),vec3(6e4));
+}
 vec3 liveAlbedo(vec3 p){vec4 a=texture(liveAlb,(p-liveMin)/liveSize);return a.a>.02?a.rgb/a.a:vec3(.5);}
 // Where the live light replaces the bake: the active room boxes (each fading in as its probes
 // settle), indoors only.
@@ -114,8 +121,9 @@ float liveEdge(vec3 a,vec3 b,vec3 n){
 }
 // Sky panel i: x0..x1 at z (liveWin.xyz; w: its zone bit), sill..head (liveWinY). All openings
 // of L01 are on the north facade: the room lies at larger z.
+vec3 liveDir(vec3 v){return v*inversesqrt(max(dot(v,v),1e-8));}
 float liveWindow(vec3 p,vec3 n,vec4 w,vec2 yy){
-  vec3 a=normalize(vec3(w.x,yy.x,w.z)-p),b=normalize(vec3(w.y,yy.x,w.z)-p),c=normalize(vec3(w.y,yy.y,w.z)-p),d=normalize(vec3(w.x,yy.y,w.z)-p);
+  vec3 a=liveDir(vec3(w.x,yy.x,w.z)-p),b=liveDir(vec3(w.y,yy.x,w.z)-p),c=liveDir(vec3(w.y,yy.y,w.z)-p),d=liveDir(vec3(w.x,yy.y,w.z)-p);
   return max(0.0,-.5*(liveEdge(a,b,n)+liveEdge(b,c,n)+liveEdge(c,d,n)+liveEdge(d,a,n)));
 }
 vec3 liveSkyE(vec3 p,vec3 n,vec3 o,float steps,int zone){
@@ -128,7 +136,7 @@ vec3 liveSkyE(vec3 p,vec3 n,vec3 o,float steps,int zone){
     float v=1.0;
     if(steps>0.5){
       vec3 t=vec3(mix(clamp(o.x,w.x,w.y),(w.x+w.y)*.5,.5),mix(clamp(o.y,yy.x,yy.y),(yy.x+yy.y)*.5,.5),w.z);
-      vec3 d=t-o;float dist=length(d);d/=dist;
+      vec3 d=t-o;float dist=max(length(d),1e-3);d/=dist;
       v=liveShadow(o,d,dist-.06,clamp(dist/(.5*min(w.y-w.x,yy.y-yy.x)),1.5,14.0),steps);
     }
     e+=liveSky*ff*v;
@@ -160,7 +168,7 @@ vec3 liveLampE(vec3 p,vec3 n,vec3 o,float shadowSteps,int zone){
   for(int i=0;i<${MAX_LNS};i++){
     if((zone&int(liveLnB[i].z))==0||p.y<liveLnN[i].w)continue;   // coves: only their raised ceiling
     vec3 a=vec3(liveLnA[i].x,liveLnB[i].x,liveLnA[i].y),b=vec3(liveLnA[i].z,liveLnB[i].x,liveLnA[i].w);
-    vec3 axis=b-a;float len=length(axis);axis/=len;
+    vec3 axis=b-a;float len=max(length(axis),1e-3);axis/=len;
     float s=dot(p-a,axis);vec3 u=p-(a+axis*s);float r=max(length(u),.025);u/=r;
     float ce=max(dot(liveLnN[i].xyz,u),0.0),cr=max(dot(n,-u),0.0);
     float q0=-s,q1=len-s;
@@ -187,7 +195,7 @@ vec3 liveBounce(vec3 p,vec3 n){
     {float md=liveProbeAt(c,face).a;w*=mix(.02,1.0,1.0-smoothstep(md+.02,md+.30,axial));}
     sum+=w*(n2.x*liveProbeAt(c,fn.x).rgb+n2.y*liveProbeAt(c,fn.y).rgb+n2.z*liveProbeAt(c,fn.z).rgb);wsum+=w;
   }
-  return PI*sum/max(wsum,1e-5);
+  return liveFinite(PI*sum/max(wsum,1e-5));
 }
 // LED strips: their power per 14 cm cell. Near them (35 cm along the normal) a local glow, as
 // the shelves and wardrobe interiors get it in the bake; the probes see them as they hit them.
@@ -203,12 +211,13 @@ float liveAO(vec3 p,vec3 n){
 }
 // Irradiance (W/m², as the lightmaps × PI) on a surface at p facing n.
 vec3 liveIrradiance(vec3 p,vec3 n){
+  n=liveDir(n);
   vec3 o=p+n*.09,e=vec3(0.0);int zone=liveZone(p);vec2 g=liveGain(p);
   if((liveMask&1)!=0)e+=g.x*liveSkyE(p,n,o,liveSteps,zone);
   // By day the sky dominates: the fixtures' shadows are traced at night only.
   if((liveMask&2)!=0)e+=g.y*(liveLampE(p,n,o,liveSky.r+liveSky.g>1e-3?0.0:liveSteps*.75,zone)+liveLedE(p,n));
   if((liveMask&4)!=0)e+=liveBounce(p,n)*((liveMask&8)!=0?liveAO(p+n*.02,n):1.0);
-  return e;
+  return liveFinite(e);
 }
 #endif
 `;
@@ -238,7 +247,7 @@ vec3 liveTrace(vec3 q,vec3 dir,out float hitT){
       vec3 o=p+n*.09;int zone=liveZone(p);
       vec2 g=liveGain(p);
       vec3 e=g.x*liveSkyE(p,n,o,6.0,zone)+g.y*(liveLampE(p,n,o,0.0,zone)+liveLedE(p,n))+liveBounce(p,n);
-      return liveAlbedo(p-n*${(VOX*.5).toFixed(3)})/PI*e+liveEmitAt(p)*liveLed*liveLamps/PI;
+      return liveFinite(liveAlbedo(p-n*${(VOX*.5).toFixed(3)})/PI*e+liveEmitAt(p)*liveLed*liveLamps/PI);
     }
     t+=max(d,.03);if(t>14.0)break;
   }
@@ -249,7 +258,7 @@ void main(){
   int ix=px.x/6,face=px.x-ix*6,iz=px.y/ny,iy=px.y-iz*ny;
   vec3 q=liveProbeOrigin+vec3(ix,iy,iz)*liveProbeStep;
   for(int k=0;k<4;k++){float d=liveDist(q);if(d>.14)break;q+=liveGrad(q)*(.17-d);}
-  vec4 prev=texelFetch(prevProbe,px,0);
+  vec4 prev=texelFetch(prevProbe,px,0);prev=vec4(liveFinite(prev.rgb),liveFinite(prev.aaa).x);
   if(liveDist(q)<.03){gl_FragColor=vec4(0.0);return;}
   vec3 axis=vec3(0.0);axis[face/2]=(face&1)==0?1.0:-1.0;
   vec3 tx=normalize(cross(abs(axis.y)<.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0),axis)),ty=cross(axis,tx);
@@ -262,7 +271,7 @@ void main(){
     float hitT;sum+=liveTrace(q,dir,hitT);
     if(ct>.5){dsum+=min(hitT,6.0)*ct;dn+=1.0;}
   }
-  vec4 next=vec4(sum/float(rays),dn>0.0?dsum/dn:prev.a);
+  vec4 next=vec4(liveFinite(sum/float(max(rays,1))),dn>0.0?dsum/dn:prev.a);
   gl_FragColor=mix(prev,next,blend);
 }`;
 
@@ -326,6 +335,7 @@ function averageColor(tex){
     for(let i=0;i<px.length;i+=4)for(let a=0;a<3;a++){const v=px[i+a]/255;sum[a]+=v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);}
     out=sum.map(v=>v/64);
     if(tex.colorSpace!==THREE.SRGBColorSpace)out=out.map(v=>Math.pow(v,1/2.2));  // data textures: rough guess
+    if(!out.every(Number.isFinite))out=null;
   }catch{out=null;}
   avgCache.set(img,out);return out;
 }
@@ -456,12 +466,13 @@ function* distances(fixed,doors,occ,sdf,lo=[0,0,0],hi=DIMS,in0=lo,in1=hi){
   for(let k=in0[2];k<in1[2];k++)for(let j=in0[1];j<in1[1];j++)for(let i=in0[0];i<in1[0];i++)
     sdf[(k*ny+j)*nx+i]=Math.min(255,Math.round(Math.sqrt(f[at(i-lo[0],j-lo[1],k-lo[2])])*VOX*100));
 }
-function emitGrid(fixed,out){for(let v=0;v<AN;v++)for(let c=0;c<3;c++)out[v*4+c]=THREE.DataUtils.toHalfFloat(fixed.emit[v*3+c]);}
+const finite=(v,max=6e4)=>Number.isFinite(v)?Math.min(Math.max(v,0),max):0;
+function emitGrid(fixed,out){for(let v=0;v<AN;v++)for(let c=0;c<3;c++)out[v*4+c]=THREE.DataUtils.toHalfFloat(finite(fixed.emit[v*3+c]));}
 function albedoGrid(fixed,doors,out){
   for(let v=0;v<AN;v++){
     const a=v*4,n=fixed.alb[a+3]+doors.alb[a+3];
     if(!n){out[a]=out[a+1]=out[a+2]=out[a+3]=0;continue;}
-    for(let c=0;c<3;c++)out[a+c]=Math.round(Math.min(1,(fixed.alb[a+c]+doors.alb[a+c])/n)*255);out[a+3]=255;
+    for(let c=0;c<3;c++)out[a+c]=Math.round(finite((fixed.alb[a+c]+doors.alb[a+c])/n,1)*255);out[a+3]=255;
   }
 }
 // The whole field (sliced): fixed scene, door leaves, distances and albedo.
@@ -533,7 +544,16 @@ function fixtures(data,occ,rooms){
 // One controller per page: the materials' programs keep the uniform objects they were first
 // compiled with, so switching the option off and on again reuses them (rebuild() refreshes the
 // field for what changed meanwhile: doors, fireplace, layout variants).
+// The field takes each map's mean colour: wait (4 s at most) for the images still loading, or
+// a slow network would leave their furniture with the fallback albedo until the next rebuild.
+async function texturesReady(scene){
+  const waits=new Set();
+  scene.traverse(o=>{if(!o.isMesh&&!o.isInstancedMesh)return;for(const m of [o.material].flat()){const img=m?.map?.image;
+    if(img instanceof HTMLImageElement&&!(img.complete&&img.naturalWidth))waits.add(img.decode().catch(()=>{}));}});
+  if(waits.size)await Promise.race([Promise.all(waits),new Promise(r=>setTimeout(r,4000))]);
+}
 export async function createLiveLight({renderer,scene,data,lighting,mobile}){
+  await texturesReady(scene);
   let t0=performance.now();
   let field=await runSliced(buildField(scene));
   let buildMs=performance.now()-t0,regionMs=0;
@@ -568,8 +588,8 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
   const state={month:new Date().getMonth()+1,minutes:13*60,night:false,lamps:true,calib:1.25,lampGain:1.35};
   function applySky(){
     const sun=sunAt(state.month,state.minutes),sky=state.night?{scale:0,color:DAY}:skyFor(sun.alt,sun.az);
-    uniforms.liveSky.value.set(...sky.color.map(c=>c*sky.scale*SKY*state.calib));
-    uniforms.liveLamps.value=state.night||state.lamps?state.lampGain:0;uniforms.liveSheer.value=state.night?1:Math.max(.03,sky.scale);
+    uniforms.liveSky.value.set(...sky.color.map(c=>finite(c*sky.scale*SKY*state.calib)));
+    uniforms.liveLamps.value=state.night||state.lamps?state.lampGain:0;uniforms.liveSheer.value=state.night?1:Math.max(.03,finite(sky.scale,10));
     warm=Math.max(warm,30);stable=0;
     return {sun,sky};
   }
@@ -621,6 +641,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
   async function rebuildAll(){
     if(building){again=true;return building;}
     building=(async()=>{
+      await texturesReady(scene);
       do{again=false;const t=performance.now();field=await runSliced(buildField(scene));buildMs=performance.now()-t;}while(again);
       fx=fixtures(data,field.occ,rooms);activeKey='';activate(...cam);snapshotDoors();upload();building=null;
     })();

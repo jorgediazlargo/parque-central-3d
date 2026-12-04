@@ -71,7 +71,9 @@ export class Post{
       }`,{src:{value:null},dir:{value:new THREE.Vector2()}});
     this.meter=mat(`uniform sampler2D src;varying vec2 vUv;
       void main(){
-        vec3 c=texture2D(src,vUv).rgb;float l=max(dot(c,vec3(.2126,.7152,.0722)),1e-4);
+        vec3 c=texture2D(src,vUv).rgb;float l=dot(c,vec3(.2126,.7152,.0722));
+        // A NaN or Inf pixel would make the mean, then the exposure (fed back each frame), NaN for good.
+        l=(floatBitsToUint(l)&0x7f800000u)==0x7f800000u?1e-4:clamp(l,1e-4,6e4);
         vec2 d=(vUv-.5)*vec2(1.3,1.0);float w=exp(-dot(d,d)*5.0);
         gl_FragColor=vec4(w*log(l),w,0.0,1.0);
       }`,{src:{value:null}});
@@ -80,7 +82,9 @@ export class Post{
         vec4 m=textureLod(lum,vec2(.5),8.0);float avg=exp(m.x/max(m.y,1e-6));
         float target=clamp(pow(key/avg,strength),lo,hi);
         float p=texture2D(prev,vec2(.5)).r;
-        gl_FragColor=vec4(first>.5?target:mix(p,target,rate),0.0,0.0,1.0);
+        bool badT=(floatBitsToUint(target)&0x7f800000u)==0x7f800000u,badP=(floatBitsToUint(p)&0x7f800000u)==0x7f800000u;
+        if(badT)target=badP?1.0:p;
+        gl_FragColor=vec4(first>.5||badP?target:mix(p,target,rate),0.0,0.0,1.0);
       }`,{lum:{value:null},prev:{value:null},rate:{value:1},key:{value:key},strength:{value:adapt},lo:{value:minExposure},hi:{value:maxExposure},first:{value:1}});
     this.prefilter=mat(`uniform sampler2D src,exposure;uniform float threshold,knee;uniform vec2 texel;varying vec2 vUv;
       void main(){
