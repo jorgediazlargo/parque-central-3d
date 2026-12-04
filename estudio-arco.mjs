@@ -20,20 +20,21 @@
 // line takes the light either side of it, as with the open bedroom (floor shader, `floor`).
 
 import {mergeGeometries,toCreasedNormals} from './assets/jsm/utils/BufferGeometryUtils.js';
+import {construir} from './motor/construir.mjs?v=46c17ff4b6';
+import DATOS from './datos/estudio-arco.json?v=e6c97736a1' with {type:'json'};
 
-const FACE=4.48,BACK=5.084;                          // arch face (wardrobe fronts, P9's jamb) and back wall
-const ROOM={z0:-9.523,z1:-5.782};                    // window wall to the pillar's casing (C9 by the pillar)
-const OPEN={z0:-9.403,z1:-6.14,top:2.43,r:.40};      // 0,12 jamb, 0,23 by the pillar, 0,12 band
-const CEILING=2.55;
-const SKIN=5.066;                                    // plaster over the back wall (sockets, skirting, old panel)
-const DESK={x0:FACE+.015,top:.74,thick:.04};
-const UNIT={w:.45,y0:.15,fronts:[[.15,.385],[.388,.558],[.561,.70]]};   // drawer units; three fronts each
+// Measures and pieces in datos/estudio-arco.json (parametros['estudio-arco.mjs'], objetos): edit
+// there and reload. FACE: arch face (wardrobe fronts, P9's jamb); BACK: back wall; ROOM: window
+// wall to the pillar's casing; OPEN: 0,12 jamb, 0,23 by the pillar, 0,12 band; SKIN: plaster over
+// the back wall (sockets, skirting, old panel); UNIT: drawer units, three fronts each; GONE: exported
+// and runtime pieces wholly inside this box go with the option (walls, floor and ceiling stay).
+const P=DATOS.parametros['estudio-arco.mjs'];
+const {FACE,BACK,ROOM,OPEN,CEILING,SKIN,DESK,UNIT,BENCH,GONE,GONE_COLLIDERS,LED_POWER}=P;
 const MID=(OPEN.z0+OPEN.z1)/2,SEATS=[MID-.56,MID+.56];  // the two places, 1,12 m apart
-const BENCH={x0:2.255,x1:2.707,z0:-8.373,z1:-7.04,h:.43,plinth:.07};
 const STRIP={x:4.525,y:OPEN.top-.012,z0:OPEN.z0+OPEN.r+.02,z1:OPEN.z1-OPEN.r-.02};
-// Exported and runtime pieces wholly inside this box go with the option (walls, floor and ceiling stay).
-const GONE=[4.43,-.005,-9.53,BACK-.0005,CEILING+.006,-5.77];
-const GONE_COLLIDERS=['C9 Estudio armario baldas cuerpo','C9 Estudio armario colgar cuerpo','Escritorio estudio tablero','Estudio lampara base'];
+// The objetos built by motor/construir.mjs, by id (expressions over P and these).
+const PIEZA=Object.fromEntries(DATOS.objetos.filter(o=>o.tipo==='box').map(o=>[o.id,o]));
+const VARS={...P,MID,SEATS,STRIP};
 
 // Shader pieces of the niche (inserted into the probe-lit materials, lighting.mjs).
 const NICHE=`
@@ -59,7 +60,6 @@ vec3 arcoWash(vec3 p,vec3 n){
   return vec3(1.0,.80,.62)*(arcoLed/PI*ce*cr*g)*lit;
 }`;
 const LED={value:0};
-const LED_POWER=22;
 
 export function createEstudioArco(THREE,{scene,staticMeshes,doors,fronts,colliders,lightObject,lighting,mats,cloneMaterial,floor}){
   const group=new THREE.Group();group.name='Estudio en arco';scene.add(group);
@@ -156,11 +156,12 @@ export function createEstudioArco(THREE,{scene,staticMeshes,doors,fronts,collide
   };
   let endsLime=null;
   if(ends){const m=new THREE.Mesh(new THREE.BufferGeometry(),look.lime);lightObject(m,lighting,1);endsLime=m.material;}
-  const add=(geo,mat,{lit=true,strength=1,inNiche=true,parent=group,name}={})=>{
-    const mesh=new THREE.Mesh(geo,mat);mesh.name=name||'';mesh.castShadow=mesh.receiveShadow=true;
+  const addMesh=(mesh,{lit=true,strength=1,inNiche=true,parent=group})=>{
+    mesh.castShadow=mesh.receiveShadow=true;
     if(lit){lightObject(mesh,lighting,strength);if(inNiche)mesh.material=niche(mesh.material);}
     parent.add(mesh);staticMeshes.push(mesh);return mesh;
   };
+  const add=(geo,mat,{name,...opts}={})=>{const mesh=new THREE.Mesh(geo,mat);mesh.name=name||'';return addMesh(mesh,opts);};
 
   // ---- The arch: one U of plaster from the window wall to the pillar, 0,60 deep. ----
   {
@@ -176,19 +177,16 @@ export function createEstudioArco(THREE,{scene,staticMeshes,doors,fronts,collide
     g=toCreasedNormals(g,Math.PI/6);
     add(g,look.lime,{name:'Arco del estudio'});
   }
-  // Plaster over the back wall inside the arch (its baked light is the old joinery's shade).
-  add(box(SKIN,SKIN+.004,0,OPEN.top+.01,OPEN.z0-.01,OPEN.z1+.01),look.lime,{name:'Fondo del arco'});
-  // LED strip in the soffit: an opal line 2 cm wide just behind the arch's edge.
-  const strip=new THREE.Mesh(box(STRIP.x-.01,STRIP.x+.01,OPEN.top-.004,OPEN.top-.001,STRIP.z0,STRIP.z1),look.led);
-  strip.name='Arco LED';group.add(strip);
-
-  // ---- Desk top and drawer units. ----
-  add(box(DESK.x0,SKIN,DESK.top-DESK.thick,DESK.top,OPEN.z0-.003,OPEN.z1+.003),look.oak,{name:'Escritorio en arco'});
-  for(const [za,zb] of [[OPEN.z0,OPEN.z0+UNIT.w],[OPEN.z1-UNIT.w,OPEN.z1]]){
-    const parts=[box(DESK.x0+.02,SKIN-.004,UNIT.y0,DESK.top-DESK.thick,za-(za===OPEN.z0?.003:-.001),zb+(zb===OPEN.z1?.003:-.001))];   // carcass behind the fronts, into the jamb
-    for(const [ya,yb] of UNIT.fronts)parts.push(box(DESK.x0,DESK.x0+.019,ya,yb-.003,za+.002,zb-.002));
-    add(mergeGeometries(parts),look.oak,{name:'Cajonera volada'});
-  }
+  // Plaster over the back wall inside the arch (its baked light is the old joinery's shade); the LED
+  // strip in the soffit (an opal line 2 cm wide just behind the arch's edge); the desk top and the
+  // drawer units: datos/estudio-arco.json.
+  // Materials of the pieces: 'local:<name>' = look[name].
+  const local=Object.fromEntries(Object.entries(look).map(([k,m])=>['local:'+k,m]));
+  const pieza=id=>construir(PIEZA[id],{THREE,mats:local,vars:VARS});
+  addMesh(pieza('estudio-arco-fondo'),{});
+  group.add(pieza('estudio-arco-led'));
+  addMesh(pieza('estudio-arco-escritorio'),{});
+  for(const id of ['estudio-arco-cajonera-ventana','estudio-arco-cajonera-pilar'])addMesh(pieza(id),{});
 
   // ---- Two iMacs (24", 54,7 x 46,1 cm), keyboards and mice. ----
   {

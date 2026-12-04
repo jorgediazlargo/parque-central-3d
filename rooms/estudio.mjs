@@ -10,9 +10,15 @@
 // plaster, so the oak top reads against it.
 
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
+import {construir,valor} from '../motor/construir.mjs?v=46c17ff4b6';
+import DATOS from '../datos/estudio.json?v=37979a1710' with {type:'json'};
 
-const STILE=.026,RAIL=.032;           // app.js STUDY section (face widths)
-const SLIM_STILE=.021,SLIM_RAIL=.025; // render 4: finer carpentry; paired stiles show a gap
+// Measures, chairs, books and decor in datos/estudio.json (parametros['rooms/estudio.mjs'], objetos):
+// edit there and reload. STILE, RAIL: app.js STUDY section (face widths); SLIM_STILE, SLIM_RAIL:
+// render 4's finer carpentry (paired stiles show a gap).
+const P=DATOS.parametros['rooms/estudio.mjs'];
+const {STILE,RAIL,SLIM_STILE,SLIM_RAIL,GLINT_Z,WIN,SHELF,COVERS,SILLAS,LIBROS,DECOR}=P;
+const PIEZA=Object.fromEntries(DATOS.objetos.filter(o=>o.id.startsWith('estudio-')).map(o=>[o.id,o]));
 
 export async function apply(ctx){
   const {THREE}=ctx;
@@ -194,10 +200,8 @@ function paneRect(THREE,geo,fixed){
   geo.setAttribute('paneRect',new THREE.BufferAttribute(a,4));geo.setAttribute('paneFixed',new THREE.BufferAttribute(f,1));
 }
 
-const GLINT_Z=12;
-// Bedroom window wall (north wall of the suite): its electric blind (L01) is raised by
+// WIN: bedroom window wall (north wall of the suite): its electric blind (L01) is raised by
 // default, so the windows themselves are reflected.
-const WIN={z:-9.40,x0:.15,x1:3.05,k:.16};
 // Sheen, glints and the reflected window are painted light: at night (ctx.onTimeOfDay)
 // only the lamps are there to reflect, so they drop.
 const PANE_GLOW={value:1};
@@ -257,8 +261,8 @@ function chairs(ctx,THREE){
   const dark=ctx.cloneMaterial(ctx.mats.dark);dark.color.set('#262422');dark.roughness=.45;
   const geo=tubChairGeometry(THREE);
   const shadowMat=contactShadow(THREE);
-  // B01: the two chairs at y 196.8 and 236.5, facing the desk, each swivelled a little.
-  for(const [x,z,turn,name] of [[4.30,-8.208,.07,'Silla estudio norte'],[4.30,-7.438,-.05,'Silla estudio sur']]){
+  // SILLAS: B01, the two chairs at y 196.8 and 236.5, facing the desk, each swivelled a little.
+  for(const [x,z,turn,name] of SILLAS){
     // Named: estudio-arco.mjs moves them to their places in the arch.
     const chair=new THREE.Group();chair.name=name;chair.position.set(x,0,z);chair.rotation.y=turn;
     chair.add(new THREE.Mesh(geo.fabric,fabric),new THREE.Mesh(geo.dark,dark));
@@ -309,10 +313,9 @@ function deskWall(ctx,THREE){
 // the shelf, a bronze mushroom lamp and a stone bowl on the desk. Replaces the
 // exported row of 13 evenly spaced books, the T lamp and the stacked-disc plant.
 // One mesh per material; contact shades under each piece.
-// C9 (proyecto de ejecución, G15): desk top at 0.76, shelves at 1.90 and 2.185 (0.03
-// thick), bays of 0.47 / 0.94 / 0.47.
-const SHELF={front:4.648,lower:1.93,upper:2.215,desk:.76};
-const BAYS=[[-8.823,-8.353],[-8.353,-7.413],[-7.413,-6.823]];
+// SHELF: C9 (proyecto de ejecución, G15): desk top at 0.76, shelves at 1.90 and 2.185 (0.03
+// thick), bays of 0.47 / 0.94 / 0.47. LIBROS (rows and stacks, in order: the layout is seeded)
+// and DECOR (ceramics, the plant, the lamp, each with its contact shade) in datos/estudio.json.
 function decor(ctx,THREE){
   ctx.removeExported({material:['fabric','clay'],box:[[4.70,1.92,-8.35],[4.93,2.22,-7.45]]});
   ctx.removeExported({material:'clay',box:[[4.64,1.92,-7.10],[4.81,2.10,-6.94]]});
@@ -321,7 +324,6 @@ function decor(ctx,THREE){
 
   seed=4242;
   const books=[],shades=[];
-  const COVERS=['#ebe6dc','#e2dccf','#d3cbbd','#c2b8a8','#a9a092','#8f897f','#ded5c3','#b9ab95','#77736c','#cfc6b6','#9a8b76','#e8e2d6'];
   const book=(t,h,d,cover)=>{
     // Canonical: depth along x (spine at -x), height y, thickness z; covers on ±z.
     const g=new THREE.BoxGeometry(d,h,t).toNonIndexed(),n=g.getAttribute('normal'),c=new Float32Array(n.count*3);
@@ -355,40 +357,31 @@ function decor(ctx,THREE){
     }
     return y;
   };
-  // Lower shelf.
-  row(SHELF.lower,-8.50,5,{hMin:.17,hMax:.22});
-  row(SHELF.lower,-8.075,6,{hMin:.17,hMax:.22,lean:.22});stack(SHELF.lower,-7.56,4);
-  stack(SHELF.lower,-7.23,2);
-  // Upper shelf.
-  row(SHELF.upper,-8.68,5,{hMin:.18,hMax:.23,lean:.18});
-  row(SHELF.upper,-6.99,6,{hMin:.18,hMax:.23});
-  stack(SHELF.upper,-8.20,3);
+  const V=(x,v=P)=>valor(x,v);
+  for(const l of LIBROS){
+    if(l.fila)row(V(l.y),l.z,l.n,{hMin:l.hMin,hMax:l.hMax,lean:l.lean});
+    else stack(V(l.y),l.z,l.n);
+  }
 
-  const shelfX=SHELF.front+.16;
+  const vars={...P,shelfX:SHELF.front+.16};
   // Ceramics share one mesh (vertex colour); placed by translating their geometry.
-  const pots=[];
+  const pots=[],items=[];
   const ceramic=(geo,color)=>{
     const g=geo.index?geo.toNonIndexed():geo,c=new THREE.Color(color),n=g.getAttribute('position').count,a=new Float32Array(n*3);
     for(let i=0;i<n;i++)a.set([c.r,c.g,c.b],i*3);g.setAttribute('color',new THREE.BufferAttribute(a,3));pots.push(g);return g;
   };
-  const at=(g,x,y,z)=>g.translate(x,y,z);
-  const items=[];
-  // Black glazed bowl, lower left bay; cream vase, upper middle bay.
-  at(ceramic(lathe(THREE,[[0,0],[.055,0],[.075,.012],[.088,.04],[.092,.066],[.085,.066],[.078,.043],[.062,.018],[0,.012]],28),'#1d1b19'),shelfX,SHELF.lower,-8.73);
-  shades.push([shelfX,SHELF.lower,-8.73,.22,.8]);
-  at(ceramic(lathe(THREE,[[0,0],[.04,0],[.058,.04],[.064,.10],[.05,.16],[.03,.20],[.034,.215],[.028,.215],[.022,.20],[0,.19]],24),'#d9d1c3'),shelfX+.02,SHELF.upper,-7.73);
-  shades.push([shelfX+.02,SHELF.upper,-7.73,.17,.7]);
-  // Pot with a trailing plant, right end of the lower shelf (over the desk).
-  const potZ=-6.93,potX=SHELF.front+.11;
-  at(ceramic(lathe(THREE,[[0,0],[.045,0],[.058,.02],[.066,.11],[.071,.125],[.064,.125],[.058,.11],[0,.105]],24),'#cdc5b8'),potX,SHELF.lower,potZ);
-  shades.push([potX,SHELF.lower,potZ,.18,.8]);
-  const leaves=new THREE.Mesh(trailingPlant(THREE,potX,SHELF.lower+.12,potZ),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,side:THREE.DoubleSide}));
-  items.push(leaves);
-  // Desk: bronze mushroom lamp where the T lamp stood, stone bowl at the right end.
-  const lamp=mushroomLamp(THREE);lamp.position.set(4.608,SHELF.desk,-8.302);items.push(lamp);
-  shades.push([4.608,SHELF.desk,-8.302,.22,.7]);
-  at(ceramic(lathe(THREE,[[0,0],[.06,0],[.09,.015],[.105,.045],[.108,.058],[.1,.058],[.094,.042],[.07,.02],[0,.014]],28),'#a39c91'),4.80,SHELF.desk,-7.06);
-  shades.push([4.80,SHELF.desk,-7.06,.26,.8]);
+  for(const d of DECOR){
+    if(d.pieza){
+      // Desk lamp (objetos): bronze mushroom lamp where the T lamp stood.
+      const o={...PIEZA[d.pieza]};o.pos=o.pos.map(x=>V(x,vars));
+      items.push(construir(o,{THREE}));shades.push([...o.pos,d.sombra]);continue;
+    }
+    const [x,y,z]=d.pos.map(x=>V(x,vars));
+    ceramic(lathe(THREE,d.perfil,d.seg),d.color).translate(x,y,z);
+    shades.push([x,y,z,d.sombra]);
+    // Pothos trailing from the pot over the right end of the lower shelf (over the desk).
+    if(d.planta)items.push(new THREE.Mesh(trailingPlant(THREE,x,y+.12,z),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,side:THREE.DoubleSide})));
+  }
 
   const paper=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82});
   const glaze=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.45,side:THREE.DoubleSide});
@@ -401,17 +394,6 @@ function decor(ctx,THREE){
 }
 function lathe(THREE,pts,segments){
   const g=new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(r,y)),segments);g.computeVertexNormals();return g;
-}
-function mushroomLamp(THREE){
-  const g=new THREE.Group(),bronze=new THREE.MeshStandardMaterial({color:'#3d3128',roughness:.42,metalness:.45,side:THREE.DoubleSide});
-  const parts=[];
-  const base=new THREE.CylinderGeometry(.062,.066,.014,32);base.translate(0,.007,0);parts.push(base);
-  const stem=new THREE.CylinderGeometry(.011,.013,.18,16);stem.translate(0,.104,0);parts.push(stem);
-  const dome=[[.102,.188]];for(let i=0;i<=12;i++){const a=i/12*Math.PI/2;dome.push([Math.max(.0005,Math.cos(a)*.115),.19+Math.sin(a)*.10]);}
-  parts.push(lathe(THREE,dome,36));
-  g.add(new THREE.Mesh(mergeGeometries(parts.map(p=>p.index?p.toNonIndexed():p)),bronze));
-  // Switched off: F05 and G15 give the desk no lamp light (only the strip under the shelf).
-  return g;
 }
 // Pothos-like trailing plant: a mound of leaves over the pot and strands that run to
 // the shelf edge and hang down the desk wall, leaves every ~3 cm turned to the room.

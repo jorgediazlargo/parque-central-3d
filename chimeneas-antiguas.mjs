@@ -44,28 +44,20 @@
 // bloom). Hidden until the option is on; it then also blocks the way (polys, physics).
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
 
+import DATOS from './datos/salon-chimenea.json?v=67b17469a9' with {type:'json'};
+
 // World metres (x east, y up, z south). The column is 10.129-10.567 x -6.71/-6.17; the
-// block wraps it in 4 mm of plaster, so the bake never shows through.
-const BX0=10.125,BX1=10.571;
-const COLUMN={x0:10.129,x1:10.567,z0:-6.71,z1:-6.17};
-const BAND={y0:.40,y1:.98};                                 // fire and logs opening
-const STEEL=.012;                                           // lining thickness
-export const VARIANTS={
-  // 7b00672: 75 cm block, bench past the north end, niche west of the column with a back and the column cased.
-  ancha:{Z0:-7.60,Z1:-5.90,X:[9.85,10.60],PLINTH:{x0:9.82,x1:10.63,z0:-8.04},FIRE:{z0:-7.56,z1:-6.88},PIER:{z0:-6.88,z1:-6.74},LOGS:{z0:-6.74,z1:-5.98,x1:10.12},WIDE:true},
-  // 1dcd55d: the long one with the bench 44 cm past the block.
-  largaBanco:{Z0:-7.60,Z1:-5.90,PLINTH:{z0:-8.04},FIRE:{z0:-7.56,z1:-7.10},PIER:{z0:-7.10,z1:-7.04},LOGS:{z0:-7.04,z1:-6.73}},
-  // Block z -7.60/-5.90; fire, pier and a through log niche north of the column (-6.71).
-  larga:{Z0:-7.60,Z1:-5.90,FIRE:{z0:-7.56,z1:-7.10},PIER:{z0:-7.10,z1:-7.04},LOGS:{z0:-7.04,z1:-6.73}},
-  // The column twice (2 x 0,54 m) + plaster: fire in the northern copy, plaster jamb before the column.
-  corta:{Z0:-7.254,Z1:-6.166,FIRE:{z0:-7.214,z1:-6.754},PIER:null,LOGS:null},
-  // 7b6573c: the short one open on three sides, no glass and no corner posts.
-  cortaAbierta:{Z0:-7.254,Z1:-6.166,FIRE:{z0:-7.214,z1:-6.754},PIER:null,LOGS:null,OPEN:true},
-  // a0823da: the short one's fire half, capped at 1,05 m, as built like the others (plinth, glass).
-  baja1:{Z0:-7.254,Z1:-6.71,FIRE:{z0:-7.214,z1:-6.754},PIER:null,LOGS:null,TOP:1.05},
-  // 6333990: the short one's fire half, to the column's north face, capped at 1,05 m.
-  baja2:{Z0:-7.254,Z1:-6.71,FIRE:{z0:-7.214,z1:-6.754},PIER:null,LOGS:null,TOP:1.05,AS_COLUMN:true},
-};
+// block wraps it in 4 mm of plaster (BX0-BX1), so the bake never shows through. BAND: the fire and
+// logs opening; STEEL: the lining thickness. All in datos/salon-chimenea.json (parametros of this module):
+//   ancha       75 cm block (X), bench past the north end, niche west of the column with a back and the column cased (WIDE).
+//   largaBanco  the long one with the bench 44 cm past the block (PLINTH.z0).
+//   larga       block z -7.60/-5.90; fire, pier and a through log niche north of the column (-6.71).
+//   corta       the column twice (2 x 0,54 m) + plaster: fire in the northern copy, plaster jamb before the column.
+//   cortaAbierta  the short one open on three sides, no glass and no corner posts (OPEN).
+//   baja1       the short one's fire half, capped at 1,05 m (TOP), as built like the others (plinth, glass).
+//   baja2       the short one's fire half, to the column's north face, capped at 1,05 m (AS_COLUMN).
+const {BX0,BX1,COLUMN,BAND,STEEL,VARIANTS}=DATOS.parametros['chimeneas-antiguas.mjs'];
+export {VARIANTS};
 
 export function createChimeneaAntigua(THREE,{scene,staticMeshes,lightObject,lighting,plaster,plasterNormal},variant='larga'){
   const {Z0,Z1,FIRE,PIER,LOGS,TOP,AS_COLUMN,X,OPEN,WIDE}=VARIANTS[variant];

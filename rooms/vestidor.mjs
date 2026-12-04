@@ -25,26 +25,24 @@
 // Glazed modules (A1-A3, proyecto.py glass_module, G07): top shelf at 1,84, accessory
 // tray to 0,90; their light is the vertical sensor strips up both module sides, so the
 // light falloff from the shelf (STRIP_Y, TOP_STRIP_Y) is only a soft shading.
-const STRIP_Y=1.84, TOP_STRIP_Y=2.18;
-const SHELF_Y=1.84,HANG_Y=.90;
+// Measures, colours and sets: datos/suite-vestidor.json (parametros; the glb URLs are its objetos),
+// imported as a JSON module (fetched with this module while the house loads).
+import VESTIDOR from '../datos/suite-vestidor.json?v=d428acf0c9' with {type:'json'};
+import {material} from '../motor/construir.mjs?v=46c17ff4b6';
+const DATOS=VESTIDOR.parametros['rooms/vestidor.mjs'];
+const {STRIP_Y,TOP_STRIP_Y,SHELF_Y,HANG_Y}=DATOS;
 // Render 6 palette (sRGB).
-const COLORS={white:'#eeeae3',ivory:'#ddd4c4',ecru:'#c3ae90',sand:'#a28a6c',greige:'#86776a',taupe:'#66553f',olive:'#59543f',brown:'#45362a',umber:'#2c241d'};
+const COLORS=DATOS.COLORS;
 // Per bay, in hanging order: [type, colour].
-const SETS=[
-  [['shirt','white'],['jacket','brown'],['shirt','ivory'],['knit','olive'],['shirt','white']],
-  [['jacket','umber'],['shirt','white'],['shirt','greige'],['coat','sand'],['shirt','ivory']],
-  [['shirt','ecru'],['dress','olive'],['shirt','white'],['jacket','taupe'],['dress','sand']],
-  [['coat','taupe'],['dress','umber'],['jacket','olive'],['shirt','ivory'],['dress','greige']],
-];
-const STACK_COLORS=['white','ivory','ecru','white','greige','ivory','sand','white'];
-const ZONE=[[[0,-.2,-5.9],[4.4,3.2,-4.15]],[[0,-.2,-4.15],[.75,3.2,-1.79]],[[4.3,-.2,-4.15],[4.85,3.2,-.2]],[[4.4,-.2,-4.75],[4.85,3.2,-4.15]]];
+const SETS=DATOS.SETS;
+const STACK_COLORS=DATOS.STACK_COLORS;
+const ZONE=DATOS.ZONE;
 // Floor contact strips: centre line on the wardrobe base, [from, to], outward normal.
-const BASES=[{axis:'z',at:.727,span:[-5.66,-1.995],out:[1,0]},{axis:'x',at:-5.056,span:[1.62,3.59],out:[0,1]},
-  {axis:'z',at:4.329,span:[-2.73,-1.99],out:[-1,0]},{axis:'z',at:4.479,span:[-5.48,-4.82],out:[-1,0]}];
+const BASES=DATOS.BASES;
 
 // Shirt and dress modelled in Angelo (26/11/2026; see the README): one node each, in the
 // garment frame (x across the shoulders, y up from the rail centre, z to the front).
-const ANGELO_URL='./assets/rooms/vestidor/ropa-angelo.glb?v=f8d58166d2';
+const ANGELO_URL=VESTIDOR.objetos.find(o=>o.id==='glb-ropa-angelo').url;
 
 export async function apply(ctx){
   const {THREE,group}=ctx;
@@ -94,13 +92,8 @@ export async function apply(ctx){
 
   // d: thickness (half) at the shoulders, chest and hem: hanging cloth is thin, the
   // hanger gives the shoulders their volume. The hem stays open (no closed "bag").
-  const TYPES={
-    shirt:{L:[.74,.80],W:.200,d:[.013,.020,.008],waist:.90,drop:.050,flare:.010,sleeve:.60,sr:[.040,.028],sz:.012,collar:true,front:1,fabric:'linen',hem:.045},
-    jacket:{L:[.72,.77],W:.218,d:[.016,.032,.020],waist:.93,drop:.020,flare:.006,sleeve:.60,sr:[.046,.036],sz:.018,front:2,fabric:'linen',hem:0},
-    knit:{L:[.60,.65],W:.196,d:[.013,.022,.012],waist:.88,drop:.064,flare:-.016,sleeve:.55,sr:[.042,.030],sz:.016,front:3,fabric:'fabric',hem:0},
-    coat:{L:[.86,.90],W:.212,d:[.016,.036,.024],waist:.95,drop:.026,flare:.024,sleeve:.64,sr:[.050,.040],sz:.020,front:2,fabric:'linen',hem:0},
-    dress:{L:[.95,1.05],W:.180,fabric:'linen',hem:0},
-  };
+  // (parametros PRENDAS; a copy: the Angelo models below go into it.)
+  const TYPES=structuredClone(DATOS.PRENDAS);
   // Angelo's garments: their length below the hanger, and the shortest they may be squeezed to.
   for(const [t,g] of Object.entries(angelo)){if(!TYPES[t])continue;g.computeBoundingBox();const L=-g.boundingBox.min.y-.084;TYPES[t].model=g;TYPES[t].L=[L*.9,L];TYPES[t].hem=0;}
   if(!TYPES.dress.model)TYPES.dress.L=[9,9];
@@ -259,8 +252,8 @@ export async function apply(ctx){
     return m;
   };
   const cloth={linen:{m:clothMat('linen'),geos:[]},fabric:{m:clothMat('fabric'),geos:[]}};
-  const woodMat=new THREE.MeshStandardMaterial({color:'#b98d5c',roughness:.42});
-  const brass=new THREE.MeshStandardMaterial({color:'#d2b07a',metalness:1,roughness:.22});
+  const woodMat=material(DATOS.PERCHAS.madera,{THREE});
+  const brass=material(DATOS.PERCHAS.gancho,{THREE});
   const woodGeos=[],brassGeos=[];
   const up=V(0,1,0);
 
@@ -534,8 +527,8 @@ export async function apply(ctx){
 // (findShoeRows), removed by index (the lightmap UVs stay aligned) and replaced, row by
 // row, by pairs toes out toward the nearest front. One InstancedMesh per part and area
 // (vestidor / other wardrobes), coloured per instance.
-const ZAPATOS_URL='./assets/rooms/vestidor/zapatos.glb?v=755bea5f65';
-const SHOE_ZONE=[[[0,-.2,-5.9],[4.4,3.2,-4.15]],[[0,-.2,-4.15],[.75,3.2,-1.79]],[[4.3,-.2,-4.15],[4.85,3.2,-.2]],[[4.4,-.2,-4.75],[4.85,3.2,-4.15]]];
+const ZAPATOS_URL=VESTIDOR.objetos.find(o=>o.id==='glb-zapatos').url;
+const SHOE_ZONE=ZONE;   // 'v' (the vestidor's own batches) inside it, 'x' (other wardrobes) outside
 async function addShoes(ctx,THREE,group,rnd){
   const gltf=await ctx.loadModel(ZAPATOS_URL),lib={};
   gltf.scene.traverse(o=>{
@@ -579,8 +572,7 @@ async function addShoes(ctx,THREE,group,rnd){
   const shoeRows=findShoeRows(ctx,THREE);
   let removed=0,pairs=0;
   if(shoeRows.boxes.length)removed=ctx.removeExported({material:['dark','clay','fabric','stone'],box:shoeRows.boxes});
-  const TYPES=['loafer','sneaker','boot','pump','loafer','sneaker'];
-  const COLORS={loafer:['#3a2416','#17110d','#7a4a2a'],sneaker:['#ece8e0','#d8d2c6','#efece6'],boot:['#4a3426','#1f1812','#7d5f45'],pump:['#161212','#c79f86','#6e1e22']};
+  const TYPES=DATOS.ZAPATOS.tipos,COLORS=DATOS.ZAPATOS.colores;
   for(const row of shoeRows.rows){
     const n=Math.max(1,Math.floor((row.length+.02)/.215)),pitch=row.length/n;
     for(let i=0;i<n;i++){

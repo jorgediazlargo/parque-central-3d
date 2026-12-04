@@ -12,7 +12,7 @@
 // - Terrace (F05): its wall lights and soffit points are exported fixtures; at night
 //   they throw soft pools on the walls and floor (the terrace is not baked).
 
-import {laminam} from './slab.mjs?v=tm1';
+import {laminam} from './slab.mjs?v=855fd9d73f';
 
 export async function apply(ctx){
   const {THREE,data,group}=ctx;

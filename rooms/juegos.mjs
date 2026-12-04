@@ -27,6 +27,12 @@
 // - Paler oak; slimmer kids' table and chairs; denser
 //   contact shadows.
 
+import DATOS from '../datos/estudio-juegos.json?v=930526ff06' with {type:'json'};
+
+// Cushions, chairs, the kids' table and the rug: datos/estudio-juegos.json
+// (parametros['rooms/juegos.mjs']); edit there and reload.
+const PARAM=DATOS.parametros['rooms/juegos.mjs'];
+
 function rand(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 
 // Slub linen weave: RGB = reflectance detail (0.5 = material colour), A = coverage.
@@ -307,7 +313,7 @@ function bolsterGeometry(THREE,L,R){
 // window of the plan is 0.94 m (render: about 1.8 m): the emitter is the render's,
 // 1.75 × 1.50 m centred on the blind at z −9.39, so the wash spreads as in the photo. Multiplying keeps the baked shadows (under the table, behind the
 // cushions) and adds the gradient; w is soft-capped so the cushions by the glass don't clip.
-const WASH_K=14.0;
+const {WASH_K}=PARAM;
 // Daylight share of the wash: 1 by day, 0 at night (ctx.onTimeOfDay), one uniform for all.
 const JG_DAY={value:1};
 const WASH_GLSL=`
@@ -339,7 +345,7 @@ float jgLift(vec3 p,vec3 n){
 }
 `;
 // Warm daylight through linen.
-const WASH_TINT='vec3(1.0,.955,.885)';
+const {WASH_TINT}=PARAM;
 
 // Low-pass of the baked light on the room's main faces (north wall either side of the
 // window, east wall, west wall by the window, ceiling). The denoised bake leaves 10–30 cm
@@ -433,7 +439,7 @@ export async function apply(ctx){
   // --- Room shell: window wash, plaster finish, crisp junctions -----------------------------
   // Walls and ceiling, lacquer (bench base, wardrobe) and the desk of this room become
   // their own meshes (same baked light) so only they take the wash and the new finish.
-  const ZONE=[[13.02,-0.2,-9.8],[15.78,3.2,-4.75]];
+  const {ZONE}=PARAM;
   const RANGE_PI=(ctx.lightmap?.data?.range||64)*Math.PI;   // RGBM decode of the bake
   const anchor='baked*=smoothstep(.0004,.003,dot(bakedE,vec3(.2126,.7152,.0722)));';
   const washBaked=(piece,wall)=>{
@@ -534,16 +540,10 @@ export async function apply(ctx){
   {const parts=benchSeat(THREE,2.02,.15,.83);
     for(const g of parts.slice(1)){const uv=g.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*5.6,uv.getY(i)*.035);}
     add(parts.map(g=>place(THREE,g,[14.659,.405,-9.029])),seatMat);}
-  // [material, W, H, T, x, lean (deg from vertical), zBottomFront, yaw (deg), roll (deg), seed]
-  const cushions=[
-    [ivory,.52,.50,.17,14.07,14,-9.17,4,-3,1],
-    [cream,.52,.50,.17,14.66,13,-9.17,-2,2,2],
-    [ivory,.52,.50,.17,15.22,14,-9.17,-5,-2,3],
-    [terracotta,.50,.32,.13,14.50,20,-9.00,6,1,4],
-    [terracotta,.50,.32,.13,15.00,19,-9.00,-4,-2,5],
-    [sage,.40,.40,.14,15.37,18,-9.02,-9,4,6]];
+  // COJINES: [material, W, H, T, x, lean (deg from vertical), zBottomFront, yaw (deg), roll (deg), seed]
+  const fabrics={ivory,cream,terracotta,sage};
   const byMat=new Map();
-  for(const [mat,W,H,T,x,lean,zf,yaw,rl,seed] of cushions){
+  for(const [name,W,H,T,x,lean,zf,yaw,rl,seed] of PARAM.COJINES){const mat=fabrics[name];
     const a=lean*Math.PI/180;
     // Bottom edge rests on the seat; the cushion leans back toward the wall.
     const g=place(THREE,cushionGeometry(THREE,W,H,T,seed),[x,seat+H/2*Math.cos(a)-.022,zf-T/2-H/2*Math.sin(a)],[-a,yaw*Math.PI/180,rl*Math.PI/180],'YXZ');
@@ -564,22 +564,19 @@ export async function apply(ctx){
   ctx.removeExported({material:'fabric',box:[[15.1,.2,-7.7],[15.7,.56,-6.45]]});
   ctx.removeExported({material:'wood',box:[[15.1,0,-7.45],[15.7,.53,-6.7]]});
   const oak=[],upholstery=[],feet=[];
-  const deskChair={W:.44,D:.40,seat:.425,board:.022,pad:.045,padIn:.006,crown:.007,inset:.04,splay:.016,apron:.045,
-    legR:[.0165,.0125],backTop:.80,lean:.035,backR:.42,backOver:.05,backs:[[.20,.795,.032,true]]};
-  // Child's chair for a 52 cm table: 28 cm seat, 32 × 29 cm, slim legs, a deep top rail.
-  const kidsChair={W:.32,D:.29,seat:.28,board:.018,pad:.022,padIn:.012,crown:.004,inset:.032,splay:.012,apron:.03,
-    legR:[.0125,.0095],backTop:.56,lean:.026,backR:.34,backOver:.026,backs:[[.075,.56,.017,false],[.024,.43,.015,false]]};
-  // [spec, x, z, yaw]: B01 seats and leg positions; desk chairs face the desk (west).
-  for(const [c,x,z,yaw] of [[deskChair,13.683,-7.790,-Math.PI/2],[deskChair,13.683,-7.1395,-Math.PI/2],
-    [kidsChair,15.403,-7.482,0],[kidsChair,15.400,-6.670,Math.PI]]){
+  // SILLAS: deskChair and kidsChair (child's chair for a 52 cm table: 28 cm seat, 32 × 29 cm,
+  // slim legs, a deep top rail); SITIOS [spec, x, z, yaw]: B01 seats and leg positions; desk chairs
+  // face the desk (west).
+  const {deskChair}=PARAM.SILLAS;
+  for(const [name,x,z,yaw] of PARAM.SITIOS){const c=PARAM.SILLAS[name];
     const {wood,cloth,feet:f}=chair(THREE,c),m=new THREE.Matrix4().compose(new THREE.Vector3(x,0,z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw),new THREE.Vector3(1,1,1));
     for(const g of wood)oak.push(g.applyMatrix4(m));for(const g of cloth)upholstery.push(g.applyMatrix4(m));
     feet.push(...f.map(p=>[new THREE.Vector3(...p).applyMatrix4(m),c===deskChair?.085:.075]));
   }
   // Kids' table: 51 × 58 top, 52 cm high, rounded corners; legs on the B01 positions.
-  const T={x0:15.148,x1:15.659,z0:-7.37,z1:-6.789,top:.52,t:.022},tx=(T.x0+T.x1)/2,tz=(T.z0+T.z1)/2;
+  const T=PARAM.MESA,tx=(T.x0+T.x1)/2,tz=(T.z0+T.z1)/2;
   oak.push(place(THREE,slab(THREE,T.x1-T.x0,T.z1-T.z0,T.t,.06,.007),[tx,T.top-T.t,tz]));
-  const lx=[15.2215,15.5705],lz=[-7.273,-6.885],under=T.top-T.t;
+  const {lx,lz}=T,under=T.top-T.t;
   for(const x of lx)for(const z of lz){
     const foot=[x+Math.sign(x-tx)*.018,0,z+Math.sign(z-tz)*.018];feet.push([new THREE.Vector3(...foot),.09]);
     oak.push(rod(THREE,foot,[x,under+.002,z],.0135,.0175,14));
@@ -596,8 +593,8 @@ export async function apply(ctx){
 
   // --- Rug ------------------------------------------------------------------------------
   ctx.removeExported({material:'rug',box:[[14.0,-.01,-8.52],[15.3,.03,-7.28]]});
-  const RUG={x:14.643,z:-7.904};
-  const {geo:rugGeo,edge}=rugGeometry(THREE,.585,22);
+  const RUG=PARAM.ALFOMBRA;
+  const {geo:rugGeo,edge}=rugGeometry(THREE,RUG.r,RUG.lobulos);
   const rugMat=ctx.cloneMaterial(mats.rug);rugMat.vertexColors=true;rugMat.color.set('#9e917c');
   add(rugGeo,rugMat).position.set(RUG.x,.001,RUG.z);
 

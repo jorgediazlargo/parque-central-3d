@@ -26,8 +26,22 @@
 // an explicit exception to the plan-first rule: warm greige leaf jacquard (leafJacquard), two
 // stacked round cushions of nearly equal thickness with a deep joint, a taller, thicker back band.
 
-// sofa.glb content (scripts/sofa_blender.py); change with every rebuild.
-const SOFA_VERSION='6aefceb4a5';
+// Measures, cloths and the pieces built from data: datos/salon.json (parametros of this module; the shelved
+// recess and the sofa glb as objects built by motor/construir.mjs). sofa.glb's ?v= there changes with every rebuild.
+import {construir,valor} from '../motor/construir.mjs?v=46c17ff4b6';
+import DATOS from '../datos/salon.json?v=7f9696c87c' with {type:'json'};
+const P=DATOS.parametros['rooms/salon.mjs'],OBJ=Object.fromEntries(DATOS.objetos.map(o=>[o.id,o]));
+// Data pieces whose numbers construir.mjs takes as they are (extrusion profile and options, a part's own
+// vars): their expressions resolved here over the object's vars (a part's vars in order, each seeing the last).
+function resolver(o,vars){
+  const V=x=>valor(x,vars),out={...o};
+  if(o.partes)out.partes=o.partes.map(p=>resolver(p,vars));
+  if(o.vars){const v={...vars};for(const [k,x] of Object.entries(o.vars))v[k]=valor(x,v);out.vars=Object.fromEntries(Object.keys(o.vars).map(k=>[k,v[k]]));vars=v;}
+  const W=x=>valor(x,vars);
+  if(o.perfil?.rrect)out.perfil={...o.perfil,rrect:o.perfil.rrect.map(W)};
+  if(o.opciones)out.opciones=Object.fromEntries(Object.entries(o.opciones).map(([k,x])=>[k,W(x)]));
+  return out;
+}
 
 // Seeded value noise, smooth enough for fabric pulls.
 function noise2(seed){
@@ -270,7 +284,7 @@ function artCanvas(T,W,H){
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;
 }
 function painting(T,ctx){
-  const z0=-7.80,z1=-6.68,y0=.78,y1=2.02,x=5.186,depth=.032,fw=.022,g=new T.Group();g.name='salon:cuadro';
+  const {z0,z1,y0,y1,x,depth,fw}=P.CUADRO,g=new T.Group();g.name='salon:cuadro';
   const frame=new T.MeshStandardMaterial({color:'#6b5240',roughness:.62});
   const canvas=new T.MeshStandardMaterial({map:artCanvas(T,1024,Math.round(1024*(y1-y0)/(z1-z0))),roughness:.96});
   const W=z1-z0,H=y1-y0,cz=(z0+z1)/2,cy=(y0+y1)/2;
@@ -289,8 +303,7 @@ function painting(T,ctx){
 // texture copy, plus two things the photo tile cannot give: a cloth mottle of a few
 // centimetres (yarn lots, nap direction) and slub streaks along the weft, both filtered
 // by their screen footprint so they never shimmer. Lower specular: cloth has no gloss.
-export const CHAIR_WEAVE={cloth:'poly_wool_herringbone',color:'#9b9da6',tile:.4,detail:1.7,normal:1.2,
-  mottle:.06,mottleF:[20,20],slub:.4,slubF:[25,250],specular:.25,sheen:.38};
+export const CHAIR_WEAVE=P.CHAIR_WEAVE;
 // Render 2a: the armchairs' cloth is a warm greige jacquard with a small, dense leaf motif
 // woven tone on tone: the leaves are drawn as light outlines and midribs (line art, as in
 // the render's close-up), not filled shapes, on a slightly darker ground. Drawn once on a
@@ -326,8 +339,7 @@ export function leafJacquard(T,{size=1024,leaves=64,seed=7}={}){
   return t;
 }
 // The weave's own texture is turned down (detail, normal) so the jacquard reads over it.
-export const ARMCHAIR_WEAVE={...{cloth:'poly_wool_herringbone',tile:.4,detail:.6,normal:.6,mottle:.025,mottleF:[20,20],slub:.1,slubF:[25,250],specular:.25,sheen:.3},
-  color:'#9a948f'};
+export const ARMCHAIR_WEAVE=P.ARMCHAIR_WEAVE;
 
 export async function upholstery(ctx,source,{color,tile,detail,normal,mottle=.05,slub=.04,mottleF=[16,16],slubF=[9,170],specular=.25,sheen=.45,key,cloth='curly_teddy_natural',pattern=null}){
   const T=ctx.THREE,m=ctx.cloneMaterial(source),dir=`./assets/polyhaven/${cloth}/${cloth}_`;
@@ -400,7 +412,7 @@ async function oakPlinth(ctx,boxes,{y0,y1}){
 // triangles are removed here and the books and bowl lifted onto the new top. The block's
 // light is baked per vertex like the sofa (vertex-light.mjs), and the salon bake sees it
 // (bake_salon.py reads bake-runtime-salon.npz: mesa_travertino.py).
-export const MESA={x0:6.4404,x1:7.4404,z0:-7.2571,z1:-6.2571,y1:.39,r:.004};
+export const MESA=P.MESA;
 function travertineBlock(T,{x0,x1,z0,z1,y1,r}){
   // Grid faces (5 cm, plus a row at the round) so the per-vertex light can hold the
   // sofa's shadow and the darkening at the foot; vertices rounded onto the inner box.
@@ -490,7 +502,7 @@ async function coffeeTable(ctx){
 // stacks of books lying flat and a clay bud vase with an olive sprig. The LED wash is
 // shaded per fragment in the niche's own materials (a line light under each shelf, aimed
 // down and back, seen only by the compartment below it): the bake has no such light.
-const NICHE={x0:4.884,x1:5.184,z0:-5.513,z1:-4.850,top:2.20,lining:.012,shelf:.036,shelfBottoms:[.84,1.28,1.72]};
+const NICHE=OBJ['salon-hornacina-baldas'].vars;   // and y0, the lining's foot
 function nicheLedShader(m,uniform){
   const N=NICHE,L=N.lining,zs=[N.z0+L+.02,N.z1-L-.02].map(v=>v.toFixed(3)),xs=(N.x1-.045).toFixed(3);
   const comps=N.shelfBottoms.map((b,i)=>[b+N.shelf,(N.shelfBottoms[i+1]??N.top-L)-.004]).slice(0);
@@ -509,24 +521,6 @@ function nicheLedShader(m,uniform){
   m.customProgramCacheKey=()=>(priorKey?priorKey():'')+'|niche-led';
   return m;
 }
-// Box with eased (rounded) edges: a rounded-rectangle section extruded along z with a small
-// bevel at the ends; metric UVs projected by face, grain along `grain`.
-function easedBox(T,x0,y0,z0,x1,y1,z1,e=.004,grain='z'){
-  const sh=new T.Shape(),w=x1-x0,h=y1-y0,r=Math.min(e,w/2-1e-4,h/2-1e-4),b=Math.min(e*.8,(z1-z0)/4);
-  const ax=r,ay=r,bx=w-r,by=h-r;
-  sh.moveTo(ax,0);sh.lineTo(bx,0);sh.quadraticCurveTo(w,0,w,ay);sh.lineTo(w,by);sh.quadraticCurveTo(w,h,bx,h);
-  sh.lineTo(ax,h);sh.quadraticCurveTo(0,h,0,by);sh.lineTo(0,ay);sh.quadraticCurveTo(0,0,ax,0);
-  const g=new T.ExtrudeGeometry(sh,{depth:z1-z0-2*b,bevelEnabled:true,bevelThickness:b,bevelSize:0,bevelOffset:0,bevelSegments:2,curveSegments:3});
-  g.translate(x0,y0,z0+b);
-  const p=g.getAttribute('position'),n=g.getAttribute('normal'),uv=g.getAttribute('uv');
-  for(let i=0;i<p.count;i++){
-    const ax_=Math.abs(n.getX(i)),ay_=Math.abs(n.getY(i)),az_=Math.abs(n.getZ(i)),X=p.getX(i),Y=p.getY(i),Z=p.getZ(i);
-    const along=grain==='z'?Z:grain==='y'?Y:X;
-    const across=ax_>=ay_&&ax_>=az_?(grain==='y'?Z:Y):ay_>=az_?(grain==='z'?X:Z):(grain==='y'?X:Y);
-    uv.setXY(i,across/1.2,along/1.2);
-  }
-  return g;
-}
 function radialBlob(T){
   const N=64,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');
   const grad=g.createRadialGradient(N/2,N/2,0,N/2,N/2,N/2);
@@ -534,7 +528,7 @@ function radialBlob(T){
   g.fillStyle=grad;g.fillRect(0,0,N,N);return new T.CanvasTexture(c);
 }
 async function shelvedNiche(ctx){
-  const T=ctx.THREE,N=NICHE,L=N.lining,root=new T.Group();root.name='salon:baldas';
+  const T=ctx.THREE,root=new T.Group();root.name='salon:baldas';
   const led={value:ctx.night?2.4:1.2};
   const dir='./assets/polyhaven/white_oak_veneer/white_oak_veneer_';
   const [map,nor,rough]=await Promise.all(['diff_1k.webp','nor_gl_1k.webp','rough_1k.webp'].map((f,i)=>ctx.loadTexture(dir+f,{srgb:!i})));
@@ -549,50 +543,21 @@ async function shelvedNiche(ctx){
     }
     return out;
   };
-  // Lining: subdivided so the per-vertex bake can hold the light falling into the recess.
-  const panel=(x0,y0,z0,x1,y1,z1,grain,seg)=>{
-    const g=new T.BoxGeometry(x1-x0,y1-y0,z1-z0,...seg).translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
-    const p=g.getAttribute('position'),n=g.getAttribute('normal'),uv=g.getAttribute('uv');
-    for(let i=0;i<p.count;i++){const X=p.getX(i),Y=p.getY(i),Z=p.getZ(i),hor=Math.abs(n.getY(i))>.5;
-      uv.setXY(i,(Math.abs(n.getX(i))>.5?Z:X)/1.2,(hor?(grain==='z'?Z:X):Y)/1.2);}
-    return g;
-  };
-  const y0=.09,lin=[
-    panel(N.x0,y0,N.z0,N.x0+L,N.top,N.z1,'y',[1,14,6]),                 // back
-    panel(N.x0+L,y0,N.z0,N.x1,N.top-L,N.z0+L,'y',[4,14,1]),             // north side
-    panel(N.x0+L,y0,N.z1-L,N.x1,N.top-L,N.z1,'y',[4,14,1]),             // south side
-    panel(N.x0+L,N.top-L,N.z0+L,N.x1,N.top,N.z1-L,'z',[4,1,6])];        // soffit
-  // Solid shelves housed 6 mm into the sides, 2 cm back from the face.
-  const shelves=N.shelfBottoms.map(b=>easedBox(T,N.x0+L,b,N.z0+L-.006,N.x1-.02,b+N.shelf,N.z1-L+.006,.005,'z'));
-  const wood=new T.Mesh(merge([...lin,...shelves]),oak);wood.name='salon:baldas:roble';wood.castShadow=wood.receiveShadow=true;root.add(wood);
-  // Concealed LED profiles: an aluminium channel with an opal diffuser under each shelf and
-  // under the soffit, 3,5 cm in from the front edge (seen only from below).
-  const strips=[...N.shelfBottoms.slice(1),N.top-L].map(y=>new T.BoxGeometry(.012,.004,N.z1-N.z0-2*L-.04).translate(N.x1-.045,y-.002,(N.z0+N.z1)/2));
-  const stripMat=new T.MeshBasicMaterial({color:new T.Color(1.0,.78,.52).multiplyScalar(ctx.night?2.2:1.4)});stripMat.name='salon baldas led';
-  root.add(new T.Mesh(merge(strips),stripMat));
+  // Pieces from datos/salon.json (salon-hornacina-baldas): the lining (subdivided so the per-vertex bake
+  // can hold the light falling into the recess) and the solid shelves housed 6 mm into the sides, 2 cm
+  // back from the face; then the concealed LED profiles (an aluminium channel with an opal diffuser under
+  // each shelf and under the soffit, 3,5 cm in from the front edge, seen only from below).
+  const D=OBJ['salon-hornacina-baldas'],stripMat=new T.MeshBasicMaterial({color:new T.Color(1.0,.78,.52).multiplyScalar(ctx.night?2.2:1.4)});stripMat.name='salon baldas led';
+  const dctx={THREE:T,vars:D.vars,mats:{'local:oak':oak,'local:led':stripMat}},hacer=o=>construir(resolver(o,D.vars),dctx);
+  root.add(hacer(D.piezas.madera),hacer(D.piezas.led));
   // Objects.
-  const tops=N.shelfBottoms.map(b=>b+N.shelf),cx=(N.x0+L+N.x1-.02)/2;
   const props=[];
-  const book=(x,y,z,w,t,d,rot,cover,pages)=>{
-    // Hard cover (slightly larger) and a lighter page block set back at three edges.
-    const g=new T.Group();g.position.set(x,y,z);g.rotation.y=rot;
-    const c=new T.Mesh(new T.BoxGeometry(d,t,w),new T.MeshStandardMaterial({color:cover,roughness:.75}));c.position.y=t/2;
-    const pg=new T.Mesh(new T.BoxGeometry(d-.006,t-.004,w-.008),new T.MeshStandardMaterial({color:pages,roughness:.9}));pg.position.set(.004,t/2,0);
-    g.add(c,pg);return g;
-  };
-  // Stack A, lower shelf, right (north) side: three books, largest at the bottom.
-  {let y=tops[0];const z=-5.30,x=cx-.005;
-    for(const [w,t,d,rot,cov,pg] of [[.25,.032,.19,.04,'#cfc4b3','#efe9dd'],[.23,.024,.17,-.05,'#8f8070','#ece5d8'],[.21,.02,.15,.09,'#e4ddd0','#f3eee5']]){
-      props.push(book(x,y,z,w,t,d,rot,cov,pg));y+=t;}}
-  // Stack B, upper shelf, left (south) side: two books.
-  {let y=tops[2];const z=-5.06,x=cx;
-    for(const [w,t,d,rot,cov,pg] of [[.24,.028,.18,-.03,'#b4a693','#eee8dc'],[.2,.022,.15,.07,'#6f665c','#e9e2d5']]){
-      props.push(book(x,y,z,w,t,d,rot,cov,pg));y+=t;}}
-  // Clay bud vase on the middle shelf, with an olive sprig.
-  const vx=cx+.01,vz=-5.22,vy=tops[1];
-  const prof=[[0,0],[.036,0],[.05,.03],[.056,.07],[.05,.11],[.03,.145],[.014,.165],[.012,.178],[.016,.184],[.011,.184],[.008,.16]].map(([r,y])=>new T.Vector2(r,y));
-  const vaseGeo=new T.LatheGeometry(prof,28);vaseGeo.computeVertexNormals();
-  const vase=new T.Mesh(vaseGeo,new T.MeshStandardMaterial({color:'#a3907c',roughness:.88}));vase.position.set(vx,vy,vz);props.push(vase);
+  // Two short stacks of books lying flat (hard cover, a lighter page block set back at three edges): three
+  // on the lower shelf's north side, largest at the bottom, two on the upper shelf's south side; and a clay
+  // bud vase on the middle shelf (all from the data), with an olive sprig (here).
+  for(const o of D.piezas.libros)props.push(hacer(o));
+  const vase=hacer(D.piezas.jarron);props.push(vase);
+  const [vx,vy,vz]=D.piezas.jarron.pos;
   {let r=11;const rnd=()=>{r=(r*16807)%2147483647;return r/2147483647;};
     const stems=[],leaves=[],top=new T.Vector3(vx,vy+.17,vz);
     for(const [h,dx,dz] of [[.2,-.02,-.08],[.17,.01,.05],[.12,-.03,-.02]]){
@@ -611,12 +576,8 @@ async function shelvedNiche(ctx){
   }
   for(const o of props){o.traverse(m=>{if(m.isMesh){nicheLedShader(m.material,led);m.castShadow=m.receiveShadow=true;}});root.add(o);}
   // Soft contact shadows under the objects.
-  const blob=radialBlob(T);
-  for(const [x,y,z,sx,sz,o] of [[cx-.005,tops[0],-5.30,.26,.32,.5],[cx,tops[2],-5.06,.24,.3,.45],[vx,tops[1],vz,.15,.15,.55]]){
-    const m=new T.Mesh(new T.PlaneGeometry(sx,sz),new T.MeshBasicMaterial({color:0,map:blob,transparent:true,opacity:o,depthWrite:false,
-      polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,toneMapped:false}));
-    m.rotation.x=-Math.PI/2;m.position.set(x,y+.0008,z);m.renderOrder=1;root.add(m);
-  }
+  dctx.texturas={mancha:radialBlob(T)};
+  for(const o of D.piezas.sombras)root.add(hacer(o));
   ctx.group.add(root);ctx.lightRuntimeObject(root);
   ctx.onTimeOfDay(night=>{led.value=night?2.4:1.2;stripMat.color.setRGB(1.0,.78,.52).multiplyScalar(night?2.2:1.4);});
   return root;
@@ -634,24 +595,18 @@ export async function apply(ctx){
   // ivory cotton-linen instead of bouclé; only knife-edge throw pillows are loose.
   // The upholstery itself comes from sofa.glb (Ronda 9, see the header).
   const removed=ctx.removeExported({material:'linen',region:'salon',box:[[5.2,0,-8.4],[8.4,1.2,-4.7]]});
-  const linen=await upholstery(ctx,ctx.mats.linen,{cloth:'rough_linen',color:'#f0eae0',tile:.11,detail:.32,normal:.45,mottle:.035,slub:.022,specular:.2,sheen:.35,key:'sofa'});
-  const BX=5.257,FX=6.140,NZ=-8.28,SZ=-4.75,CX=8.278,CZ=-5.627,PL=.04;
+  const linen=await upholstery(ctx,ctx.mats.linen,{...P.SOFA_WEAVE,key:'sofa'});
+  const {BX,FX,NZ,SZ,CX,CZ,PL,PI}=P.SOFA;
   // Ronda 9: blocks and pillows simulated as sewn cloth in Blender (scripts/sofa_blender.py),
   // already in world metres; fabric UVs in metres from the unsimulated cloth. COLOR_0 is
   // only a smooth contact term (plinth, back, next block); no baked occlusion (it read
   // as grey stains): the contact-occlusion pass and the probes do the rest.
-  const sofaMesh=(await ctx.loadModel(`./assets/rooms/salon/sofa.glb?v=${SOFA_VERSION}`)).scene.getObjectByProperty('isMesh',true);
-  {const c=sofaMesh.geometry.getAttribute('color'),a=c.array,k=a instanceof Float32Array?1:(a instanceof Uint16Array?65535:255);
-    const out=new Float32Array(c.count*3);
-    for(let i=0;i<c.count;i++)out[i*3]=out[i*3+1]=out[i*3+2]=Math.min(1,a[i*c.itemSize]/k);
-    sofaMesh.geometry.setAttribute('color',new T.Float32BufferAttribute(out,3));}
-  sofaMesh.material=linen;sofaMesh.name='salon:sofa';sofaMesh.castShadow=true;sofaMesh.receiveShadow=true;
-  sofaMesh.removeFromParent();sofaMesh.position.set(0,0,0);sofaMesh.rotation.set(0,0,0);sofaMesh.scale.set(1,1,1);
-  const sofaGroup=new T.Group();sofaGroup.name='salon:sofa';sofaGroup.add(sofaMesh);
+  // The glb's first mesh, out of its scene, COLOR_0 to grey, in the linen, in a Group (datos/salon.json glb-sofa).
+  const sofaGroup=await construir(OBJ['glb-sofa'],{THREE:T,mats:{'local:sofa':linen},loadModel:ctx.loadModel});
   group.add(sofaGroup);
   // Thin oak plinth set back 2.5 cm from the upholstery (the exported one goes).
   const removedPlinth=ctx.removeExported({material:'wood',region:'salon',box:[[5.24,-.01,-8.3],[8.3,.095,-4.74]]});
-  const PI=.025,plinthBoxes=[[BX+PI,NZ+PI,FX-PI,SZ-PI,.08],[FX-PI,CZ+PI,CX-PI,SZ-PI,.07]];
+  const plinthBoxes=[[BX+PI,NZ+PI,FX-PI,SZ-PI,.08],[FX-PI,CZ+PI,CX-PI,SZ-PI,.07]];
   const plinthMesh=await oakPlinth(ctx,plinthBoxes,{y0:0,y1:PL});
   const plinthGroup=new T.Group();plinthGroup.add(plinthMesh);group.add(plinthGroup);ctx.lightRuntimeObject(plinthGroup);
   // Under the sofa the nearest probes are inside the upholstery (no cover), so the

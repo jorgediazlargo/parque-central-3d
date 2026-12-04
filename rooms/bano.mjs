@@ -16,33 +16,39 @@
 // inside the old exported bowl are dark), and a mirror reflection cropped to the
 // mirror's own screen box (sharp at a fraction of the cost of a full-screen pass).
 
-const S=51.53901216893343;
+// Measures and pieces: datos/suite-bano.json (parametros and objetos, built with motor/construir.mjs),
+// imported as a JSON module (fetched with this module while the house loads).
+import BANO from '../datos/suite-bano.json?v=847cef0576' with {type:'json'};
+import {construir,valor,material} from '../motor/construir.mjs?v=46c17ff4b6';
+import {laminam} from './slab.mjs?v=855fd9d73f';
+
+const DATOS=BANO.parametros['rooms/bano.mjs'],S=DATOS.S;
 const P=(x,y)=>[(x-106.5)/S,(y-619.85)/S];
 // G6 (J05, B01): one gooseneck at the outer side of each basin, at mid-depth (plan
-// y 504.41), its spout turned along the vanity over the basin.
-const TAPS=[[204.5,1],[268.6,-1]];
-const TOP=.90;   // J05: worktop at 0,90
-
-import {laminam} from './slab.mjs?v=tm1';
+// y TAPS_Y), its spout turned along the vanity over the basin.
+const TAPS=DATOS.TAPS;
+const TOP=DATOS.TOP;   // J05: worktop at 0,90
+const objeto=id=>BANO.objetos.find(o=>o.id===id);
+// A data object ready for construir(): pos/rot/escala evaluated over `v` (and its own vars).
+const preparar=(o,v)=>{const {nota,...out}=o,w={...v,...o.vars};for(const k of ['pos','rot','escala'])if(Array.isArray(out[k]))out[k]=out[k].map(x=>valor(x,w));out.vars=w;return out;};
 
 export async function apply(ctx){
   const {THREE,group}=ctx;
-  const [cx,cz]=P(240.675,431.735),A=41.235/S,B=20.625/S;
+  const T=DATOS.BANERA,[cx,cz]=P(...T.plano),A=T.semiejes[0]/S,B=T.semiejes[1]/S;
 
   // --- Remove exported pieces this module replaces -------------------------------
   ctx.removeExported({material:'stone',box:[[cx-A-.08,-.1,cz-B-.08],[cx+A+.08,.7,cz+B+.08]]});
 
   // --- Freestanding tub -------------------------------------------------------------
-  const N=128,E=2.5;   // superellipse exponent: oval with gently flattened long sides
+  const N=T.N,E=T.E;   // superellipse exponent: oval with gently flattened long sides
   const outline=t=>{const c=Math.cos(t),s=Math.sin(t);return [Math.sign(c)*Math.abs(c)**(2/E),Math.sign(s)*Math.abs(s)**(2/E)];};
   // Section as (inset from the outer rim outline in metres, height). Outer wall from
   // the floor up, rolled 2.2 cm rim, then the bowl down to its flat floor.
-  const H=.565;
   // Round 6: a wider flat floor and steeper inner walls (the narrow trough read as a
-  // bowl or a chair from the closet), and a 3.3 cm rolled rim with a flat crown.
+  // bowl or a chair from the closet), and a 3.3 cm rolled rim with a flat crown (T.perfil, up to
+  // the rim's inner edge; the rim's crown is at T.H).
   const profile=[
-    [.115,.004],[.092,.012],[.068,.03],[.048,.06],[.032,.10],[.020,.16],[.011,.24],[.005,.33],[.0015,.43],[0,.50],[0,.535],
-    [.002,.553],[.007,.563],[.014,H],[.022,H],[.029,.562],[.033,.552],
+    ...T.perfil,
     // Bowl: an elliptical quadrant from the wall under the lip to the flat floor (round
     // 7: the tighter bend at the bottom drew a dark crease that outlined the floor like
     // a seat cut-out from the closet).
@@ -92,14 +98,12 @@ export async function apply(ctx){
     t.anisotropy=8;return t;
   })();
   // I02 B3: Riluxa Ocean, white.
-  const resin=new THREE.MeshStandardMaterial({color:'#f4f3f0',map:tex,vertexColors:true,roughness:.5,
+  const resin=new THREE.MeshStandardMaterial({color:T.color,map:tex,vertexColors:true,roughness:.5,
     envMapIntensity:.7,side:THREE.DoubleSide});
   const tub=new THREE.Mesh(geo,resin);tub.name='Banera exenta resina';
   // Copper waste at the east end of the bowl's flat floor, where B01 and F02 put it.
-  {
-    const drain=new THREE.Mesh(new THREE.CylinderGeometry(.034,.037,.006,32),new THREE.MeshPhysicalMaterial({color:'#c4a493',metalness:1,roughness:.36,envMapIntensity:1.6}));
-    drain.position.set(cx+.55,yb+.002,cz);drain.name='Banera desague';group.add(drain);
-  }
+  const v={cx,cz,yb,A,B,TOP,PI:Math.PI};
+  group.add(construir(preparar(objeto('suite-banera-desague'),v),{THREE}));
   tub.castShadow=tub.receiveShadow=true;group.add(tub);
 
   // Contact shadow on the floor (the tub is lit by probes, which cannot occlude).
@@ -113,13 +117,11 @@ export async function apply(ctx){
     };
     blob(-.05,30,.30);blob(.02,16,.45);blob(.08,6,.55);
     const t=new THREE.CanvasTexture(c);
-    const shadow=new THREE.Mesh(new THREE.PlaneGeometry(2*(A+pad),2*(B+pad)),
-      new THREE.MeshBasicMaterial({color:0x000000,alphaMap:t,transparent:true,opacity:.8,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+    const shadow=construir(preparar(objeto('suite-banera-sombra-contacto'),v),{THREE,texturas:{sombraBanera:t}});
     // alphaMap reads green: draw the mask as luminance.
     g.globalCompositeOperation='source-over';
     const img=g.getImageData(0,0,w,h);for(let i=0;i<img.data.length;i+=4){const a=img.data[i+3];img.data[i]=img.data[i+1]=img.data[i+2]=a;img.data[i+3]=255;}
     g.filter='none';g.putImageData(img,0,0);t.needsUpdate=true;
-    shadow.rotation.x=-Math.PI/2;shadow.position.set(cx,.003,cz);shadow.renderOrder=1;shadow.name='Banera sombra contacto';
     group.add(shadow);
   }
 
@@ -154,8 +156,8 @@ export async function apply(ctx){
   // --- Taps: brushed copper ------------------------------------------------------------
   // I02 G6-G8: Zucchetti Helm (basin mixers, shower and bath), cobre cepillado: warm
   // copper with soft, spread highlights (no lacquer).
-  const bronze=new THREE.MeshPhysicalMaterial({color:'#c4a493',metalness:1,roughness:.36,envMapIntensity:1.8});
-  const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+  const cctx={THREE,mats:{bronce:material(DATOS.MATERIALES.bronce,{THREE})}},bronze=cctx.mats.bronce;
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z),V3=V;
   class Arc extends THREE.Curve{
     constructor(c,dir,r){super();this.c=c;this.dir=dir;this.r=r;}
     getPoint(t,out=new THREE.Vector3()){const f=Math.PI*t;return out.copy(this.c).addScaledVector(this.dir,-this.r*Math.cos(f)).add(V(0,this.r*Math.sin(f),0));}
@@ -171,32 +173,26 @@ export async function apply(ctx){
     const aer=new THREE.Mesh(new THREE.CylinderGeometry(radius*1.15,radius*1.15,.02,18),bronze);aer.position.copy(tip);group.add(aer);
     return tip;
   };
-  const cyl=(r,h,x,y,z,rx=0,rz=0,r2=r)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r2,h,24),bronze);m.position.set(x,y,z);m.rotation.set(rx,0,rz);group.add(m);return m;};
+  // The pieces of a grupoPiezas object, in order, over the variables `w`.
+  const piezas=(o,w)=>{
+    w={...v,...o.vars,...w};const V=x=>valor(x,w),Vs=a=>a.map(V);
+    for(const p of o.piezas){
+      if(p.tipo==='cuelloCisne')gooseneck(p.nombre,V3(...Vs(p.base)),V(p.alto),V3(...Vs(p.dir)),p.r,p.caida,p.radio);
+      else if(p.tipo==='contacto')contact(...Vs(p.pos),...p.r,p.opacity);
+      else group.add(construir(preparar(p,w),cctx));
+    }
+  };
 
   // Floor-standing bath mixer at the near right corner of the tub, as in render 5: a
   // slender 19 mm column 1.02 m tall on a small floor rose, 10 cm off the tub's wall,
   // its gooseneck arching over the rim so the spout hangs 5 cm inside the bowl. Round 7:
   // the round-6 mixer (38 mm, 0.9 m from the camera) was huge in the bath view and
   // floated apart from the tub in the closet view; this one hugs the tub's wall.
-  {
-    const bx=2.10,bz=-4.10,dir=V(.6,0,.8);
-    cyl(.034,.007,bx,.0035,bz,0,0,.038);cyl(.0135,.035,bx,.024,bz,0,0,.016);   // floor rose + collar
-    gooseneck('Grifo banera exento',V(bx,.04,bz),.92,dir,.10,.06,.0095);
-    cyl(.0155,.10,bx,.70,bz);cyl(.0105,.012,bx,.756,bz,0,0,.0155);         // mixer body + cap
-    const lever=cyl(.005,.06,bx-.03,.735,bz-.02,0,Math.PI/2-.2);lever.rotation.y=.6;
-    contact(bx,.0035,bz,.07,.07,.7);
-  }
+  piezas(objeto('suite-grifo-banera'));
   // Vanity gooseneck mixers (G6) at the outer side of each basin, the neck turned along
   // the vanity so the spout falls 20 cm in, over the basin (B01, J05); the lever stands
   // behind each column. Contact shadows on the stone.
-  for(const [x,s] of TAPS){
-    const [wx,z]=P(x,504.41),lz=z+.075;
-    cyl(.03,.012,wx,TOP+.006,z,0,0,.032);
-    gooseneck('Grifo lavabo cuello cisne',V(wx,TOP,z),TOP+.28,V(s,0,0),.10,.045,.0155);
-    cyl(.02,.075,wx,TOP+.0375,lz);cyl(.0068,.065,wx+s*.022,TOP+.075,lz,0,s*(Math.PI/2+.35));
-    cyl(.024,.006,wx,TOP+.003,lz);
-    contact(wx,TOP+.0005,z,.07,.05,.7);contact(wx,TOP+.0005,lz,.05,.04,.6);
-  }
+  for(const [x,s] of TAPS){const [wx,z]=P(x,DATOS.TAPS_Y);piezas(objeto('suite-grifos-lavabo'),{x,s,wx,z,lz:z+.075});}
 
   // --- Vanity top: Laminam «Taj Mahal» ------------------------------------------------
   // J04 (Marmolería, encimeras de lavabo), 200 × 45 cm, faldón 25 cm: Laminam porcelain
@@ -213,19 +209,8 @@ export async function apply(ctx){
   }
 
   // Two amber bottles at the east end of the vanity, beyond the right-hand tap.
-  {
-    const amber=new THREE.MeshPhysicalMaterial({color:'#4a2410',roughness:.12,metalness:0,clearcoat:1,clearcoatRoughness:.05,envMapIntensity:1.4});
-    const label=new THREE.MeshStandardMaterial({color:'#e9e0d0',roughness:.8});
-    const cap=new THREE.MeshStandardMaterial({color:'#151210',roughness:.35,metalness:.2});
-    const prof=[[0,0],[.024,0],[.026,.004],[.026,.15],[.024,.162],[.012,.172],[.011,.19]].map(([r,y])=>new THREE.Vector2(r,y));
-    for(const [x,z,h] of [[3.40,-2.03,1],[3.465,-2.035,.93]]){
-      const b=new THREE.Mesh(new THREE.LatheGeometry(prof,24),amber);b.scale.set(1,h,1);b.position.set(x,TOP,z);group.add(b);
-      const l=new THREE.Mesh(new THREE.CylinderGeometry(.0265,.0265,.07*h,24,1,true),label);l.position.set(x,TOP+.085*h,z);group.add(l);
-      const k=new THREE.Mesh(new THREE.CylinderGeometry(.012,.013,.03,16),cap);k.position.set(x,TOP+.19*h+.015,z);group.add(k);
-      const p=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,.035,8),cap);p.position.set(x,TOP+.19*h+.04,z);p.rotation.z=Math.PI/2.2;p.position.x-=.01;group.add(p);
-      contact(x,TOP+.0005,z,.05,.05,.55);
-    }
-  }
+  for(const k of ['ambar','etiqueta','tapon'])cctx.mats[k]=material(DATOS.MATERIALES[k],{THREE});
+  for(const [x,z,h] of DATOS.FRASCOS)piezas(objeto('suite-frascos'),{x,z,h});
 
   // --- Shower door: satin smoked glass in a dark frame -------------------------------
   // Round 6 critics: the clear leaf showed the shower's back wall as a flat, blown-out

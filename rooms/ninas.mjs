@@ -1,7 +1,8 @@
 // Room module: ninas. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/ninas.json).
-import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
+import {construir,valor} from '../motor/construir.mjs?v=46c17ff4b6';
+import DATOS from '../datos/ninas.json?v=7637a3f3b2' with {type:'json'};
 //
 // Render 7: two 200 × 90 B01 beds dressed like the master bed (bedding.mjs): a
 // fitted sheet on a mattress, a washed-linen duvet with a turned-down head and
@@ -13,11 +14,23 @@ import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
 // greige linen bedside drums on the B01 centres and the glazed, framed watercolour
 // print of the render.
 
-const ZONE=[[15.78,-.2,-9.8],[18.7,3.2,-4.87]];
-// Beds (B01 'Cama secundaria 1/2'): head at the east wall, 2 m long towards -x.
-const HEAD_X=18.432,BED_L=2,WH=.45,BEDS=[{cz:-8.575,seed:51},{cz:-7.075,seed:67}];
-const HEAD_S=0;   // B01: no headboard, the beds reach the wall
-const BASE_TOP=.29,TOP=.50;
+// Measures and pieces in datos/ninas.json (parametros['rooms/ninas.mjs'], objetos): edit there and
+// reload. Beds (B01 'Cama secundaria 1/2'): head at the east wall (HEAD_X), BED_L long towards -x,
+// half width WH; HEAD_S 0: B01 has no headboard, the beds reach the wall. NIGHTSTANDS: B01 bedside
+// drums [x, z, radius], the two 0,46 circles at plan (1042.16, 216.52) and (1042.16, 293.83), DRUM_H high.
+const P=DATOS.parametros['rooms/ninas.mjs'];
+const {ZONE,HEAD_X,BED_L,WH,BEDS,HEAD_S,BASE_TOP,TOP,NIGHTSTANDS,DRUM_H,A7}=P;
+const PIEZA=Object.fromEntries(DATOS.objetos.filter(o=>o.id.startsWith('ninas-')).map(o=>[o.id,o]));
+// A piece of datos/ninas.json with its expressions (over P and `extra`) resolved, built by motor/construir.mjs.
+function pieza(ctx,id,mats,extra={}){
+  const v={...P,...extra},E=x=>valor(x,v),o={...PIEZA[id]};
+  if(o.pos)o.pos=o.pos.map(E);
+  if(o.perfil?.rrect)o.perfil={...o.perfil,rrect:o.perfil.rrect.map(E)};
+  if(o.opciones)o.opciones=Object.fromEntries(Object.entries(o.opciones).map(([k,x])=>[k,E(x)]));
+  // Materials: the house's (ctx.mats) and the room's own as 'local:<name>'.
+  const all={...ctx.mats,...Object.fromEntries(Object.entries(mats).map(([k,m])=>['local:'+k,m]))};
+  return construir(o,{THREE:ctx.THREE,mats:all,cloneMaterial:ctx.cloneMaterial,frentes:ctx.data?.fronts,vars:v});
+}
 
 // Seeded value noise, smooth enough for folds (as bedding.mjs).
 function noise2(seed){
@@ -115,16 +128,6 @@ function cushion(THREE,W,H,T,seed,mat,seam){
   return g;
 }
 
-function mattress(THREE,cz,mat){
-  const bevel=.03,hx=(BED_L-HEAD_S)/2-.004-bevel,hz=WH-.006-bevel,cr=.03,o=new THREE.Shape();
-  o.moveTo(-hx+cr,-hz);o.lineTo(hx-cr,-hz);o.quadraticCurveTo(hx,-hz,hx,-hz+cr);o.lineTo(hx,hz-cr);
-  o.quadraticCurveTo(hx,hz,hx-cr,hz);o.lineTo(-hx+cr,hz);o.quadraticCurveTo(-hx,hz,-hx,hz-cr);o.lineTo(-hx,-hz+cr);o.quadraticCurveTo(-hx,-hz,-hx+cr,-hz);
-  const geo=new THREE.ExtrudeGeometry(o,{depth:TOP-BASE_TOP-2*bevel,bevelEnabled:true,bevelThickness:bevel,bevelSize:bevel,bevelSegments:5,curveSegments:6});
-  const uv=geo.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/.6,uv.getY(i)/.6);
-  geo.rotateX(-Math.PI/2);geo.translate(HEAD_X-(HEAD_S+BED_L)/2,BASE_TOP+bevel,cz);
-  return new THREE.Mesh(geo,mat);
-}
-
 // Soft occlusion on the floor (rug) round a rectangular footprint: half-size hx, hz
 // (m), blurred over `soft` m outside it.
 function rectShadow(THREE,x,z,hx,hz,soft,alpha){
@@ -136,12 +139,11 @@ function rectShadow(THREE,x,z,hx,hz,soft,alpha){
   m.rotation.x=-Math.PI/2;m.position.set(x,.0135,z);m.renderOrder=1;return m;
 }
 
-function bed(THREE,{cz,seed},m){
-  const group=new THREE.Group();
-  // Recessed plinth: the upholstered base reads as standing on the floor.
-  const plinth=new THREE.Mesh(new THREE.BoxGeometry(BED_L-HEAD_S-.10,.10,2*WH-.10),m.plinth);
-  plinth.position.set(HEAD_X-(HEAD_S+BED_L)/2,.05,cz);group.add(plinth);
-  group.add(mattress(THREE,cz,m.sheet));
+function bed(ctx,{cz,seed},m){
+  const {THREE}=ctx,group=new THREE.Group();
+  // Recessed plinth (the upholstered base reads as standing on the floor) and the mattress.
+  group.add(pieza(ctx,'ninas-cama-zocalo',m,{cz}));
+  group.add(pieza(ctx,'ninas-cama-colchon',m,{cz}));
 
   // Duvet: lofty in the middle, lower to its edges, a few soft folds running in
   // from the sides (ridges that ride over the edge roll), rolled over the sides and
@@ -193,12 +195,6 @@ function bed(THREE,{cz,seed},m){
   front.position.set(HEAD_X-.40,TOP+.14,cz-.015*(k%2?1:-1));group.add(front);
   return group;
 }
-
-// B01 bedside drums [x, z, radius]: the two 0,46 circles at plan (1042.16, 216.52) and
-// (1042.16, 293.83), 45 cm high.
-const NIGHTSTANDS=[[18.1544,-7.8257,.23],[18.1544,-6.3256,.23]],DRUM_H=.45;
-
-
 
 // Upholstered drum: flush on the floor, eased top edge and a lid seam 5 cm down.
 function drum(THREE,x,z,r,mat){
@@ -337,9 +333,8 @@ function print(ctx){
 // girls' room tint), each leaf a shaker door (6,5 cm stiles and rails standing 6 mm proud,
 // a mid rail low down at 0,84) with a 40 cm oak bar pull on its free edge centred at 1,05
 // instead of the Formani pull. Front ids from house.json (proyecto.py build order); the
-// frames and pulls carry them, so fronts.mjs swings them with their leaves.
-const A7={box:[[16.81,-.05,-5.60],[18.44,2.56,-4.90]],leaves:[42,43,48]};
-const SHAKER={T:.019,GAP:.0025,frame:.065,proud:.006,mid:.84,pull:{len:.40,y:1.05,edge:.045,w:.018,d:.016,off:.028}};
+// frames and pulls carry them, so fronts.mjs swings them with their leaves. A7.box: the carcass;
+// the leaves, frames and pulls: object 'ninas-armario-a7' (a `frente`) in datos/ninas.json.
 
 function wardrobe(ctx){
   const {THREE,data,mats,staticMeshes}=ctx;
@@ -352,34 +347,10 @@ function wardrobe(ctx){
     piece.material=ctx.cloneMaterial(baked?ctx.lightmap.material(mats.lacquer,'lacquer',piece.userData.exported.region):mats.lacquer);
     piece.userData.exported={...piece.userData.exported,material:'lacquer'};
   }
-  const {T,GAP,frame:F,proud,mid,pull}=SHAKER,frames=[],pulls=[];
-  for(const f of data.fronts.filter(f=>A7.leaves.includes(f.id))){
-    const P=new THREE.Vector3(f.pivot[0],0,f.pivot[1]),E=new THREE.Vector3(f.edge[0],0,f.edge[1]);
-    const along=E.clone().sub(P),w=along.length();along.normalize();
-    const out=new THREE.Vector3(f.out[0],0,f.out[1]),turn=Math.atan2(-along.z,along.x);
-    const [y0,y1]=f.y,a=GAP/2,b=w-GAP/2;
-    // s along the leaf from the hinge, t outwards from the carcass front, y up.
-    const box=(list,s0,s1,t0,t1,z0,z1)=>{
-      const g=new THREE.BoxGeometry(s1-s0,z1-z0,t1-t0);g.rotateY(turn);
-      const c=P.clone().addScaledVector(along,(s0+s1)/2).addScaledVector(out,(t0+t1)/2);
-      g.translate(c.x,(z0+z1)/2,c.z);
-      g.setAttribute('frontId',new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(f.id),1));
-      list.push(g);
-    };
-    const t0=T,t1=T+proud;
-    for(const s of [a,b-F])box(frames,s,s+F,t0,t1,y0,y1);                                  // stiles
-    for(const y of [y0,y1-F,mid-F/2])box(frames,a+F,b-F,t0,t1,y,y+F);                      // rails
-    // Bar pull on the free edge (s = w), on its stile: two posts and the bar.
-    const sc=w-pull.edge,ya=pull.y-pull.len/2,yb=pull.y+pull.len/2;
-    for(const y of [ya+.03,yb-.04])box(pulls,sc-.006,sc+.006,t1,t1+pull.off,y,y+.01);
-    box(pulls,sc-pull.w/2,sc+pull.w/2,t1+pull.off-.001,t1+pull.off+pull.d,ya,yb);
-  }
-  const oak=ctx.cloneMaterial(mats.wood);oak.roughness=.5;   // the house oak (render 7: natural oak bar)
-  const out=[];
-  for(const [list,material,name] of [[frames,ctx.cloneMaterial(mats.lacquer),'ninas:armario-plafones'],[pulls,oak,'ninas:armario-tiradores']]){
-    const mesh=new THREE.Mesh(mergeGeometries(list),material);mesh.name=name;
-    mesh.castShadow=mesh.receiveShadow=true;ctx.group.add(mesh);ctx.lightRuntimeObject(mesh);staticMeshes.push(mesh);out.push(mesh);
-  }
+  // The pulls' oak is cloned before the frames' lacquer (as the meshes were built here before).
+  const {children:[pulls,frames]}=pieza(ctx,'ninas-armario-a7',{});
+  const out=[frames,pulls];
+  for(const mesh of out){ctx.group.add(mesh);ctx.lightRuntimeObject(mesh);staticMeshes.push(mesh);}
   return {pieces:pieces.length,meshes:out};
 }
 
@@ -405,7 +376,7 @@ export async function apply(ctx){
     plinth:new THREE.MeshStandardMaterial({color:'#4a4239',roughness:.95})
   };
   const beds=new THREE.Group();beds.name='ninas:camas';
-  for(const b of BEDS)beds.add(bed(THREE,b,m));
+  for(const b of BEDS)beds.add(bed(ctx,b,m));
   beds.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   ctx.group.add(beds);ctx.lightRuntimeObject(beds);
   beds.traverse(o=>{if(o.isMesh)ctx.staticMeshes.push(o);});

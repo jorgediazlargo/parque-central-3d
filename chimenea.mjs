@@ -14,24 +14,34 @@
 // baked, so the bake still sees the bare column: the floor carries no baked shadow of the
 // block (a soft contact decal stands in) and the flames light nothing (they glow through
 // bloom). Hidden until the option is on; it then also blocks the way (polys, physics).
+// Measures, pieces and placement: datos/salon-chimenea.json (objects chimenea-<variant>; `pos` moves a whole
+// fireplace). The steel tray, the logs and the floor decal are built from it by motor/construir.mjs; the
+// plaster faces (baked column light), the flames (shader) and the embers stay here, placed from its vars.
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
+import {construir} from './motor/construir.mjs?v=46c17ff4b6';
+import DATOS from './datos/salon-chimenea.json?v=67b17469a9' with {type:'json'};
 // The earlier ones (1/12/2026, Jorge: «recupera todas las opciones de la chimenea»), built when first chosen.
-import {createChimeneaAntigua,VARIANTS as OLD} from './chimeneas-antiguas.mjs?v=4f3b294b4d';
+import {createChimeneaAntigua,VARIANTS as OLD} from './chimeneas-antiguas.mjs?v=54a19b33ff';
 
 // World metres (x east, y up, z south). The column is 10.129-10.567 x -6.71/-6.17.
-const COLUMN={x0:10.129,x1:10.567,z0:-6.71,z1:-6.17};
-const BAND={y0:.40};                                        // the block's top, where the tray sits
-export const VARIANTS={
-  // The short one's fire half, to the column's north face, open above the 40 cm block.
-  baja:{Z0:-7.254,Z1:-6.71,FIRE:{z0:-7.214,z1:-6.754}},
-};
+const COLUMN=DATOS.parametros['chimenea.mjs'].COLUMN;
+const OBJETO=Object.fromEntries(DATOS.objetos.filter(o=>o.tipo==='chimenea').map(o=>[o.variante,o]));
+// The current ones (built from their vars and pieces): 'baja', the short one's fire half, to the column's
+// north face, open above the 40 cm block.
+export const VARIANTS=Object.fromEntries(Object.values(OBJETO).filter(o=>o.modulo==='chimenea.mjs').map(o=>[o.variante,o]));
 
 // One shown at a time: set('' | 'baja' | one of chimeneas-antiguas.mjs VARIANTS). The current one is
-// built at load as before; the earlier ones the first time they are chosen.
-export const NAMES=['baja',...Object.keys(OLD)];
+// built at load as before; the earlier ones the first time they are chosen. A variant's `pos` in the
+// data moves its group and its collision footprint.
+export const NAMES=[...Object.keys(VARIANTS),...Object.keys(OLD)];
+const colocar=(c,v)=>{
+  const p=OBJETO[v]?.pos;if(!p||!p.some(Boolean))return c;
+  c.group.position.set(...p);for(const poly of c.polys)for(const q of poly){q[0]+=p[0];q[1]+=p[2];}
+  return c;
+};
 export function createChimeneas(THREE,ctx){
-  const all=Object.fromEntries(Object.keys(VARIANTS).map(k=>[k,createChimenea(THREE,ctx,k)]));
-  const get=v=>all[v]||(v in OLD?(all[v]=createChimeneaAntigua(THREE,ctx,v)):null);
+  const all=Object.fromEntries(Object.keys(VARIANTS).map(k=>[k,colocar(createChimenea(THREE,ctx,k),k)]));
+  const get=v=>all[v]||(v in OLD?(all[v]=colocar(createChimeneaAntigua(THREE,ctx,v),v)):null);
   const f={variant:'',
     get on(){return !!f.variant;},
     get polys(){return f.variant?all[f.variant].polys:[];},
@@ -42,62 +52,16 @@ export function createChimeneas(THREE,ctx){
 }
 
 export function createChimenea(THREE,{scene,staticMeshes,lightObject,lighting},variant='baja'){
-  const {Z0,Z1,FIRE}=VARIANTS[variant];
-  const X0=COLUMN.x0,X1=COLUMN.x1;
-  const PLINTH={x0:X0,x1:X1,z0:Z0,z1:Z1};                       // the block stands on the floor like the column
-  const IN=-.003;                                               // the steel tray 3 mm inside the block's faces
+  const o=VARIANTS[variant],{X0,X1,Z0,Z1,FZ0,FZ1,Y0}=o.vars;
   const group=new THREE.Group();group.name='Salón con chimenea '+variant;
-  // Boxes with metric UVs (u, v in metres on every face), so the plaster keeps its scale.
-  const box=(x0,x1,y0,y1,z0,z1)=>{
-    const g=new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0);
-    const p=g.getAttribute('position'),n=g.getAttribute('normal'),uv=g.getAttribute('uv');
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i)+(x0+x1)/2,y=p.getY(i)+(y0+y1)/2,z=p.getZ(i)+(z0+z1)/2;
-      const ax=Math.abs(n.getX(i)),ay=Math.abs(n.getY(i));
-      uv.setXY(i,ax>.5?z:x,ay>.5?z:y);
-    }
-    g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
-    return g;
-  };
-  const lists={steel:[],char:[],decal:[]};
 
-  // ---- The block (the column's plaster) up to 40 cm, and on it the steel tray, its whole length. ----
-  group.add(...columnFaces(THREE,staticMeshes,{x0:X0,x1:X1,z0:Z0,z1:Z1,top:BAND.y0}));
-  lists.steel.push(box(X0-IN,X1+IN,BAND.y0,BAND.y0+.07,Z0-IN,Z1));
-
-  // ---- Ceramic logs on the burner (char). ----
-  const cyl=(r,len,axis,cx,cy,cz,seg=14)=>{
-    const g=new THREE.CylinderGeometry(r,r*.94,len,seg,1,false);
-    if(axis==='x')g.rotateZ(Math.PI/2);else if(axis==='z')g.rotateX(Math.PI/2);
-    g.translate(cx,cy,cz);return g;
-  };
-  const fx=(X0+X1)/2,fz=(FIRE.z0+FIRE.z1)/2,bed=BAND.y0+.07;
-  lists.char.push(cyl(.034,.38,'z',fx-.07,bed+.03,fz+.01));
-  lists.char.push(cyl(.031,.35,'z',fx+.08,bed+.03,fz-.02));
-  {const g=cyl(.029,.30,'x',fx,bed+.075,fz);g.rotateY(0);lists.char.push(g);}
-  {const g=new THREE.CylinderGeometry(.027,.025,.26,12);g.rotateZ(Math.PI/2);g.rotateY(.55);g.translate(fx,bed+.07,fz+.08);lists.char.push(g);}
-
-  // ---- Contact shadow round the block (the bake never saw it). ----
-  {
-    const pad=.16,w=PLINTH.x1-PLINTH.x0+2*pad,d=PLINTH.z1-PLINTH.z0+2*pad;
-    const g=new THREE.PlaneGeometry(w,d);g.rotateX(-Math.PI/2);
-    g.translate((PLINTH.x0+PLINTH.x1)/2,.0025,(PLINTH.z0+PLINTH.z1)/2);lists.decal.push(g);
-  }
-
-  // ---- Materials. ----
-  const mats={
-    steel:new THREE.MeshStandardMaterial({color:'#1b1a18',roughness:.55,metalness:.35}),
-    char:new THREE.MeshStandardMaterial({color:'#2b2723',roughness:.95,emissive:'#ff4a12',emissiveIntensity:.05}),
-    decal:new THREE.MeshBasicMaterial({map:shadowTexture(THREE),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),
-  };
-  for(const [key,list] of Object.entries(lists)){
-    if(!list.length)continue;
-    const mesh=new THREE.Mesh(mergeGeometries(list.map(g=>g.index?g.toNonIndexed():g).map(g=>{for(const k of Object.keys(g.attributes))if(!['position','normal','uv','color'].includes(k))g.deleteAttribute(k);return g;})),mats[key]);
-    mesh.name='chimenea:'+key;
-    mesh.castShadow=mesh.receiveShadow=key!=='decal';
-    if(key!=='decal')lightObject(mesh,lighting);
-    group.add(mesh);
-  }
+  // ---- The block (the column's plaster) up to the tray, and on it the steel tray, its whole length. ----
+  group.add(...columnFaces(THREE,staticMeshes,{x0:X0,x1:X1,z0:Z0,z1:Z1,top:Y0}));
+  // ---- Steel tray, ceramic logs on the burner (char), contact shadow round the block (the bake never saw it). ----
+  const ctx={THREE,vars:o.vars,texturas:{sombra:shadowTexture(THREE)},luz:m=>lightObject(m,lighting)};
+  for(const p of o.piezas)group.add(construir(p,ctx));
+  const char=group.getObjectByName('chimenea:char').material;
+  const fx=(X0+X1)/2,fz=(FZ0+FZ1)/2,bed=Y0+.07;
 
   // ---- Flames: crossed animated quads (additive), and a warm glow on the bed. ----
   const flame=new THREE.ShaderMaterial({
@@ -129,7 +93,7 @@ export function createChimenea(THREE,{scene,staticMeshes,lightObject,lighting},v
     }
     const mesh=new THREE.Mesh(mergeGeometries(quads),flame);mesh.name='chimenea:llamas';mesh.renderOrder=1;mesh.frustumCulled=false;
     group.add(mesh);
-    const ember=new THREE.Mesh(new THREE.PlaneGeometry(X1-X0-.08,FIRE.z1-FIRE.z0-.10).rotateX(-Math.PI/2).translate(fx,bed+.002,fz),
+    const ember=new THREE.Mesh(new THREE.PlaneGeometry(X1-X0-.08,FZ1-FZ0-.10).rotateX(-Math.PI/2).translate(fx,bed+.002,fz),
       new THREE.MeshBasicMaterial({color:'#ff7a30',map:emberTexture(THREE),transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));
     ember.name='chimenea:brasas';group.add(ember);
   }
@@ -140,7 +104,7 @@ export function createChimenea(THREE,{scene,staticMeshes,lightObject,lighting},v
   const polys=[rect(X0,X1,Z0,Z1)];
   const state={on:false,polys,group,
     set(on){state.on=on;group.visible=on;},
-    tick(t){flame.uniforms.time.value=t;const f=.9+.1*Math.sin(t*7.3)*Math.sin(t*3.1);mats.char.emissiveIntensity=.06*f;}};
+    tick(t){flame.uniforms.time.value=t;const f=.9+.1*Math.sin(t*7.3)*Math.sin(t*3.1);char.emissiveIntensity=.06*f;}};
   state.set(false);
   return state;
 }

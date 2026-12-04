@@ -5,8 +5,26 @@
  "modulos":["rooms/vestidor.mjs","vitrinas.mjs"],
  "zonas":[[[0,-0.2,-5.9],[4.4,3.2,-4.15]],[[0,-0.2,-4.15],[0.75,3.2,-1.79]],[[4.3,-0.2,-4.15],[4.85,3.2,-0.2]],[[4.4,-0.2,-4.75],[4.85,3.2,-4.15]]],
  "parametros":{
-  "rooms/vestidor.mjs":{"STRIP_Y":1.84,"TOP_STRIP_Y":2.18,"SHELF_Y":1.84,"HANG_Y":0.9,"COLORS":{"white":"#eeeae3","ivory":"#ddd4c4","ecru":"#c3ae90","sand":"#a28a6c","greige":"#86776a","taupe":"#66553f","olive":"#59543f","brown":"#45362a","umber":"#2c241d"},"SETS":[[["shirt","white"],["jacket","brown"],["shirt","ivory"],["knit","olive"],["shirt","white"]],[["jacket","umber"],["shirt","white"],["shirt","greige"],["coat","sand"],["shirt","ivory"]],[["shirt","ecru"],["dress","olive"],["shirt","white"],["jacket","taupe"],["dress","sand"]],[["coat","taupe"],["dress","umber"],["jacket","olive"],["shirt","ivory"],["dress","greige"]]],"STACK_COLORS":["white","ivory","ecru","white","greige","ivory","sand","white"],"ZONE":[[[0,-0.2,-5.9],[4.4,3.2,-4.15]],[[0,-0.2,-4.15],[0.75,3.2,-1.79]],[[4.3,-0.2,-4.15],[4.85,3.2,-0.2]],[[4.4,-0.2,-4.75],[4.85,3.2,-4.15]]],"BASES":[{"axis":"z","at":0.727,"span":[-5.66,-1.995],"out":[1,0]},{"axis":"x","at":-5.056,"span":[1.62,3.59],"out":[0,1]},{"axis":"z","at":4.329,"span":[-2.73,-1.99],"out":[-1,0]},{"axis":"z","at":4.479,"span":[-5.48,-4.82],"out":[-1,0]}],"ANGELO_URL":"./assets/rooms/vestidor/ropa-angelo.glb?v=f8d58166d2","ZAPATOS_URL":"./assets/rooms/vestidor/zapatos.glb?v=755bea5f65","SHOE_ZONE":[[[0,-0.2,-5.9],[4.4,3.2,-4.15]],[[0,-0.2,-4.15],[0.75,3.2,-1.79]],[[4.3,-0.2,-4.15],[4.85,3.2,-0.2]],[[4.4,-0.2,-4.75],[4.85,3.2,-4.15]]],"TYPES@582":["loafer","sneaker","boot","pump","loafer","sneaker"]},
-  "vitrinas.mjs":{"GLAZED":[29,30,33,34,35,36,40,41],"T":0.019,"GAP":0.0025,"FRAME":0.026}
+  "rooms/vestidor.mjs":{
+   "STRIP_Y":1.84,
+   "TOP_STRIP_Y":2.18,
+   "SHELF_Y":1.84,
+   "HANG_Y":0.9,
+   "COLORS":{"white":"#eeeae3","ivory":"#ddd4c4","ecru":"#c3ae90","sand":"#a28a6c","greige":"#86776a","taupe":"#66553f","olive":"#59543f","brown":"#45362a","umber":"#2c241d"},
+   "SETS":[[["shirt","white"],["jacket","brown"],["shirt","ivory"],["knit","olive"],["shirt","white"]],[["jacket","umber"],["shirt","white"],["shirt","greige"],["coat","sand"],["shirt","ivory"]],[["shirt","ecru"],["dress","olive"],["shirt","white"],["jacket","taupe"],["dress","sand"]],[["coat","taupe"],["dress","umber"],["jacket","olive"],["shirt","ivory"],["dress","greige"]]],
+   "STACK_COLORS":["white","ivory","ecru","white","greige","ivory","sand","white"],
+   "ZONE":[[[0,-0.2,-5.9],[4.4,3.2,-4.15]],[[0,-0.2,-4.15],[0.75,3.2,-1.79]],[[4.3,-0.2,-4.15],[4.85,3.2,-0.2]],[[4.4,-0.2,-4.75],[4.85,3.2,-4.15]]],
+   "BASES":[{"axis":"z","at":0.727,"span":[-5.66,-1.995],"out":[1,0]},{"axis":"x","at":-5.056,"span":[1.62,3.59],"out":[0,1]},{"axis":"z","at":4.329,"span":[-2.73,-1.99],"out":[-1,0]},{"axis":"z","at":4.479,"span":[-5.48,-4.82],"out":[-1,0]}],
+   "PRENDAS":{"shirt":{"L":[0.74,0.8],"W":0.2,"d":[0.013,0.02,0.008],"waist":0.9,"drop":0.05,"flare":0.01,"sleeve":0.6,"sr":[0.04,0.028],"sz":0.012,"collar":true,"front":1,"fabric":"linen","hem":0.045},"jacket":{"L":[0.72,0.77],"W":0.218,"d":[0.016,0.032,0.02],"waist":0.93,"drop":0.02,"flare":0.006,"sleeve":0.6,"sr":[0.046,0.036],"sz":0.018,"front":2,"fabric":"linen","hem":0},"knit":{"L":[0.6,0.65],"W":0.196,"d":[0.013,0.022,0.012],"waist":0.88,"drop":0.064,"flare":-0.016,"sleeve":0.55,"sr":[0.042,0.03],"sz":0.016,"front":3,"fabric":"fabric","hem":0},"coat":{"L":[0.86,0.9],"W":0.212,"d":[0.016,0.036,0.024],"waist":0.95,"drop":0.026,"flare":0.024,"sleeve":0.64,"sr":[0.05,0.04],"sz":0.02,"front":2,"fabric":"linen","hem":0},"dress":{"L":[0.95,1.05],"W":0.18,"fabric":"linen","hem":0}},
+   "PERCHAS":{"madera":{"clase":"standard","color":"#b98d5c","roughness":0.42},"gancho":{"clase":"standard","color":"#d2b07a","metalness":1,"roughness":0.22}},
+   "ZAPATOS":{"tipos":["loafer","sneaker","boot","pump","loafer","sneaker"],"colores":{"loafer":["#3a2416","#17110d","#7a4a2a"],"sneaker":["#ece8e0","#d8d2c6","#efece6"],"boot":["#4a3426","#1f1812","#7d5f45"],"pump":["#161212","#c79f86","#6e1e22"]}}
+  },
+  "vitrinas.mjs":{
+   "GLAZED":[29,30,33,34,35,36,40,41],
+   "T":0.019,
+   "GAP":0.0025,
+   "FRAME":0.026
+  }
  },
  "objetos":[
   {"id":"vestidor-bases","tipo":"codigo","modulo":"rooms/vestidor.mjs","ref":"rooms/vestidor.mjs#BASES"},
@@ -20,5 +38,6 @@
   {"id":"h-a2-vestidor-armario-2-cuerpo","tipo":"horneado","nombre":"A2 Vestidor armario 2 cuerpo"},
   {"id":"h-a3-vestidor-armario-4-cuerpo","tipo":"horneado","nombre":"A3 Vestidor armario 4 cuerpo"},
   {"id":"h-wc-suite-armario-cuerpo","tipo":"horneado","nombre":"WC suite armario cuerpo"}
- ]
+ ],
+ "nota":"Fuente (parte E2): rooms/vestidor.mjs lo importa como módulo JSON. Ropa, perchas, montones y zapatos son geometría procedural (código); sus medidas, colores y juegos salen de parametros; las URL de los glb, de objetos."
 }

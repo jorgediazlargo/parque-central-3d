@@ -49,26 +49,25 @@
 // vanity tops of the three baths. Slab layout shared with them in rooms/slab.mjs.
 
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs';
-import {QUARTZITE,STONE_WHITE,pieceSeeds,slabLayout,slabStone,laminam} from './slab.mjs?v=tm1';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e4d727dd31';
+import {QUARTZITE,STONE_WHITE,pieceSeeds,slabLayout,slabStone,laminam} from './slab.mjs?v=855fd9d73f';
+import {construir} from '../motor/construir.mjs?v=46c17ff4b6';
+import DATOS from '../datos/cocina.json?v=6f683ffea6' with {type:'json'};
 
-const ZONE=[[7.3,-.2,-3.66],[13.4,3.2,-.2]];
-// Lavadero worktop, front, upstands and splashback (G14 / J06).
-const LAUNDRY=[[15.4,.7,-.95],[16.45,2.3,-.18]];
-const VERSION='tm1';
-// B01 stool footprints (plan x ranges) on the island's north side, their centre at plan
-// y 476.98 (back band 467.7-471.4).
-const STOOLS=[[581.64,603.30],[612.99,634.65],[644.34,666],[675.69,697.32]];
-const STOOL_Y=476.98;
-// Island (kitchen_geometry.py, plan units): stone cheeks, recessed front, worktop.
-const ISLAND={cheeks:[[563.12,576.58],[702.41,715.87]],y0:481.5,y1:524.58,front:498.8,top:480.17};
-// Back wall stone, height (m) -> gain over the baked light. Baked irradiance measured on
+// Measures and pieces in datos/cocina.json (parametros['rooms/cocina.mjs'], objetos): edit there and
+// reload. LAUNDRY: lavadero worktop, front, upstands and splashback (G14 / J06). VERSION: texture and
+// shader keys (slab.mjs is imported as ?v=tm1 above). STOOLS: B01 stool footprints (plan x ranges)
+// on the island's north side, their centre at plan y STOOL_Y (back band 467.7-471.4). ISLAND
+// (kitchen_geometry.py, plan units): stone cheeks, recessed front, worktop.
+const P=DATOS.parametros['rooms/cocina.mjs'];
+const {ZONE,LAUNDRY,VERSION,STOOLS,STOOL_Y,ISLAND,WALL_GAIN}=P;
+const PIEZA=Object.fromEntries(DATOS.objetos.filter(o=>o.id.startsWith('cocina-')).map(o=>[o.id,o]));
+// WALL_GAIN: back wall stone, height (m) -> gain over the baked light. Baked irradiance measured on
 // the wall (main run, x 10.1-12.6): 1.73 at 0.95 m, 2.2 at 1.3, 2.57 at 1.5, 3.9 at 1.75,
 // 5.2 at 1.85, 10.8 at 1.95, 19.5 at 2.0, 40.5 at 2.1 (the wash tails off over 60 cm).
 // Render 9 has a bright band only 15-20 cm deep over an even plateau that is a little
 // lighter towards the worktop and 1.3x ours: the product here is 2.9-3.3 from 0.95 to
 // 1.85 m, then the band rises to 4x the plateau (see review-loop/proposals/r7-cocina.md).
-const WALL_GAIN=[[.95,1.7],[1.3,1.48],[1.5,1.3],[1.65,1.02],[1.75,.78],[1.85,.56],[1.95,.4],[2.03,.32],[2.12,.34],[2.17,.42]];
 const curve=(pts,v)=>pts.slice(1).reduce((s,[x,g],i)=>`mix(${s},${g.toFixed(3)},smoothstep(${pts[i][0].toFixed(3)},${x.toFixed(3)},${v}))`,pts[0][1].toFixed(3));
 
 export async function apply(ctx){
@@ -176,7 +175,7 @@ async function stools(ctx){
   const bronze=ctx.cloneMaterial(ctx.mats.kitchenBronze);bronze.color.set('#c09a62');bronze.metalness=.7;bronze.roughness=.32;  // satin brass-bronze of render 9
   const soft=[],metal=[];
   // Local frame: the stool faces +z (the island); its back is at -z.
-  const SEAT={r:.20,y0:.615,y1:.70,edge:.032},HOOP={r:.2,y:.728},BACK={r:.19,y:.77,tube:.026,squash:1.65,arc:Math.PI*1.12};
+  const {SEAT,HOOP,BACK,L}=P.TABURETE;   // datos/cocina.json
   // Seat: a lathed cushion with a soft rounded edge and a slight crown.
   const prof=[];
   prof.push(new THREE.Vector2(0,SEAT.y0+.004));
@@ -193,7 +192,7 @@ async function stools(ctx){
   // Bronze: hoop under the band, four legs, footrest frame, glides.
   const hoopArc=[];for(let i=0;i<=n;i++){const t=a0+i/n*BACK.arc;hoopArc.push(new THREE.Vector3(Math.cos(t)*HOOP.r,HOOP.y,Math.sin(t)*HOOP.r));}
   metal.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hoopArc),48,.0075,10,false));
-  const L=.165,legs=[[-L,-L],[L,-L],[L,L],[-L,L]];
+  const legs=[[-L,-L],[L,-L],[L,L],[-L,L]];
   for(const [x,z] of legs){
     const top=z<0?HOOP.y:SEAT.y0+.01;
     metal.push(rod(THREE,[x,.008,z],[x,top,z],.0095,14));
@@ -240,12 +239,11 @@ function props(ctx){
   const {THREE}=ctx;
   let seed=9;const rnd=()=>((seed=(seed*16807)%2147483647)-1)/2147483646;
 
-  // Vase on the back worktop, right of the tap (seen from the pose), against the wall.
-  const [vx,vz]=ctx.plan(536,599),vy=.90;
-  const vaseProfile=[[0,0],[.034,0],[.05,.012],[.062,.045],[.064,.075],[.056,.11],[.04,.14],[.027,.16],[.024,.178],[.028,.188],[.025,.19],[.02,.17]]
-    .map(([x,y])=>new THREE.Vector2(x,y));
-  const vase=new THREE.LatheGeometry(vaseProfile,40);vase.translate(vx,vy,vz);
-  const ceramic=new THREE.MeshStandardMaterial({color:'#7a6a5c',roughness:.62});
+  // Vase on the back worktop, right of the tap (seen from the pose), against the wall; the fruit
+  // bowl on the island, on the side away from the hob: objetos cocina-jarron, cocina-frutero and
+  // cocina-fruta (built below). The branches start at the vase's mouth (FLORERO).
+  const pieza=id=>construir(PIEZA[id],{THREE,vars:{...P,plan:ctx.plan}});
+  const [vx,vz]=ctx.plan(...P.FLORERO.plano),vy=P.FLORERO.y;
   const twigs=[],leaves=[];
   const leafShape=new THREE.Shape();leafShape.moveTo(0,0);leafShape.quadraticCurveTo(.009,.012,0,.03);leafShape.quadraticCurveTo(-.009,.012,0,0);
   const leafBase=new THREE.ShapeGeometry(leafShape,3);
@@ -272,27 +270,15 @@ function props(ctx){
       stem(q.toArray(),tan.clone().add(off).toArray(),len*.45,1);
     }
   };
-  const mouth=[vx,vy+.18,vz];
+  const mouth=[vx,vy+P.FLORERO.boca,vz];
   for(const [dx,dz,len] of [[-.35,.05,.36],[.3,-.1,.42],[.05,-.25,.3],[-.1,.2,.33],[.45,.15,.27]])stem(mouth,[dx,1,dz],len,0);
-
-  // Fruit bowl on the island, on the side away from the hob.
-  const [fx,fz]=ctx.plan(668,503),fy=.90;
-  const bowlProfile=[[0,0],[.06,0],[.062,.004],[.12,.03],[.15,.052],[.152,.056],[.146,.056],[.117,.036],[.06,.012],[0,.01]]
-    .map(([x,y])=>new THREE.Vector2(x,y));
-  const bowl=new THREE.LatheGeometry(bowlProfile,48);bowl.translate(fx,fy,fz);
-  const bowlMat=new THREE.MeshStandardMaterial({color:'#a49686',roughness:.55});
-  const fruitGeos=[];
-  for(const [dx,dz,r] of [[-.045,-.02,.038],[.035,-.035,.036],[.01,.045,.037],[.075,.03,.031]]){
-    const f=new THREE.SphereGeometry(r,20,14);f.scale(1,.9,1);f.translate(fx+dx,fy+.012+r*.9,fz+dz);fruitGeos.push(f);
-  }
-  const fruitMat=new THREE.MeshStandardMaterial({color:'#6b3424',roughness:.42});
 
   const g=new THREE.Group();g.name='Cocina atrezo';
   const twigMat=new THREE.MeshStandardMaterial({color:'#4a3b2c',roughness:.8});
   const leafMat=new THREE.MeshStandardMaterial({color:'#6c7048',roughness:.7,side:THREE.DoubleSide});
-  g.add(new THREE.Mesh(vase,ceramic),new THREE.Mesh(mergeGeometries(twigs),twigMat),
+  g.add(pieza('cocina-jarron'),new THREE.Mesh(mergeGeometries(twigs),twigMat),
     new THREE.Mesh(mergeGeometries(leaves.map(l=>l.toNonIndexed())),leafMat),
-    new THREE.Mesh(bowl,bowlMat),new THREE.Mesh(mergeGeometries(fruitGeos),fruitMat));
+    pieza('cocina-frutero'),pieza('cocina-fruta'));
   ctx.group.add(g);ctx.lightRuntimeObject(g);
 }
 

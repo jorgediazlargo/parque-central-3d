@@ -7,9 +7,18 @@
 // the electric blind of L01 is added by rooms/instalaciones.mjs. Here: the rug under
 // the bed (lit by the floor's own baked light), the oak and the nightstand props.
 
+// Measures and pieces: datos/suite.json (parametros and objetos, built with motor/construir.mjs),
+// imported as a JSON module (fetched with this module while the house loads).
+import SUITE from '../datos/suite.json?v=f2cba7c319' with {type:'json'};
+import {construir,valor} from '../motor/construir.mjs?v=46c17ff4b6';
+const P=SUITE.parametros['rooms/dormitorio.mjs'];
+const objeto=id=>SUITE.objetos.find(o=>o.id===id);
+// A data object ready for construir(): pos/rot/escala evaluated over `v` (and its own vars).
+const preparar=(o,v)=>{const {nota,...out}=o,w={...v,...o.vars};for(const k of ['pos','rot','escala'])if(Array.isArray(out[k]))out[k]=out[k].map(x=>valor(x,w));out.vars=w;return out;};
+
 // Floor rug where B01 draws it: pale wool, 1.50 x 2.25 m, from 0.82 m off the
 // headboard wall to 0.33 m past the foot of the bed (bed: x 0.20-2.20, z -8.71 to -6.71).
-const RUG={x0:1.025,x1:2.526,z0:-8.833,z1:-6.584,h:.012};
+const RUG=P.RUG;
 
 // The shared oak veneer map with its grain contrast raised (×1.75 around the mean).
 function oakGrain(THREE,source){
@@ -36,7 +45,7 @@ function rand(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;retu
 // tile's next repeat replaced by a different strip cross-faded over 15 cm. Faint joints,
 // ±3 % tone per board and a gentle grain lift. Columns past 3.4 m hold two wide boards
 // for the bed base (grain along its length).
-const VENEER={W:4.3,H:2.15};
+const VENEER=P.VENEER;
 function veneerSheet(THREE,source){
   const img=source?.image;if(!img?.width)return null;
   const PX=2048,PY=1024,mx=PX/VENEER.W,my=PY/VENEER.H,r=rand(23);
@@ -102,11 +111,6 @@ function radialShadow(THREE){
   g.fillStyle=grad;g.fillRect(0,0,N,N);return new THREE.CanvasTexture(c);
 }
 
-function lathe(THREE,profile,segments){
-  const geo=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),segments);
-  geo.computeVertexNormals();return geo;
-}
-
 export async function apply(ctx){
   const {THREE}=ctx;
 
@@ -148,7 +152,7 @@ export async function apply(ctx){
     rugMat=ctx.cloneMaterial(ctx.lightmap.material(ctx.mats.rug,'rug','shared'));
   }else rugMat=ctx.cloneMaterial(ctx.mats.rug);
   // Oatmeal wool: greyer than the oak and about as dark (render 3).
-  rugMat.color.set('#ab9c88');rugMat.sheenColor?.set('#d9cdbd');
+  rugMat.color.set(RUG.color);rugMat.sheenColor?.set(RUG.sheen);
   const rug=new THREE.Mesh(geo,rugMat);rug.name='Alfombra dormitorio principal';
   rug.receiveShadow=true;rug.userData.room='dormitorio';
   ctx.group.add(rug);ctx.staticMeshes.push(rug);
@@ -159,15 +163,15 @@ export async function apply(ctx){
   // veneer tile (grain raised); the headboard and the bed base get one continuous
   // veneer sheet each (see veneerSheet): no tile repeats across their 3.3 and 2 m.
   const grain=oakGrain(THREE,ctx.mats.wood.map);
-  for(const piece of ctx.splitExported({material:'wood',box:[[.224,.2,-9.29],[.58,.52,-6.07]]})){
-    piece.material.color.set('#d8dde6');
+  for(const piece of ctx.splitExported({material:'wood',box:P.MESILLAS.caja})){
+    piece.material.color.set(P.MESILLAS.tinte);
     if(grain){piece.material.map=grain;piece.material.needsUpdate=true;}
   }
   const sheet=veneerSheet(THREE,ctx.mats.wood.map);
-  const headboard=ctx.splitExported({material:'wood',box:[[.19,0,-9.3],[.2255,1.0,-5.9]]});
-  const base=ctx.splitExported({material:'wood',box:[[.19,0,-8.75],[2.25,.3,-6.68]]});
+  const headboard=ctx.splitExported({material:'wood',box:P.CABECERO.caja});
+  const base=ctx.splitExported({material:'wood',box:P.BANCADA.caja});
   let panel=null;
-  for(const [pieces,tint,isBase] of [[headboard,'#f6f6f8',false],[base,'#e3e8f0',true]]){
+  for(const [pieces,tint,isBase] of [[headboard,P.CABECERO.tinte,false],[base,P.BANCADA.tinte,true]]){
     const box=new THREE.Box3();for(const p of pieces){p.geometry.computeBoundingBox();box.union(p.geometry.boundingBox);}
     if(!isBase)panel=box;
     for(const piece of pieces){
@@ -181,62 +185,42 @@ export async function apply(ctx){
   }
   // Soft contact shadow where the 4.5 cm panel stands off the wall (top and both ends),
   // so it sits in the plaster instead of reading as a sticker.
+  // Data: suite-cabecero-sombra-* over the panel's box (wallX, alto: its top, W, cz, zN/zS: its ends).
   if(panel&&!panel.isEmpty()){
-    const fade=edgeFade(THREE),wallX=panel.min.x+.0015,top=panel.max.y;
-    const strip=(w,h,cx,cy,cz,rot,o)=>{
-      const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:0x1a120a,alphaMap:fade,transparent:true,opacity:o,
-        depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,toneMapped:false}));
-      m.rotation.set(0,Math.PI/2,rot);m.position.set(cx,cy,cz);m.renderOrder=1;ctx.group.add(m);
-    };
-    const W=panel.max.z-panel.min.z,cz=(panel.max.z+panel.min.z)/2;
+    const texturas={fade:edgeFade(THREE)};
+    const v={wallX:panel.min.x+.0015,alto:panel.max.y,W:panel.max.z-panel.min.z,cz:(panel.max.z+panel.min.z)/2,zS:panel.max.z,zN:panel.min.z};
     // Plane v (the fade) runs up for the top strip, away from the panel for the ends.
-    strip(W+.03,.045,wallX,top+.0225,cz,0,.30);                      // above the top edge
-    strip(top,.035,wallX,top/2,panel.max.z+.0175,Math.PI/2,.26);     // south end
-    strip(top,.035,wallX,top/2,panel.min.z-.0175,-Math.PI/2,.26);    // north end
+    for(const id of ['suite-cabecero-sombra-arriba','suite-cabecero-sombra-sur','suite-cabecero-sombra-norte'])
+      ctx.group.add(construir(preparar(objeto(id),v),{THREE,texturas}));
   }
 
   // 6. Nightstand props of render 3 (tops at y 0.49): left, a stoneware bud vase with a
   // branch and two books; right, a low ceramic bowl. Lathes and boxes, a few hundred
   // triangles in all, probe lit, with soft contact shadows.
-  const top=.49,props=new THREE.Group();props.name='Objetos mesillas';
-  const stone=new THREE.MeshStandardMaterial({color:'#b3a593',roughness:.85});
-  const vase=new THREE.Mesh(lathe(THREE,[[0,0],[.034,0],[.046,.035],[.05,.075],[.042,.12],[.018,.16],[.014,.175],[.017,.182],[.012,.182],[.01,.15]],20),stone);
-  vase.scale.setScalar(1.35);vase.position.set(.33,top,-6.15);props.add(vase);
-  // Branch: thin stems with small leaves.
-  const r=rand(5),stemPos=[],leafPos=[];
-  const stems=[[.33,-6.15,0,.34,-.04,.03],[.33,-6.15,0,.26,.05,-.04],[.33,-6.15,0,.20,-.05,-.07]];
-  for(const [x,z,,h,dx,dz] of stems){
-    const a=new THREE.Vector3(x,top+.22,z),b=new THREE.Vector3(x+dx,top+.22+h,z+dz),m=a.clone().lerp(b,.5).add(new THREE.Vector3(dx*.4,0,dz*.4));
-    const curve=new THREE.QuadraticBezierCurve3(a,m,b);
-    stemPos.push(new THREE.TubeGeometry(curve,6,.0035,4,false));
-    for(let i=0;i<9;i++){
-      const t=.25+.75*i/9,p=curve.getPoint(t),side=i%2?1:-1;
-      const leaf=new THREE.PlaneGeometry(.026,.06);leaf.translate(0,.03,0);
-      leaf.rotateZ(side*(.7+r()*.4));leaf.rotateY(r()*Math.PI*2);leaf.translate(p.x,p.y,p.z);leafPos.push(leaf);
+  // Data: suite-objetos-mesillas (vase, books and bowl; the branch is code) and suite-sombra-*.
+  const top=P.TOP,v={top},cctx={THREE,texturas:{}};
+  const spec=objeto('suite-objetos-mesillas'),props=new THREE.Group();props.name=spec.nombre;
+  for(const o of spec.hijos){
+    if(o.id!=='suite-rama'){props.add(construir(preparar(o,v),cctx));continue;}
+    // Branch: thin stems with small leaves.
+    const r=rand(5),stemPos=[],leafPos=[];
+    for(const [x,z,,h,dx,dz] of P.RAMA.tallos){
+      const a=new THREE.Vector3(x,top+.22,z),b=new THREE.Vector3(x+dx,top+.22+h,z+dz),m=a.clone().lerp(b,.5).add(new THREE.Vector3(dx*.4,0,dz*.4));
+      const curve=new THREE.QuadraticBezierCurve3(a,m,b);
+      stemPos.push(new THREE.TubeGeometry(curve,6,.0035,4,false));
+      for(let i=0;i<9;i++){
+        const t=.25+.75*i/9,p=curve.getPoint(t),side=i%2?1:-1;
+        const leaf=new THREE.PlaneGeometry(.026,.06);leaf.translate(0,.03,0);
+        leaf.rotateZ(side*(.7+r()*.4));leaf.rotateY(r()*Math.PI*2);leaf.translate(p.x,p.y,p.z);leafPos.push(leaf);
+      }
     }
+    const stemMesh=new THREE.Mesh(mergeGeometries(THREE,stemPos),new THREE.MeshStandardMaterial({color:P.RAMA.tallo,roughness:.9}));
+    const leafMesh=new THREE.Mesh(mergeGeometries(THREE,leafPos),new THREE.MeshStandardMaterial({color:P.RAMA.hoja,roughness:.8,side:THREE.DoubleSide}));
+    props.add(stemMesh,leafMesh);
   }
-  const merge=list=>{const geo=mergeGeometries(THREE,list);return geo;};
-  const stemMesh=new THREE.Mesh(merge(stemPos),new THREE.MeshStandardMaterial({color:'#5b4a37',roughness:.9}));
-  const leafMesh=new THREE.Mesh(merge(leafPos),new THREE.MeshStandardMaterial({color:'#6b7049',roughness:.8,side:THREE.DoubleSide}));
-  props.add(stemMesh,leafMesh);
-  // Books, spines toward the bed.
-  const books=[[.22,.03,.16,'#d6cbb9',-.08],[.20,.022,.145,'#a9a093',.06]];
-  let y=top;
-  for(const [w,h,dpt,col,rot] of books){
-    const b=new THREE.Mesh(new THREE.BoxGeometry(dpt,h,w),new THREE.MeshStandardMaterial({color:col,roughness:.8}));
-    b.position.set(.43,y+h/2,-6.33);b.rotation.y=rot;props.add(b);y+=h;
-  }
-  // Bowl on the right nightstand.
-  const bowl=new THREE.Mesh(lathe(THREE,[[0,.004],[.03,0],[.05,.006],[.072,.026],[.085,.052],[.081,.054],[.068,.03],[.045,.014],[0,.012]],28),
-    new THREE.MeshStandardMaterial({color:'#9d958b',roughness:.7}));
-  bowl.scale.set(1.3,1.2,1.3);bowl.position.set(.37,top,-8.90);props.add(bowl);
   ctx.group.add(props);ctx.lightRuntimeObject(props);
-  const blob=radialShadow(THREE);
-  for(const [x,z,sx,sz,o] of [[.33,-6.15,.2,.2,.55],[.43,-6.33,.28,.22,.35],[.37,-8.90,.28,.28,.45]]){
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(sx,sz),new THREE.MeshBasicMaterial({color:0,map:blob,transparent:true,opacity:o,depthWrite:false,
-      polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,toneMapped:false}));
-    m.rotation.x=-Math.PI/2;m.position.set(x,top+.001,z);m.renderOrder=1;ctx.group.add(m);
-  }
+  cctx.texturas.blob=radialShadow(THREE);
+  for(const id of ['suite-sombra-jarron','suite-sombra-libros','suite-sombra-cuenco'])ctx.group.add(construir(preparar(objeto(id),v),cctx));
   // 7. Bed linen: simulated as cloth (bedding.mjs, scripts/bedding_blender.py); the
   // procedural crease field that used to roughen it here is gone.
 }

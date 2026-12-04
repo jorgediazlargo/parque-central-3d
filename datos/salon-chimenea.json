@@ -3,12 +3,28 @@
  "archivo":"salon-chimenea",
  "estancias":[],
  "modulos":["chimenea.mjs","chimeneas-antiguas.mjs"],
+ "nota":"Fuente de chimenea.mjs y chimeneas-antiguas.mjs (se leen al cargar). Mover una chimenea entera (bloque, fuego, sombra y choque): `pos` [dx,dy,dz] en metros de su objeto (z negativa = norte). La baja: medidas en `vars` (X0/X1 este-oeste, Z0/Z1 norte-sur, FZ0/FZ1 el fuego, Y0 la bandeja, IN la bandeja dentro del bloque) y piezas en `piezas` (motor/construir.mjs, expresiones sobre vars). Las antiguas: parametros[chimeneas-antiguas.mjs].VARIANTS.",
  "parametros":{
-  "chimenea.mjs":{"COLUMN":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17},"BAND":{"y0":0.4},"VARIANTS":{"baja":{"Z0":-7.254,"Z1":-6.71,"FIRE":{"z0":-7.214,"z1":-6.754}}},"C@154":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17}},
-  "chimeneas-antiguas.mjs":{"BX0":10.125,"BX1":10.571,"COLUMN":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17},"BAND":{"y0":0.4,"y1":0.98},"STEEL":0.012,"VARIANTS":{"ancha":{"Z0":-7.6,"Z1":-5.9,"X":[9.85,10.6],"PLINTH":{"x0":9.82,"x1":10.63,"z0":-8.04},"FIRE":{"z0":-7.56,"z1":-6.88},"PIER":{"z0":-6.88,"z1":-6.74},"LOGS":{"z0":-6.74,"z1":-5.98,"x1":10.12},"WIDE":true},"largaBanco":{"Z0":-7.6,"Z1":-5.9,"PLINTH":{"z0":-8.04},"FIRE":{"z0":-7.56,"z1":-7.1},"PIER":{"z0":-7.1,"z1":-7.04},"LOGS":{"z0":-7.04,"z1":-6.73}},"larga":{"Z0":-7.6,"Z1":-5.9,"FIRE":{"z0":-7.56,"z1":-7.1},"PIER":{"z0":-7.1,"z1":-7.04},"LOGS":{"z0":-7.04,"z1":-6.73}},"corta":{"Z0":-7.254,"Z1":-6.166,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null},"cortaAbierta":{"Z0":-7.254,"Z1":-6.166,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null,"OPEN":true},"baja1":{"Z0":-7.254,"Z1":-6.71,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null,"TOP":1.05},"baja2":{"Z0":-7.254,"Z1":-6.71,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null,"TOP":1.05,"AS_COLUMN":true}},"C@257":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17}}
+  "chimenea.mjs":{"COLUMN":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17}},
+  "chimeneas-antiguas.mjs":{"BX0":10.125,"BX1":10.571,"COLUMN":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17},"BAND":{"y0":0.4,"y1":0.98},"STEEL":0.012,"VARIANTS":{"ancha":{"Z0":-7.6,"Z1":-5.9,"X":[9.85,10.6],"PLINTH":{"x0":9.82,"x1":10.63,"z0":-8.04},"FIRE":{"z0":-7.56,"z1":-6.88},"PIER":{"z0":-6.88,"z1":-6.74},"LOGS":{"z0":-6.74,"z1":-5.98,"x1":10.12},"WIDE":true},"largaBanco":{"Z0":-7.6,"Z1":-5.9,"PLINTH":{"z0":-8.04},"FIRE":{"z0":-7.56,"z1":-7.1},"PIER":{"z0":-7.1,"z1":-7.04},"LOGS":{"z0":-7.04,"z1":-6.73}},"larga":{"Z0":-7.6,"Z1":-5.9,"FIRE":{"z0":-7.56,"z1":-7.1},"PIER":{"z0":-7.1,"z1":-7.04},"LOGS":{"z0":-7.04,"z1":-6.73}},"corta":{"Z0":-7.254,"Z1":-6.166,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null},"cortaAbierta":{"Z0":-7.254,"Z1":-6.166,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null,"OPEN":true},"baja1":{"Z0":-7.254,"Z1":-6.71,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null,"TOP":1.05},"baja2":{"Z0":-7.254,"Z1":-6.71,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null,"TOP":1.05,"AS_COLUMN":true}}}
  },
  "objetos":[
-  {"id":"chimenea-baja","tipo":"chimenea","variante":"baja","modulo":"chimenea.mjs","ref":"chimenea.mjs#VARIANTS","visible":false,"columna":"chimenea.mjs#COLUMN"},
+  {"id":"chimenea-baja","tipo":"chimenea","variante":"baja","modulo":"chimenea.mjs","visible":false,"columna":"chimenea.mjs#COLUMN","pos":[0,0,0],
+   "vars":{"X0":10.129,"X1":10.567,"Z0":-7.254,"Z1":-6.71,"FZ0":-7.214,"FZ1":-6.754,"Y0":0.4,"IN":-0.003},
+   "piezas":[
+    {"tipo":"box","nombre":"chimenea:steel","fusion":"plana","conservar":["position","normal","uv","color"],"sombra":[true,true],"luz":true,
+     "material":{"clase":"standard","color":"#1b1a18","roughness":0.55,"metalness":0.35},
+     "partes":[{"forma":"caja","caja":[["X0-IN","Y0","Z0-IN"],["X1+IN","Y0+.07","Z1"]],"ops":[["uv","mundo","cx","cy","cz"],["translate","cx","cy","cz"]]}]},
+    {"tipo":"box","nombre":"chimenea:char","fusion":"plana","conservar":["position","normal","uv","color"],"sombra":[true,true],"luz":true,
+     "material":{"clase":"standard","color":"#2b2723","roughness":0.95,"emissive":"#ff4a12","emissiveIntensity":0.05},
+     "partes":[
+      {"forma":"cilindro","args":[0.034,".034*.94",0.38,14,1,false],"ops":[["rotateX","Math.PI/2"],["translate","(X0+X1)/2-.07","Y0+.07+.03","(FZ0+FZ1)/2+.01"]]},
+      {"forma":"cilindro","args":[0.031,".031*.94",0.35,14,1,false],"ops":[["rotateX","Math.PI/2"],["translate","(X0+X1)/2+.08","Y0+.07+.03","(FZ0+FZ1)/2-.02"]]},
+      {"forma":"cilindro","args":[0.029,".029*.94",0.3,14,1,false],"ops":[["rotateZ","Math.PI/2"],["translate","(X0+X1)/2","Y0+.07+.075","(FZ0+FZ1)/2"],["rotateY",0]]},
+      {"forma":"cilindro","args":[0.027,0.025,0.26,12],"ops":[["rotateZ","Math.PI/2"],["rotateY",0.55],["translate","(X0+X1)/2","Y0+.07+.07","(FZ0+FZ1)/2+.08"]]}]},
+    {"tipo":"panel","nombre":"chimenea:decal","fusion":"plana","conservar":["position","normal","uv","color"],"sombra":[false,false],
+     "material":{"clase":"basic","map":"sombra","transparent":true,"depthWrite":false,"polygonOffset":true,"polygonOffsetFactor":-2},
+     "partes":[{"forma":"plano","size":["X1-X0+2*.16","Z1-Z0+2*.16"],"ops":[["rotateX","-Math.PI/2"],["translate","(X0+X1)/2",0.0025,"(Z0+Z1)/2"]]}]}]},
   {"id":"chimenea-ancha","tipo":"chimenea","variante":"ancha","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"},
   {"id":"chimenea-largabanco","tipo":"chimenea","variante":"largaBanco","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"},
   {"id":"chimenea-larga","tipo":"chimenea","variante":"larga","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"},

@@ -33,18 +33,42 @@
 // the bulkhead's soffit; the bake's light still stops at the block line (no light through the
 // laths in the lightmaps), the new pieces take the probes.
 
-const BLOCK={x0:1.523,x1:3.684,z0:-5.91,z1:-5.06};            // pocket wall + cheeks + A2
+import ABIERTA from './datos/suite-abierta.json?v=1e65740e90' with {type:'json'};
+import BANO from './datos/suite-bano.json?v=847cef0576' with {type:'json'};
+import {construir,valor} from './motor/construir.mjs?v=46c17ff4b6';
+
+// Measures and pieces: datos/suite-abierta.json (parametros and objetos, built with motor/construir.mjs).
+// Imported as a JSON module: part of the module graph, no round trip of its own, and there before
+// app.js runs (inBlock is used while the house is set up).
+const DATOS=ABIERTA.parametros['suite-abierta.mjs'];
+const BLOCK=DATOS.BLOCK;                                        // pocket wall + cheeks + A2
 // Oak laths, floor to the false ceiling, on one of two lines (Jorge, 24/11/2026; on A2's front,
 // z -5,06, before): 'a3' where A3 and the wall of the suite's entrance end (z -4,75), symmetric
 // with the entrance; 'tabique' on the bedroom face of the old wall (z -5,91), as the bedroom is
 // with the wardrobe, parallel to the end of the study's wardrobe and the bedroom wall. The
 // bedroom's oak runs to the laths' bath face (LINES: z of that face).
-export const LINES={a3:-4.75,tabique:-5.87};
-const LATTICE={z0:LINES.a3-.04,z1:LINES.a3,y1:2.20,lath:.04,count:24};   // built on the 'a3' line, moved
-const BULKHEAD={y0:2.20,y1:2.55};                               // bedroom ceiling is at 2,55
-const TUB={x:2.6031,z:-3.6513,b:.4002,gap:.08};                 // rooms/bano.mjs: centre, half width
+export const LINES=DATOS.LINES;
+const LATTICE={z0:LINES.a3-DATOS.LATTICE.lath,z1:LINES.a3,...DATOS.LATTICE};   // built on the 'a3' line, moved
+const BULKHEAD=DATOS.BULKHEAD;                                  // bedroom ceiling is at 2,55
+const TUB=DATOS.TUB;                                            // rooms/bano.mjs: centre, half width
 const tubDz=line=>(line+TUB.gap+TUB.b)-TUB.z;                  // a3 -0,6185 m, tabique -1,7385 m
-const MIXER=[2.10,-4.10];                                       // rooms/bano.mjs floor mixer
+const MIXER=(({bx,bz})=>[bx,bz])(BANO.objetos.find(o=>o.id==='suite-grifo-banera').vars);   // rooms/bano.mjs floor mixer
+// A data object of datos/suite-abierta.json ready for construir(): its derivadas evaluated into vars,
+// `repetir` ({i: count, vars}) unrolled into partes (each with its own evaluated vars), pos/rot
+// evaluated; fields that are this module's (padre, luzFuerza, rol) or the variant's state
+// (visible, linea: state.set) left out.
+function preparar(o,vars){
+  const {derivadas,repetir,padre,luzFuerza,rol,visible,linea,nota,ref,id,...out}=o,v={...vars,...o.vars};
+  for(const [k,e] of Object.entries(derivadas||{}))v[k]=valor(e,v);
+  if(repetir){
+    const [[k,n]]=Object.entries(repetir).filter(([k])=>k!=='vars'),list=[];
+    for(let i=0,N=valor(n,v);i<N;i++){const w={...v,[k]:i},pv={[k]:i};for(const [x,e] of Object.entries(repetir.vars||{}))pv[x]=valor(e,w);
+      for(const p of out.partes)list.push({...p,vars:{...p.vars,...pv}});}
+    out.partes=list;
+  }
+  for(const k of ['pos','rot'])if(out[k])out[k]=out[k].map(x=>valor(x,v));
+  out.vars=v;return out;
+}
 // Colliders of the block (house.json: Tabique x3, the cheeks, A2's body) and the old tub.
 export const inBlock=c=>{const xs=c.poly.map(p=>p[0]),zs=c.poly.map(p=>p[1]);
   return Math.min(...xs)>=BLOCK.x0-.002&&Math.max(...xs)<=BLOCK.x1+.002&&Math.min(...zs)>=BLOCK.z0-.002&&Math.max(...zs)<=BLOCK.z1+.002;};
@@ -56,12 +80,9 @@ export function createSuiteAbierta(THREE,{scene,staticMeshes,data,doors,fronts,c
   // ---- What goes: every triangle wholly inside the block (or the fascia over P9). ----
   const E=.003;
   const inBox=(b,x,y,z)=>x>=b[0]-E&&x<=b[3]+E&&y>=b[1]-E&&y<=b[4]+E&&z>=b[2]-E&&z<=b[5]+E;
-  const BOXES=[
-    [BLOCK.x0-.02,-.01,BLOCK.z0-.02,BLOCK.x1+.015,BULKHEAD.y1,BLOCK.z1+.015],   // switches stand 9 mm proud, skirtings 12 mm
-    [3.684,2.19,-5.945,4.484,2.51,-5.92],                                       // oak fascia over P9
-    [0.723,2.19,-5.945,1.523,2.51,-5.92],                                       // and over P8
-  ];
-  const PARTITION=[[3.07,-.005,-9.53,3.21,2.64,-5.905]];                       // bedroom/study partition: stubs, lintel, skirtings
+  // The block (switches stand 9 mm proud, skirtings 12 mm), the oak fascias over P9 and P8; the
+  // bedroom/study partition: stubs, lintel, skirtings.
+  const {BOXES,PARTITION}=DATOS;
   // The bedroom/estudio partition (x 3,091-3,192) ends against the block: its end face stays.
   const keepFace=()=>false;
   // The study screen (app.js 'Mampara estudio') stands inside the partition's box: never carved.
@@ -133,51 +154,25 @@ export function createSuiteAbierta(THREE,{scene,staticMeshes,data,doors,fronts,c
   const blockColliders=colliders.filter(inBlock);
   const tubCollider=colliders.find(c=>c.name==='Banera exenta piedra crema');
 
-  // ---- Palillería, bulkhead (runtime geometry, lit by the probes). ----
-  const boxGeo=(x0,x1,y0,y1,z0,z1)=>{
-    const g=new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0);
-    const p=g.getAttribute('position'),nn=g.getAttribute('normal'),uv=g.getAttribute('uv');
-    // Metric UVs as the exported joinery: u along the face, v up (the grain runs up the laths).
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i)+(x0+x1)/2,y=p.getY(i)+(y0+y1)/2,z=p.getZ(i)+(z0+z1)/2;
-      const ax=Math.abs(nn.getX(i)),ay=Math.abs(nn.getY(i));
-      uv.setXY(i,ax>.5?-z:x,ay>.5?-z:y);
-    }
-    g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);return g;
-  };
-  const merge=list=>{
-    const out=new THREE.BufferGeometry(),attrs=['position','normal','uv'];let total=0;
-    for(const g of list)total+=g.index.count;
-    const arrays=attrs.map(k=>new Float32Array(total*(k==='uv'?2:3)));let o=0;
-    for(const g of list){const idx=g.index.array;for(let i=0;i<idx.length;i++,o++)attrs.forEach((k,j)=>{const a=g.getAttribute(k),s=a.itemSize;for(let c=0;c<s;c++)arrays[j][o*s+c]=a.array[idx[i]*s+c];});}
-    attrs.forEach((k,j)=>out.setAttribute(k,new THREE.BufferAttribute(arrays[j],k==='uv'?2:3)));
-    out.computeBoundingSphere();return out;
-  };
-  const W=BLOCK.x1-BLOCK.x0,gap=(W-LATTICE.count*LATTICE.lath)/(LATTICE.count-1);
-  const laths=[];
-  for(let i=0;i<LATTICE.count;i++){const x=BLOCK.x0+i*(LATTICE.lath+gap);laths.push(boxGeo(x,x+LATTICE.lath,0,LATTICE.y1,LATTICE.z0,LATTICE.z1));}
-  const oak=new THREE.Mesh(merge(laths),cloneMaterial(mats.wood));oak.name='Palillería roble';
-  oak.castShadow=oak.receiveShadow=true;
-  // Bulkhead: over the old wall line, the two cheeks (the false ceiling spans A2 only) and A2.
-  // It reaches down to the palillería 2 mm under the false ceiling: over A2 that ceiling keeps
-  // the wardrobe's baked shade, which the bulkhead's probe-lit soffit covers.
-  // And a 10 cm ceiling strip where the bedroom/study partition met the 2,55 m ceiling (the ceilings
-  // of both rooms stop at it).
-  const plaster=new THREE.Mesh(merge([boxGeo(BLOCK.x0,BLOCK.x1,BULKHEAD.y0-.002,BULKHEAD.y1,BLOCK.z0,BLOCK.z1)]),new THREE.MeshStandardMaterial({color:'#efe9e1',roughness:.92}));
-  const strip=new THREE.Mesh(merge([boxGeo(3.088,3.194,BULKHEAD.y1-.002,BULKHEAD.y1+.05,-9.512,BLOCK.z0)]),plaster.material.clone());strip.name='Techo sobre el tabique del estudio';
-  plaster.name='Dintel dormitorio abierto';plaster.receiveShadow=true;
-  // The pillar's and the block's faces where the stubs met them were never lit by the bake: a
-  // 4 mm plaster skin over each (the screen's jambs stand against them). The block's goes with
-  // the block: with the option on it stood alone as a thin white post between the study and the
-  // palillería (Jorge, 24/11/2026).
-  const ends=new THREE.Mesh(merge([boxGeo(3.088,3.194,0,BULKHEAD.y1,-9.512,-9.506)]),plaster.material.clone());
-  ends.name='Testa del tabique del estudio (pilar)';ends.receiveShadow=true;
-  const blockEnd=new THREE.Mesh(merge([boxGeo(3.088,3.194,0,BULKHEAD.y1,BLOCK.z0-.004,BLOCK.z0+.002)]),plaster.material.clone());
-  blockEnd.name='Testa del tabique del estudio (bloque)';blockEnd.receiveShadow=true;
-  lightObject(oak,lighting,1.15);lightObject(plaster,lighting,1.3);lightObject(strip,lighting,1.7);lightObject(ends,lighting,1.3);lightObject(blockEnd,lighting,1.3);
-  for(const m of [oak,plaster]){group.add(m);staticMeshes.push(m);}
-  for(const m of [strip,ends,blockEnd]){scene.add(m);staticMeshes.push(m);}
-  hidden.push(blockEnd);
+  // ---- Palillería, bulkhead (runtime geometry, lit by the probes): datos/suite-abierta.json. ----
+  // Laths with metric UVs as the exported joinery (u along the face, v up: the grain runs up the
+  // laths). The bulkhead over the old wall line, the two cheeks (the false ceiling spans A2 only)
+  // and A2 reaches down to the palillería 2 mm under the false ceiling: over A2 that ceiling keeps
+  // the wardrobe's baked shade, which the bulkhead's probe-lit soffit covers. A 10 cm ceiling strip
+  // where the bedroom/study partition met the 2,55 m ceiling (the ceilings of both rooms stop at it).
+  // The pillar's and the block's faces where the stubs met them were never lit by the bake: a 4 mm
+  // plaster skin over each (the screen's jambs stand against them). The block's goes with the block:
+  // with the option on it stood alone as a thin white post between the study and the palillería
+  // (Jorge, 24/11/2026).
+  const vars={...DATOS,LATTICE},cctx={THREE,mats,cloneMaterial,texturas:{}};
+  const piezas=ABIERTA.objetos.filter(o=>o.padre&&o.id!=='suite-banera-sombra');
+  const built=piezas.map(o=>construir(preparar(o,vars),cctx));
+  const byId=id=>built[piezas.findIndex(o=>o.id===id)];
+  const oak=byId('suite-palilleria'),gap=preparar(piezas.find(o=>o.id==='suite-palilleria'),vars).vars.gap;
+  piezas.forEach((o,i)=>lightObject(built[i],lighting,o.luzFuerza));
+  piezas.forEach((o,i)=>{(o.padre==='grupo'?group:scene).add(built[i]);staticMeshes.push(built[i]);});
+  const ends=built[piezas.findIndex(o=>o.rol==='ends')];
+  hidden.push(built[piezas.findIndex(o=>o.rol==='bloque')]);
 
   // ---- Tub and its floor mixer (rooms/bano.mjs), on a pivot at the tub's centre. ----
   const pivot=new THREE.Group();pivot.name='Bañera desplazada';pivot.position.set(TUB.x,0,TUB.z);scene.add(pivot);pivot.updateMatrixWorld(true);
@@ -199,9 +194,8 @@ export function createSuiteAbierta(THREE,{scene,staticMeshes,data,doors,fronts,c
     grad.addColorStop(0,'rgba(255,255,255,.75)');grad.addColorStop(.62,'rgba(255,255,255,.6)');grad.addColorStop(.8,'rgba(255,255,255,.22)');grad.addColorStop(1,'rgba(255,255,255,0)');
     g.fillStyle=grad;g.fillRect(0,0,w,h);
     const img=g.getImageData(0,0,w,h);for(let i=0;i<img.data.length;i+=4){const a=img.data[i+3];img.data[i]=img.data[i+1]=img.data[i+2]=a;img.data[i+3]=255;}g.putImageData(img,0,0);
-    const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1.60+.5,.80+.5).rotateX(-Math.PI/2),
-      new THREE.MeshBasicMaterial({color:0x000000,alphaMap:new THREE.CanvasTexture(cv),transparent:true,opacity:.42,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}));
-    shadow.position.set(TUB.x,.004,TUB.z);tubShadow=shadow;shadow.renderOrder=1;shadow.name='Bañera sombra de contacto (dormitorio abierto)';group.add(shadow);
+    cctx.texturas.sombraBanera=new THREE.CanvasTexture(cv);
+    tubShadow=construir(preparar(ABIERTA.objetos.find(o=>o.id==='suite-banera-sombra'),vars),cctx);group.add(tubShadow);
   }
   // One rectangle for the whole palillería (the gaps are far narrower than the walker) and the tub, per line.
   const polysOf=v=>{const z1=LINES[v],z0=z1-LATTICE.lath,dz=tubDz(z1);
@@ -213,7 +207,7 @@ export function createSuiteAbierta(THREE,{scene,staticMeshes,data,doors,fronts,c
     // on, the block and the tub's own place when it turns off.
     // With its own bake (scripts/bake_abierto.py) the floor carries the tub's shadow: no decal of its own.
     baked(on){if(tubShadow)tubShadow.visible=!on;},
-    blockedBy(on){return on?polysOf(on):[[[BLOCK.x0,BLOCK.z0],[BLOCK.x1,BLOCK.z0],[BLOCK.x1,BLOCK.z1],[BLOCK.x0,BLOCK.z1]],[[3.091,-9.51],[3.192,-9.51],[3.192,-5.91],[3.091,-5.91]],...(tubCollider?[tubCollider.poly]:[])];},
+    blockedBy(on){return on?polysOf(on):[[[BLOCK.x0,BLOCK.z0],[BLOCK.x1,BLOCK.z0],[BLOCK.x1,BLOCK.z1],[BLOCK.x0,BLOCK.z1]],DATOS.STUDY_STUB,...(tubCollider?[tubCollider.poly]:[])];},
     // on: '' (the plan), 'a3' or 'tabique' (LINES).
     set(on){
       on=LINES[on]?on:on?'a3':'';
