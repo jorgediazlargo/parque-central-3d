@@ -1,0 +1,20 @@
+{
+ "version":1,
+ "archivo":"salon-chimenea",
+ "estancias":[],
+ "modulos":["chimenea.mjs","chimeneas-antiguas.mjs"],
+ "parametros":{
+  "chimenea.mjs":{"COLUMN":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17},"BAND":{"y0":0.4},"VARIANTS":{"baja":{"Z0":-7.254,"Z1":-6.71,"FIRE":{"z0":-7.214,"z1":-6.754}}},"C@154":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17}},
+  "chimeneas-antiguas.mjs":{"BX0":10.125,"BX1":10.571,"COLUMN":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17},"BAND":{"y0":0.4,"y1":0.98},"STEEL":0.012,"VARIANTS":{"ancha":{"Z0":-7.6,"Z1":-5.9,"X":[9.85,10.6],"PLINTH":{"x0":9.82,"x1":10.63,"z0":-8.04},"FIRE":{"z0":-7.56,"z1":-6.88},"PIER":{"z0":-6.88,"z1":-6.74},"LOGS":{"z0":-6.74,"z1":-5.98,"x1":10.12},"WIDE":true},"largaBanco":{"Z0":-7.6,"Z1":-5.9,"PLINTH":{"z0":-8.04},"FIRE":{"z0":-7.56,"z1":-7.1},"PIER":{"z0":-7.1,"z1":-7.04},"LOGS":{"z0":-7.04,"z1":-6.73}},"larga":{"Z0":-7.6,"Z1":-5.9,"FIRE":{"z0":-7.56,"z1":-7.1},"PIER":{"z0":-7.1,"z1":-7.04},"LOGS":{"z0":-7.04,"z1":-6.73}},"corta":{"Z0":-7.254,"Z1":-6.166,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null},"cortaAbierta":{"Z0":-7.254,"Z1":-6.166,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null,"OPEN":true},"baja1":{"Z0":-7.254,"Z1":-6.71,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null,"TOP":1.05},"baja2":{"Z0":-7.254,"Z1":-6.71,"FIRE":{"z0":-7.214,"z1":-6.754},"PIER":null,"LOGS":null,"TOP":1.05,"AS_COLUMN":true}},"C@257":{"x0":10.129,"x1":10.567,"z0":-6.71,"z1":-6.17}}
+ },
+ "objetos":[
+  {"id":"chimenea-baja","tipo":"chimenea","variante":"baja","modulo":"chimenea.mjs","ref":"chimenea.mjs#VARIANTS","visible":false,"columna":"chimenea.mjs#COLUMN"},
+  {"id":"chimenea-ancha","tipo":"chimenea","variante":"ancha","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"},
+  {"id":"chimenea-largabanco","tipo":"chimenea","variante":"largaBanco","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"},
+  {"id":"chimenea-larga","tipo":"chimenea","variante":"larga","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"},
+  {"id":"chimenea-corta","tipo":"chimenea","variante":"corta","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"},
+  {"id":"chimenea-cortaabierta","tipo":"chimenea","variante":"cortaAbierta","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"},
+  {"id":"chimenea-baja1","tipo":"chimenea","variante":"baja1","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"},
+  {"id":"chimenea-baja2","tipo":"chimenea","variante":"baja2","modulo":"chimeneas-antiguas.mjs","ref":"chimeneas-antiguas.mjs#VARIANTS","visible":false,"columna":"chimeneas-antiguas.mjs#COLUMN"}
+ ]
+}

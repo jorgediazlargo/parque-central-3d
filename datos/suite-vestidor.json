@@ -1,0 +1,24 @@
+{
+ "version":1,
+ "archivo":"suite-vestidor",
+ "estancias":[],
+ "modulos":["rooms/vestidor.mjs","vitrinas.mjs"],
+ "zonas":[[[0,-0.2,-5.9],[4.4,3.2,-4.15]],[[0,-0.2,-4.15],[0.75,3.2,-1.79]],[[4.3,-0.2,-4.15],[4.85,3.2,-0.2]],[[4.4,-0.2,-4.75],[4.85,3.2,-4.15]]],
+ "parametros":{
+  "rooms/vestidor.mjs":{"STRIP_Y":1.84,"TOP_STRIP_Y":2.18,"SHELF_Y":1.84,"HANG_Y":0.9,"COLORS":{"white":"#eeeae3","ivory":"#ddd4c4","ecru":"#c3ae90","sand":"#a28a6c","greige":"#86776a","taupe":"#66553f","olive":"#59543f","brown":"#45362a","umber":"#2c241d"},"SETS":[[["shirt","white"],["jacket","brown"],["shirt","ivory"],["knit","olive"],["shirt","white"]],[["jacket","umber"],["shirt","white"],["shirt","greige"],["coat","sand"],["shirt","ivory"]],[["shirt","ecru"],["dress","olive"],["shirt","white"],["jacket","taupe"],["dress","sand"]],[["coat","taupe"],["dress","umber"],["jacket","olive"],["shirt","ivory"],["dress","greige"]]],"STACK_COLORS":["white","ivory","ecru","white","greige","ivory","sand","white"],"ZONE":[[[0,-0.2,-5.9],[4.4,3.2,-4.15]],[[0,-0.2,-4.15],[0.75,3.2,-1.79]],[[4.3,-0.2,-4.15],[4.85,3.2,-0.2]],[[4.4,-0.2,-4.75],[4.85,3.2,-4.15]]],"BASES":[{"axis":"z","at":0.727,"span":[-5.66,-1.995],"out":[1,0]},{"axis":"x","at":-5.056,"span":[1.62,3.59],"out":[0,1]},{"axis":"z","at":4.329,"span":[-2.73,-1.99],"out":[-1,0]},{"axis":"z","at":4.479,"span":[-5.48,-4.82],"out":[-1,0]}],"ANGELO_URL":"./assets/rooms/vestidor/ropa-angelo.glb?v=f8d58166d2","ZAPATOS_URL":"./assets/rooms/vestidor/zapatos.glb?v=755bea5f65","SHOE_ZONE":[[[0,-0.2,-5.9],[4.4,3.2,-4.15]],[[0,-0.2,-4.15],[0.75,3.2,-1.79]],[[4.3,-0.2,-4.15],[4.85,3.2,-0.2]],[[4.4,-0.2,-4.75],[4.85,3.2,-4.15]]],"TYPES@582":["loafer","sneaker","boot","pump","loafer","sneaker"]},
+  "vitrinas.mjs":{"GLAZED":[29,30,33,34,35,36,40,41],"T":0.019,"GAP":0.0025,"FRAME":0.026}
+ },
+ "objetos":[
+  {"id":"vestidor-bases","tipo":"codigo","modulo":"rooms/vestidor.mjs","ref":"rooms/vestidor.mjs#BASES"},
+  {"id":"vestidor-vitrinas","tipo":"vitrinas","modulo":"vitrinas.mjs","ref":"vitrinas.mjs#GLAZED","nota":"frentes de vidrio de A4/A6 y suelo de piedra (closet.set)"},
+  {"id":"glb-ropa-angelo","tipo":"glb","modulo":"rooms/vestidor.mjs","url":"./assets/rooms/vestidor/ropa-angelo.glb?v=f8d58166d2"},
+  {"id":"glb-zapatos","tipo":"glb","modulo":"rooms/vestidor.mjs","url":"./assets/rooms/vestidor/zapatos.glb?v=755bea5f65"},
+  {"id":"h-wc-suite-jamba","tipo":"horneado","nombre":"WC suite jamba"},
+  {"id":"h-ducha-suite-jamba-2","tipo":"horneado","nombre":"Ducha suite jamba"},
+  {"id":"h-a1-vestidor-armario-1-cuerpo","tipo":"horneado","nombre":"A1 Vestidor armario 1 cuerpo"},
+  {"id":"h-a1-vestidor-armario-1-baldas-cuerpo","tipo":"horneado","nombre":"A1 Vestidor armario 1 baldas cuerpo"},
+  {"id":"h-a2-vestidor-armario-2-cuerpo","tipo":"horneado","nombre":"A2 Vestidor armario 2 cuerpo"},
+  {"id":"h-a3-vestidor-armario-4-cuerpo","tipo":"horneado","nombre":"A3 Vestidor armario 4 cuerpo"},
+  {"id":"h-wc-suite-armario-cuerpo","tipo":"horneado","nombre":"WC suite armario cuerpo"}
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "version":1,
+ "archivo":"estudio",
+ "estancias":["estancia-estudio"],
+ "modulos":["rooms/estudio.mjs"],
+ "zonas":[[[3.05,-0.2,-9.8],[5.15,3.2,-5.9]],[[4.4,-0.2,-5.9],[5.15,3.2,-4.75]]],
+ "parametros":{
+  "rooms/estudio.mjs":{"STILE":0.026,"RAIL":0.032,"SLIM_STILE":0.021,"SLIM_RAIL":0.025,"GLINT_Z":12,"WIN":{"z":-9.4,"x0":0.15,"x1":3.05,"k":0.16},"PANE_GLOW":{"value":1},"SHELF":{"front":4.648,"lower":1.93,"upper":2.215,"desk":0.76},"BAYS":[[-8.823,-8.353],[-8.353,-7.413],[-7.413,-6.823]],"COVERS@324":["#ebe6dc","#e2dccf","#d3cbbd","#c2b8a8","#a9a092","#8f897f","#ded5c3","#b9ab95","#77736c","#cfc6b6","#9a8b76","#e8e2d6"]}
+ },
+ "objetos":[
+  {"id":"estudio-baldas","tipo":"codigo","modulo":"rooms/estudio.mjs","ref":"rooms/estudio.mjs#SHELF"},
+  {"id":"estudio-ventana","tipo":"codigo","modulo":"rooms/estudio.mjs","ref":"rooms/estudio.mjs#WIN"},
+  {"id":"h-escritorio-estudio-tablero","tipo":"horneado","nombre":"Escritorio estudio tablero"},
+  {"id":"h-estudio-lampara-base","tipo":"horneado","nombre":"Estudio lampara base"},
+  {"id":"h-ventana-estudio-vidrio","tipo":"horneado","nombre":"Ventana Estudio vidrio"},
+  {"id":"h-a3-vestidor-armario-3-cuerpo","tipo":"horneado","nombre":"A3 Vestidor armario 3 cuerpo"},
+  {"id":"h-c9-estudio-armario-baldas-cuerpo","tipo":"horneado","nombre":"C9 Estudio armario baldas cuerpo"},
+  {"id":"h-c9-estudio-armario-colgar-cuerpo","tipo":"horneado","nombre":"C9 Estudio armario colgar cuerpo"}
+ ]
+}

@@ -1,0 +1,37 @@
+{
+ "version":1,
+ "archivo":"ninas",
+ "estancias":["estancia-dormitorio-ninas"],
+ "modulos":["rooms/ninas.mjs"],
+ "zonas":[[[15.78,-0.2,-9.8],[18.7,3.2,-4.87]]],
+ "parametros":{
+  "rooms/ninas.mjs":{"ZONE":[[15.78,-0.2,-9.8],[18.7,3.2,-4.87]],"HEAD_X":18.432,"BED_L":2,"WH":0.45,"BEDS":[{"cz":-8.575,"seed":51},{"cz":-7.075,"seed":67}],"HEAD_S":0,"BASE_TOP":0.29,"TOP":0.5,"NIGHTSTANDS":[[18.1544,-7.8257,0.23],[18.1544,-6.3256,0.23]],"DRUM_H":0.45,"A7":{"box":[[16.81,-0.05,-5.6],[18.44,2.56,-4.9]],"leaves":[42,43,48]},"SHAKER":{"T":0.019,"GAP":0.0025,"frame":0.065,"proud":0.006,"mid":0.84,"pull":{"len":0.4,"y":1.05,"edge":0.045,"w":0.018,"d":0.016,"off":0.028}}}
+ },
+ "objetos":[
+  {"id":"ninas-camas","tipo":"codigo","modulo":"rooms/ninas.mjs","ref":"rooms/ninas.mjs#BEDS"},
+  {"id":"ninas-mesillas","tipo":"codigo","modulo":"rooms/ninas.mjs","ref":"rooms/ninas.mjs#NIGHTSTANDS"},
+  {"id":"h-cama-secundaria-1-base","tipo":"horneado","nombre":"Cama secundaria 1 base"},
+  {"id":"h-cama-secundaria-2-base","tipo":"horneado","nombre":"Cama secundaria 2 base"},
+  {"id":"h-a7-armario-dormitorio-secundario-trasera","tipo":"horneado","nombre":"A7 Armario dormitorio secundario trasera"},
+  {"id":"h-a7-armario-dormitorio-secundario-lateral","tipo":"horneado","nombre":"A7 Armario dormitorio secundario lateral"},
+  {"id":"h-a7-armario-dormitorio-secundario-lateral-2","tipo":"horneado","nombre":"A7 Armario dormitorio secundario lateral"},
+  {"id":"h-a7-armario-dormitorio-secundario-division","tipo":"horneado","nombre":"A7 Armario dormitorio secundario division"},
+  {"id":"h-a7-armario-dormitorio-secundario-balda","tipo":"horneado","nombre":"A7 Armario dormitorio secundario balda"},
+  {"id":"h-a7-armario-dormitorio-secundario-tira-led-vertical","tipo":"horneado","nombre":"A7 Armario dormitorio secundario tira LED vertical"},
+  {"id":"h-a7-armario-dormitorio-secundario-tira-led-vertical-2","tipo":"horneado","nombre":"A7 Armario dormitorio secundario tira LED vertical"},
+  {"id":"h-a7-armario-dormitorio-secundario-balda-2","tipo":"horneado","nombre":"A7 Armario dormitorio secundario balda"},
+  {"id":"h-a7-armario-dormitorio-secundario-balda-3","tipo":"horneado","nombre":"A7 Armario dormitorio secundario balda"},
+  {"id":"h-a7-armario-dormitorio-secundario-balda-4","tipo":"horneado","nombre":"A7 Armario dormitorio secundario balda"},
+  {"id":"h-a7-armario-dormitorio-secundario-balda-5","tipo":"horneado","nombre":"A7 Armario dormitorio secundario balda"},
+  {"id":"h-a7-armario-dormitorio-secundario-caja","tipo":"horneado","nombre":"A7 Armario dormitorio secundario caja"},
+  {"id":"h-a7-armario-dormitorio-secundario-toalla","tipo":"horneado","nombre":"A7 Armario dormitorio secundario toalla"},
+  {"id":"h-a7-armario-dormitorio-secundario-toalla-2","tipo":"horneado","nombre":"A7 Armario dormitorio secundario toalla"},
+  {"id":"h-a7-armario-dormitorio-secundario-toalla-3","tipo":"horneado","nombre":"A7 Armario dormitorio secundario toalla"},
+  {"id":"h-a7-armario-dormitorio-secundario-tira-led-vertical-3","tipo":"horneado","nombre":"A7 Armario dormitorio secundario tira LED vertical"},
+  {"id":"h-a7-armario-dormitorio-secundario-tira-led-vertical-4","tipo":"horneado","nombre":"A7 Armario dormitorio secundario tira LED vertical"},
+  {"id":"h-ventana-dormitorio-secundario-vidrio","tipo":"horneado","nombre":"Ventana Dormitorio secundario vidrio"},
+  {"id":"h-dormitorio-secundario-jamba","tipo":"horneado","nombre":"Dormitorio secundario jamba"},
+  {"id":"h-dormitorio-secundario-jamba-2","tipo":"horneado","nombre":"Dormitorio secundario jamba"},
+  {"id":"h-a7-armario-dormitorio-secundario-cuerpo","tipo":"horneado","nombre":"A7 Armario dormitorio secundario cuerpo"}
+ ]
+}

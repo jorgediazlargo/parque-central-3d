@@ -1,0 +1,28 @@
+{
+ "version":1,
+ "archivo":"suite-bano",
+ "estancias":["estancia-vestidor-y-bano"],
+ "modulos":["rooms/bano.mjs"],
+ "zonas":[[[0.75,-0.2,-4.15],[4.3,3.2,-0.2]],[[0,-0.2,-1.79],[0.75,3.2,-0.2]]],
+ "parametros":{
+  "rooms/bano.mjs":{"S":51.53901216893343,"TAPS":[[204.5,1],[268.6,-1]],"TOP":0.9}
+ },
+ "objetos":[
+  {"id":"suite-grifos-lavabo","tipo":"codigo","modulo":"rooms/bano.mjs","ref":"rooms/bano.mjs#TAPS"},
+  {"id":"suite-banera","tipo":"codigo","modulo":"suite-abierta.mjs","ref":"suite-abierta.mjs#TUB","nota":"bañera exenta de rooms/bano.mjs; desplazamientoZ la mueve (dormitorio abierto)","desplazamientoZ":0},
+  {"id":"h-lavabo-doble-suite-cuerpo","tipo":"horneado","nombre":"Lavabo doble suite cuerpo"},
+  {"id":"h-lavabo-doble-suite-tablero-frontal","tipo":"horneado","nombre":"Lavabo doble suite tablero frontal"},
+  {"id":"h-lavabo-doble-suite-tablero-trasero","tipo":"horneado","nombre":"Lavabo doble suite tablero trasero"},
+  {"id":"h-lavabo-doble-suite-tablero-lateral","tipo":"horneado","nombre":"Lavabo doble suite tablero lateral"},
+  {"id":"h-lavabo-doble-suite-tablero-lateral-2","tipo":"horneado","nombre":"Lavabo doble suite tablero lateral"},
+  {"id":"h-lavabo-doble-suite-tablero-lateral-3","tipo":"horneado","nombre":"Lavabo doble suite tablero lateral"},
+  {"id":"h-lavabo-doble-suite-tablero-lateral-4","tipo":"horneado","nombre":"Lavabo doble suite tablero lateral"},
+  {"id":"h-lavabo-doble-suite-tablero-lateral-5","tipo":"horneado","nombre":"Lavabo doble suite tablero lateral"},
+  {"id":"h-banera-exenta-piedra-crema","tipo":"horneado","nombre":"Banera exenta piedra crema"},
+  {"id":"h-wc-principal-cuerpo","tipo":"horneado","nombre":"WC principal cuerpo"},
+  {"id":"h-hornacina-ducha-suite-base","tipo":"horneado","nombre":"Hornacina ducha suite base"},
+  {"id":"h-hornacina-wc-suite-base","tipo":"horneado","nombre":"Hornacina WC suite base"},
+  {"id":"h-wc-suite-jamba-2","tipo":"horneado","nombre":"WC suite jamba"},
+  {"id":"h-ducha-suite-jamba","tipo":"horneado","nombre":"Ducha suite jamba"}
+ ]
+}

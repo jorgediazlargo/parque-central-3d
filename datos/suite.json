@@ -1,0 +1,16 @@
+{
+ "version":1,
+ "archivo":"suite",
+ "estancias":["estancia-dormitorio-principal"],
+ "modulos":["rooms/dormitorio.mjs"],
+ "zonas":[[[0,-0.2,-9.8],[3.05,3.2,-5.9]]],
+ "parametros":{
+  "rooms/dormitorio.mjs":{"RUG":{"x0":1.025,"x1":2.526,"z0":-8.833,"z1":-6.584,"h":0.012},"VENEER":{"W":4.3,"H":2.15}}
+ },
+ "objetos":[
+  {"id":"suite-alfombra","tipo":"codigo","modulo":"rooms/dormitorio.mjs","ref":"rooms/dormitorio.mjs#RUG"},
+  {"id":"h-cama-principal-base","tipo":"horneado","nombre":"Cama principal base"},
+  {"id":"h-ventana-principal-1-vidrio","tipo":"horneado","nombre":"Ventana Principal 1 vidrio"},
+  {"id":"h-ventana-principal-2-vidrio","tipo":"horneado","nombre":"Ventana Principal 2 vidrio"}
+ ]
+}

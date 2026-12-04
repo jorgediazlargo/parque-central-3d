@@ -1,0 +1,10 @@
+{
+ "version":1,
+ "archivo":"instalaciones",
+ "estancias":[],
+ "modulos":["rooms/instalaciones.mjs"],
+ "parametros":{
+  "rooms/instalaciones.mjs":{}
+ },
+ "objetos":[]
+}
