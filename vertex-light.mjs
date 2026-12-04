@@ -27,7 +27,7 @@ export async function applyVertexLight(THREE,{scene,lightmap,url='./assets/salon
     const geo=mesh.geometry,n=m.count*4;
     ['vlDay','vlOff','vlNight'].forEach((name,i)=>geo.setAttribute(name,new THREE.BufferAttribute(new Uint8Array(buffer,m.offset+i*n,n),4,true)));
     const wrap=source=>{
-      const mat=source.clone();mat.defines={...(source.defines||{})};mat.userData={...source.userData,vertexLit:true};
+      const mat=source.clone();mat.defines={...(source.defines||{}),VERTEX_LIT:''};mat.userData={...source.userData,vertexLit:true};
       const prior=source.onBeforeCompile,key=source.customProgramCacheKey.bind(source);
       mat.onBeforeCompile=(shader,r)=>{
         prior.call(mat,shader,r);

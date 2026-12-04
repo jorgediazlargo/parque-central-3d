@@ -22,7 +22,16 @@ export const ROOM_HEIGHT=2.5;
 export const liveHooks={on:false,pars:''};
 const LIVE_RUNTIME=`
       #ifdef LIVE_LIGHT
-      {float liveW=liveWeight(lpWorld)*lpCover;if(liveW>0.0)lpE=mix(lpE,liveIrradiance(lpWorld,lpNormalW)*probeStrength,liveW);}
+      {float liveW=liveWeight(lpWorld)*lpCover;if(liveW>0.0){
+      #ifdef VERTEX_LIT
+      // Cycles' per-vertex light (sofa, armchairs, table) keeps its shading, scaled by the live light
+      // over the baked probes around it (hour, month, lamps).
+      vec4 liveE4=liveObjectRatio(lpWorld,lpNormalW,probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix)));
+      lpE=mix(lpE,lpE*liveE4.rgb,liveW*liveE4.a);
+      #else
+      vec4 liveE4=liveObjectE(lpWorld,lpNormalW);lpE=mix(lpE,liveE4.rgb*probeStrength,liveW*liveE4.a);
+      #endif
+      }}
       #endif`;
 // Sheers (translucent) keep the baked probes, scaled with the live sky: lit through from
 // behind, the distance field (which leaves them out) cannot shade them.

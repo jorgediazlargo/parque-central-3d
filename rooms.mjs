@@ -1,6 +1,6 @@
 import * as THREE from './assets/three.module.js';
 import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
-import {lightObject} from './lighting.mjs?v=e32c65cfe0';
+import {lightObject} from './lighting.mjs?v=823aadd85a';
 import {loadImageTexture} from './images.mjs?v=3b580fe40e';
 import {clothMaps} from './bedding.mjs?v=f20c1d700a';
 import {cropReflection} from './mirrors.mjs?v=c517e7a7e7';

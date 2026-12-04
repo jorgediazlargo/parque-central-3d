@@ -1,14 +1,14 @@
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=e32c65cfe0';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=823aadd85a';
 import {Post} from './post.mjs?v=577c654fca';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=8ddb516e48';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=d84ddba11e';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=2f3f9752c9';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=f20c1d700a';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=eb3fb85d6a';
-import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=f374a7e5d3';
+import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=4c0fb52511';
 import {loadImageTexture} from './images.mjs?v=3b580fe40e';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=e7049251b3';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -18,7 +18,7 @@ import {createChimeneas} from './chimenea.mjs?v=ccdf70aeef';
 import {createSuiteAbierta,fitChart,inBlock} from './suite-abierta.mjs?v=ccbb49f258';
 import {createEstudioArco} from './estudio-arco.mjs?v=1d938a24a7';
 import {createMirrors} from './mirrors.mjs?v=c517e7a7e7';
-import {applyVertexLight} from './vertex-light.mjs?v=aeaf44f130';
+import {applyVertexLight} from './vertex-light.mjs?v=57113830db';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
 import {crearVariantes} from './motor/variantes.mjs?v=ddb0da4cd9';
 import {recortarEstudio} from './motor/muros.mjs?v=361de9e69a';
@@ -890,7 +890,7 @@ function setLiveLight(on){
     notice(on?'Calculando la luz en tiempo real…':'Volviendo a la luz horneada…');
     await new Promise(r=>setTimeout(r,30));
     if(on){
-      liveModule??=await import('./tiempo-real.mjs?v=b25ab390dd');
+      liveModule??=await import('./tiempo-real.mjs?v=b77500b8a5');
       if(liveLight)await liveLight.rebuild();else liveLight=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
       live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
       live.quality(quality.index);syncLiveClock();liveSky();
