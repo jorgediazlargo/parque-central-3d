@@ -40,10 +40,25 @@ export async function apply(ctx){
   // false ceiling), painted at the entrance (`finish`, export_world.py).
   {
     const parts={wood:[],wall:[]},DEPTH=.124,W=.03;
-    for(const {corners:[a,b],finish='wood'} of data.jambs||[]){
+    for(const {name,corners:[a,b],finish='wood'} of data.jambs||[]){
       const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),tx=dx/L,tz=dz/L,yaw=Math.atan2(tx,tz),top=a[2];
       const put=(along,w,y0,y1)=>{const g=new THREE.BoxGeometry(DEPTH,y1-y0,w);g.rotateY(yaw);g.translate(a[0]+tx*along,(y0+y1)/2,a[1]+tz*along);parts[finish].push(g);};
       put(W/2-.002,W,0,top);put(L-W/2+.002,W,0,top);
+      // Rebate and stop (4/12/2026, «si esta puerta está cerrada no debería pasar luz»): the
+      // 72/82 leaves (app.js leaf()) sit 13,5 mm off these jambs, a slot that showed the lit room
+      // beyond. Each jamb gets an oak rebate up to 3 mm from the leaf's edge across the leaf's
+      // depth, and a 12 mm stop on the side the door does not open to, lapping the leaf by 12 mm.
+      const door=data.doors?.find(d=>d.name===name&&d.type==='hinge'&&!d.glass&&d.finish!=='mirror');
+      if(!door)continue;
+      const along=p=>(p[0]-a[0])*tx+(p[1]-a[1])*tz,e0=Math.min(along(door.a),along(door.b))+.0015,e1=Math.max(along(door.a),along(door.b))-.0015;
+      const [ddx,ddz]=[door.b[0]-door.a[0],door.b[1]-door.a[1]],sg=Math.sign(door.delta);
+      const stopSide=-Math.sign(ddz*sg*tz-ddx*sg*-tx);   // the leaf swings to (ddz, -ddx)·sg; the depth axis is (tz, -tx)
+      const piece=(s0,s1,d0,d1)=>{const g=new THREE.BoxGeometry(d1-d0,top,s1-s0);g.rotateY(yaw);
+        const c=(s0+s1)/2,dc=(d0+d1)/2;g.translate(a[0]+tx*c+tz*dc,top/2,a[1]+tz*c-tx*dc);parts[finish].push(g);};
+      const face0=W-.002,face1=L-W+.002,LEAF=.024,GAP=.003,LAP=.012,STOP=.012;
+      const d0=stopSide>0?LEAF+.0005:-LEAF-.0005-STOP,d1=d0+STOP;
+      if(e0-GAP>face0){piece(face0,e0-GAP,-LEAF,LEAF);piece(face0,e0+LAP,d0,d1);}   // the entrance's leaf already reaches its jambs
+      if(e1+GAP<face1){piece(e1+GAP,face1,-LEAF,LEAF);piece(e1-LAP,face1,d0,d1);}
     }
     for(const [finish,name] of [['wood','Jambas de roble'],['wall','Jambas pintadas']]){
       if(!parts[finish].length)continue;

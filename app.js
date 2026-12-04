@@ -571,7 +571,8 @@ function leaf(width,height,glass,door){
   else if(door?.finish==='mirror'){
     // M2 (G05): mirror leaf in a slim Rimex bronze frame, the same on both faces.
     box(group,width-.03,height-.03,.012,width/2,height/2,0,mats.mirrorLeaf);
-    for(const x of [.01,width-.01])box(group,.02,height,.032,x,height/2,0,mats.bronze);
+    // The stiles reach 4 mm past the leaf's ends: 3 mm from the bronze posts (7 mm before, a slot of light).
+    for(const x of [.008,width-.008])box(group,.024,height,.032,x,height/2,0,mats.bronze);
     for(const y of [.01,height-.01])box(group,width,.02,.032,width/2,y,0,mats.bronze);
   }
   else if(glass){
@@ -912,7 +913,7 @@ function syncLiveClock(){
 }
 liveUI.hour.oninput=()=>{if(!liveModule)return;const {rise,set}=liveModule.daylight(liveClock.month),a=rise-25,b=set+25;liveClock.minutes=a+(b-a)*(+liveUI.hour.value/1000);liveSky();};
 // Reflections follow the new light once the slider rests.
-let liveCapture=0;
+let liveCapture=0,liveDoors=0;
 const liveRecapture=()=>{clearTimeout(liveCapture);liveCapture=setTimeout(()=>{timeSwitch=timeSwitch.then(()=>live&&reflections.capture(renderer,scene));},600);};
 liveUI.month.onchange=()=>{liveClock.month=+liveUI.month.value;syncLiveClock();liveSky();liveRecapture();};
 liveUI.hour.onchange=liveRecapture;
@@ -923,7 +924,7 @@ function setLiveLight(on){
     notice(on?'Calculando la luz en tiempo real…':'Volviendo a la luz horneada…');
     await new Promise(r=>setTimeout(r,30));
     if(on){
-      liveModule??=await import('./tiempo-real.mjs?v=c82020b651');
+      liveModule??=await import('./tiempo-real.mjs?v=4c8b455642');
       if(liveLight)liveLight.rebuild();else liveLight=liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
       live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
       live.quality(quality.index);syncLiveClock();liveSky();
@@ -1129,6 +1130,8 @@ function frame(time){
       }
       d.blocked=false;d.t=next;placeDoor(d,next);doorChanged=true;
     }
+    // Luz en tiempo real: once a door has stopped, its leaf back in the distance field.
+    if(doorChanged&&live){clearTimeout(liveDoors);liveDoors=setTimeout(()=>live?.doorsMoved(),150);}
     let x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)+touchVector[0];
     let forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-touchVector[1];
     const mag=Math.hypot(x,forward);if(mag>1){x/=mag;forward/=mag;}

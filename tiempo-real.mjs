@@ -310,7 +310,15 @@ function albedoOf(m,exported){
 }
 function shownChain(o){for(let n=o;n;n=n.parent)if(!n.visible)return false;return true;}
 // Occupancy + albedo of every opaque surface in the grid, then the exact distance transform.
+// Door leaves (userData.door) are voxelized apart from the rest, so that opening or closing one
+// only redoes their few triangles and the distance transform (doorsMoved below): a closed door
+// blocks the live light and the probes, an open one lets them through.
 export function buildField(scene){
+  const fixed=voxelize(scene,o=>!doorOf(o)),field=finishField(fixed,voxelize(scene,doorOf));
+  field.fixed=fixed;return field;
+}
+function doorOf(o){return !!o.userData.door;}
+function voxelize(scene,want){
   const [nx,ny,nz]=DIMS,N=nx*ny*nz,occ=new Uint8Array(N),alb=new Float32Array(N*3);
   const box=new THREE.Box3(new THREE.Vector3(...MIN),new THREE.Vector3(...MAX)),wb=new THREE.Box3();
   const A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),M=new THREE.Matrix4(),IM=new THREE.Matrix4();
@@ -321,7 +329,7 @@ export function buildField(scene){
     const v=(k*ny+j)*nx+i;if(occ[v]<255){occ[v]++;alb[v*3]+=c[0];alb[v*3+1]+=c[1];alb[v*3+2]+=c[2];}
   };
   scene.traverse(o=>{
-    if(!o.isMesh||o.isSkinnedMesh||!shownChain(o))return;
+    if(!o.isMesh||o.isSkinnedMesh||!want(o)||!shownChain(o))return;
     const m=[o.material].flat()[0];if(!m||m.isShaderMaterial||m.isMeshBasicMaterial)return;
     const ex=o.userData.exported?.material;if(SKIP.has(ex))return;
     if((m.transmission||0)>0||(m.transparent&&m.opacity<.6)||m.userData?.translucency>0||/^(Cortina|Estor)/.test(o.name))return;  // sheers and blinds scatter the light
@@ -350,6 +358,16 @@ export function buildField(scene){
       }
     }
   });
+  return {occ,alb,tris,albedos};
+}
+// Both occupancies together, then the exact distance transform (≈ 40 ms of the build).
+function finishField(a,b){
+  const [nx,ny,nz]=DIMS,N=nx*ny*nz,occ=new Uint8Array(N),alb=new Float32Array(N*3);
+  for(let v=0;v<N;v++){
+    const n=a.occ[v]+b.occ[v];if(!n)continue;occ[v]=Math.min(255,n);
+    for(let c=0;c<3;c++)alb[v*3+c]=a.alb[v*3+c]+b.alb[v*3+c];
+  }
+  const tris=a.tris+b.tris,albedos={...a.albedos,...b.albedos};
   // Squared distance in voxels: separable 1D transforms along x, y and z.
   const f=new Float32Array(N);for(let v=0;v<N;v++)f[v]=occ[v]?0:1e10;
   const L=Math.max(nx,ny,nz),src=new Float32Array(L),dst=new Float32Array(L),vv=new Int32Array(L),zz=new Float32Array(L+1);
@@ -359,7 +377,7 @@ export function buildField(scene){
   const sdf=new Uint8Array(N),albedo=new Uint8Array(N*4);
   for(let v=0;v<N;v++){
     sdf[v]=Math.min(255,Math.round(Math.sqrt(f[v])*VOX*100));
-    if(occ[v]){for(let a=0;a<3;a++)albedo[v*4+a]=Math.round(Math.min(1,alb[v*3+a]/occ[v])*255);albedo[v*4+3]=255;}
+    if(occ[v]){const n=a.occ[v]+b.occ[v];for(let c=0;c<3;c++)albedo[v*4+c]=Math.round(Math.min(1,alb[v*3+c]/n)*255);albedo[v*4+3]=255;}
   }
   return {sdf,albedo,occ,tris,albedos};
 }
@@ -449,6 +467,12 @@ const state={month:new Date().getMonth()+1,minutes:13*60,night:false,lamps:true,
       t0=performance.now();field=buildField(scene);buildMs=performance.now()-t0;
       sdf.dispose();alb.dispose();sdf=texture3D(field.sdf,THREE.RedFormat);alb=texture3D(field.albedo,THREE.RGBAFormat);
       uniforms.liveSdf.value=pass.uniforms.liveSdf.value=sdf;uniforms.liveAlb.value=pass.uniforms.liveAlb.value=alb;warm=60;stable=0;
+    },
+    // A door finished opening or closing: its leaves again in the field, the rest as built.
+    doorsMoved(){
+      t0=performance.now();field={...finishField(field.fixed,voxelize(scene,doorOf)),fixed:field.fixed};
+      sdf.image.data.set(field.sdf);alb.image.data.set(field.albedo);sdf.needsUpdate=alb.needsUpdate=true;
+      warm=Math.max(warm,30);stable=0;return performance.now()-t0;
     },
     set(next){Object.assign(state,next);return applySky();},
     // Adaptive quality (quality.mjs index, 0 best): fewer shadow steps and probe rays when slow.
