@@ -889,7 +889,7 @@ function setLiveLight(on){
     notice(on?'Calculando la luz en tiempo real…':'Volviendo a la luz horneada…');
     await new Promise(r=>setTimeout(r,30));
     if(on){
-      liveModule??=await import('./tiempo-real.mjs?v=2511a14036');
+      liveModule??=await import('./tiempo-real.mjs?v=b25ab390dd');
       if(liveLight)await liveLight.rebuild();else liveLight=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
       live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
       live.quality(quality.index);syncLiveClock();liveSky();

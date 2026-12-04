@@ -47,7 +47,7 @@ const SKY=180*.30/Math.PI;     // bake_house.py: SKY W/m² sky panels, area() po
 const DAY=[1,.97,.93],WARM=[1,.84,.68],LED=[1,.78,.58];
 // Shader loops have exact counts (the compiler unrolls them): fixtures, windows and room boxes
 // of the active area.
-const MAX_PTS=24,MAX_LNS=12,MAX_WIN=6,MAX_ROOMS=8;
+const MAX_PTS=24,MAX_LNS=12,MAX_WIN=6,MAX_ROOMS=8,ROOM_IDS=16;
 const SKIP=new Set(['glass','curtain','led','ledStrip']);
 const REACH=4.5,LEAVE=5.5;   // a room box within REACH of the camera turns live; beyond LEAVE it goes back to the bake
 
@@ -62,7 +62,7 @@ uniform highp sampler2D liveProbe;uniform vec3 liveProbeOrigin,liveProbeStep;uni
 uniform int liveMask;uniform vec4 liveWin[${MAX_WIN}];uniform vec2 liveWinY[${MAX_WIN}];uniform vec3 liveSky;uniform float liveSteps,liveLamps,liveSheer;
 uniform vec4 livePt[${MAX_PTS}],livePtInfo[${MAX_PTS}];uniform vec3 livePtCol[${MAX_PTS}];
 uniform vec4 liveLnA[${MAX_LNS}],liveLnB[${MAX_LNS}],liveLnN[${MAX_LNS}];uniform vec3 liveLnCol[${MAX_LNS}];
-uniform vec4 liveRoom[${MAX_ROOMS}];uniform float liveRoomW[${MAX_ROOMS}];uniform int liveRoomZ[${MAX_ROOMS}];uniform vec2 liveRoomG[${MAX_ROOMS}];
+uniform highp usampler2D liveRooms;uniform int liveSlotOf[${ROOM_IDS}];uniform float liveRoomW[${MAX_ROOMS}];uniform int liveRoomZ[${MAX_ROOMS}];uniform vec2 liveRoomG[${MAX_ROOMS}];
 // Unsigned distance to the voxelised scene (metres), less half a voxel: about 0 on surfaces.
 float liveDist(vec3 p){
   vec3 u=(p-liveMin)/liveSize;
@@ -81,25 +81,35 @@ vec3 liveFinite(vec3 v){
   return any(bad)?vec3(0.0):clamp(v,vec3(0.0),vec3(6e4));
 }
 vec3 liveAlbedo(vec3 p){vec4 a=texture(liveAlb,(p-liveMin)/liveSize);return a.a>.02?a.rgb/a.a:vec3(.5);}
-// Where the live light replaces the bake: the active room boxes (each fading in as its probes
+// Rooms: a 7 cm plan map of which room each cell belongs to (flooded from the plan's room boxes
+// through free space, walls and closed doors as borders, then into the walls up to their
+// middle), so a room's light ends inside its walls and doors, never on a straight line across
+// its floor or ceiling where a plan box happens to stop. liveSlotOf: the active slot of each
+// room (-1: not active, baked).
+int liveSlot(vec3 p){
+  ivec2 c=ivec2(floor((p.xz-liveMin.xz)/${VOX.toFixed(2)}));
+  if(c.x<0||c.y<0||c.x>=${DIMS[0]}||c.y>=${DIMS[2]})return -1;
+  int id=int(texelFetch(liveRooms,c,0).r&15u);
+  return id==0?-1:liveSlotOf[id];
+}
+// Where the live light replaces the bake: the active rooms (each fading in as its probes
 // settle), indoors only.
 float liveWeight(vec3 p){
   if(p.y<-.05||p.y>2.9)return 0.0;
-  float w=0.0;
-  for(int i=0;i<${MAX_ROOMS};i++){vec4 b=liveRoom[i];if(p.x>=b.x&&p.x<=b.z&&p.z>=b.y&&p.z<=b.w)w=max(w,liveRoomW[i]);}
-  return w;
+  int s=liveSlot(p);return s<0?0.0:liveRoomW[s];
 }
-// Light zones of p (bits): its room boxes, 5 cm larger so the walls between rooms of a zone count.
 // Gain of the room p is in (x: sky, y: fixtures), calibrated against the bake per room.
-vec2 liveGain(vec3 p){
-  vec2 g=vec2(0.0);float n=0.0;
-  for(int i=0;i<${MAX_ROOMS};i++){vec4 b=liveRoom[i];if(p.x>=b.x&&p.x<=b.z&&p.z>=b.y&&p.z<=b.w){g+=liveRoomG[i];n+=1.0;}}
-  return n>0.0?g/n:vec2(1.0);
-}
+vec2 liveGain(vec3 p){int s=liveSlot(p);return s<0?vec2(1.0):liveRoomG[s];}
+// Light zones of p (bits): those of the rooms open to its room (see roomMap).
 int liveZone(vec3 p){
-  int m=0;
-  for(int i=0;i<${MAX_ROOMS};i++){vec4 b=liveRoom[i];if(p.x>=b.x-.05&&p.x<=b.z+.05&&p.z>=b.y-.05&&p.z<=b.w+.05)m|=liveRoomZ[i];}
-  return m;
+  ivec2 c=ivec2(floor((p.xz-liveMin.xz)/${VOX.toFixed(2)}));
+  if(c.x<-1||c.y<-1||c.x>${DIMS[0]}||c.y>${DIMS[2]})return 0;
+  // With the cells one step around: a wall face whose cell went to the room behind it (walls
+  // are split at their middle) still takes the zones of the room it faces.
+  const ivec2 hi=ivec2(${DIMS[0]-1},${DIMS[2]-1});uint m=0u;
+  m|=texelFetch(liveRooms,clamp(c,ivec2(0),hi),0).r;m|=texelFetch(liveRooms,clamp(c+ivec2(1,0),ivec2(0),hi),0).r;m|=texelFetch(liveRooms,clamp(c-ivec2(1,0),ivec2(0),hi),0).r;
+  m|=texelFetch(liveRooms,clamp(c+ivec2(0,1),ivec2(0),hi),0).r;m|=texelFetch(liveRooms,clamp(c-ivec2(0,1),ivec2(0),hi),0).r;
+  return int(m>>4);
 }
 // Soft shadow toward a light: cone march through the distance field (k: 1/tan of the cone).
 float liveShadow(vec3 ro,vec3 rd,float tmax,float k,float steps){
@@ -501,15 +511,72 @@ function ceilingAt(occ,x,z){
 // Per-room calibration (sky, fixtures) against the bake, scripts/tiempo-real.mjs calib --views
 // scripts/tiempo-real-casa-views.json: the suite's joinery strips, cove and glass partitions return
 // more light in Cycles than the live path keeps.
-const GAINS={'Dormitorio principal':[1.5,2.2],'Estudio':[1.4,2.1]};
+const GAINS={'Dormitorio principal':[1.45,2.15],'Estudio':[1.45,2.15]};  // one value: no step at the glass partition
 const EXTRA_ROOMS=[{name:'Recibidor',box:[[13.36,-3.66],[15.05,0]]},{name:'Distribuidor dormitorios',box:[[15.05,-5.70],[16.84,-3.66]]}];
 const ZONES={'Salón':0,'Comedor':0,'Cocina':0,'Distribuidor':0,'Recibidor':0,'Dormitorio principal':1,'Estudio':1,'Vestidor y baño':1,
   'Despensa':2,'Juegos e invitados':3,'Dormitorio niñas':4,'Baño':5,'Aseo':6,'Lavadero':7,'Distribuidor dormitorios':8};
 function houseRooms(data){
   return [...(data.rooms||[]),...EXTRA_ROOMS].filter(r=>r.name in ZONES)
-    .map(r=>({name:r.name,box:[r.box[0][0],r.box[0][1],r.box[1][0],r.box[1][1]],zone:1<<ZONES[r.name]}));
+    .map((r,i)=>({name:r.name,id:i+1,box:[r.box[0][0],r.box[0][1],r.box[1][0],r.box[1][1]],zone:1<<ZONES[r.name]}));
 }
-const zoneAt=(rooms,x,z)=>{for(const r of rooms){const [x0,z0,x1,z1]=r.box;if(x>=x0&&x<=x1&&z>=z0&&z<=z1)return r.zone;}return 0;};
+// The room map (see liveSlot): 1 + room index per plan cell at 7 cm, 0 outside. Seeds: the free
+// cells of each plan box; flood through free cells (occupancy at 1.9 m: above the furniture,
+// under the door heads) at most 1.1 m beyond the boxes, never across a door's closed line or a
+// window; then up to 12 rings (84 cm) into walls and furniture (deep wardrobes are solid at 1.9 m). Each room's box becomes the bounds of its cells.
+function roomMap(rooms,occ,data){
+  const [nx,ny,nz]=DIMS,j=Math.round((1.9-MIN[1])/VOX),free=new Uint8Array(nx*nz),map=new Uint8Array(nx*nz),dist=new Uint8Array(nx*nz);
+  const ci=x=>Math.floor((x-MIN[0])/VOX),ck=z=>Math.floor((z-MIN[2])/VOX);
+  for(let k=0;k<nz;k++)for(let i=0;i<nx;i++)free[k*nx+i]=occ[(k*ny+j)*nx+i]?0:1;
+  const line=(a,b)=>{const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(VOX*.4))+1;
+    for(let t=0;t<=n;t++){const x=a[0]+(b[0]-a[0])*t/n,z=a[1]+(b[1]-a[1])*t/n,i=ci(x),k=ck(z);if(i>=0&&k>=0&&i<nx&&k<nz)free[k*nx+i]=0;}};
+  for(const d of data.doors||[])if(d.a&&d.b)line(d.a,d.b);
+  // Glass the voxels leave out (window panes, fixed glass, shower screens), railings and jambs
+  // (house.json colliders), sampled every 2 cm.
+  const inside=(p,x,z)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++)if((p[i][1]>z)!==(p[j][1]>z)&&x<(p[j][0]-p[i][0])*(z-p[i][1])/(p[j][1]-p[i][1])+p[i][0])c=!c;return c;};
+  for(const c of data.colliders||[]){
+    if(!/^(Vidrio fijo|Ventana .* vidrio|Mampara|Barandilla)|jamba$/.test(c.name||''))continue;   // walls: the voxels (menu variants move them)
+    const p=c.poly,xs=p.map(v=>v[0]),zs=p.map(v=>v[1]);
+    for(let x=Math.min(...xs)+.005;x<Math.max(...xs);x+=.02)for(let z=Math.min(...zs)+.005;z<Math.max(...zs);z+=.02)
+      if(inside(p,x,z)){const i=ci(x),k=ck(z);if(i>=0&&k>=0&&i<nx&&k<nz)free[k*nx+i]=0;}
+  }
+  for(const w of data.sunProtection?.shutters||[])line([w.x0,w.z],[w.x1,w.z]);
+  let q=[];
+  // Seeds: cells in one box only (where two plan boxes overlap, the flood decides).
+  const boxes=new Uint8Array(nx*nz);
+  for(const r of rooms){const [x0,z0,x1,z1]=r.box;
+    for(let k=Math.max(0,ck(z0));k<=Math.min(nz-1,ck(z1));k++)for(let i=Math.max(0,ci(x0));i<=Math.min(nx-1,ci(x1));i++){const c=k*nx+i;boxes[c]++;if(free[c]&&!map[c])map[c]=r.id;}}
+  for(let c=0;c<nx*nz;c++)if(map[c]){if(boxes[c]>1)map[c]=0;else q.push(c);}
+  const nb=c=>{const i=c%nx,o=[];if(i>0)o.push(c-1);if(i<nx-1)o.push(c+1);if(c>=nx)o.push(c-nx);if(c<nx*(nz-1))o.push(c+nx);return o;};
+  for(let step=1;step<=16&&q.length;step++){const next=[];for(const c of q)for(const n of nb(c))if(free[n]&&!map[n]){map[n]=map[c];dist[n]=step;next.push(n);}q=next;}
+  // Seams: free cells next to free cells of another room (no wall or door between): where a
+  // room's light meets the next one's in open space (scripts/tiempo-real.mjs seams).
+  const seams={};
+  for(let c=0;c<nx*nz;c++)if(free[c]&&map[c])for(const n of [c+1,c+nx])if(n<nx*nz&&free[n]&&map[n]&&map[n]!==map[c]){
+    const a=rooms[map[c]-1],b=rooms[map[n]-1],key=[a.name,b.name].sort().join(' | ');const i=c%nx,k=(c-i)/nx;
+    const e=seams[key]??={cells:0,at:[]};e.cells++;if(e.at.length<40)e.at.push([+(MIN[0]+(i+.5)*VOX).toFixed(2),+(MIN[2]+(k+.5)*VOX).toFixed(2),n===c+1?"x":"z"]);}
+  rooms.seams=seams;
+  q=[];for(let c=0;c<nx*nz;c++)if(map[c])q.push(c);
+  // Light zones per cell: rooms open to each other (no wall, door or window between them, as
+  // the dressing room and the pantry) share their zones over the whole open space, so a lamp's
+  // light is never cut on a line across a floor; the distance field shades it as it should.
+  const label=new Int32Array(nx*nz).fill(-1),compZone=[];
+  for(let c0=0;c0<nx*nz;c0++){if(!free[c0]||label[c0]>=0)continue;const id=compZone.length;let z=0,st=[c0];label[c0]=id;
+    while(st.length){const c=st.pop();if(map[c])z|=rooms[map[c]-1].zone;for(const n of nb(c))if(free[n]&&label[n]<0){label[n]=id;st.push(n);}}compZone.push(z);}
+  const zmap=new Uint16Array(nx*nz);for(let c=0;c<nx*nz;c++)if(map[c])zmap[c]=compZone[label[c]];
+  for(const e of Object.values(seams))e.sameZones=e.at.every(([x,z])=>true);
+  let zoneSteps=0;for(let c=0;c<nx*nz;c++)if(free[c])for(const n of [c+1,c+nx])if(n<nx*nz&&free[n]&&zmap[n]!==zmap[c])zoneSteps++;rooms.zoneSteps=zoneSteps;
+  q=[];for(let c=0;c<nx*nz;c++)if(map[c])q.push(c);
+  for(let ring=0;ring<12;ring++){const next=[];for(const c of q)for(const n of nb(c))if(!free[n]&&!map[n]){map[n]=map[c];zmap[n]=zmap[c];next.push(n);}q=next;}
+  for(const r of rooms){let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9;
+    for(let c=0;c<nx*nz;c++)if(map[c]===r.id){const i=c%nx,k=(c-i)/nx;x0=Math.min(x0,i);x1=Math.max(x1,i);z0=Math.min(z0,k);z1=Math.max(z1,k);}
+    if(x1>=x0)r.cells=[MIN[0]+x0*VOX,MIN[2]+z0*VOX,MIN[0]+(x1+1)*VOX,MIN[2]+(z1+1)*VOX];}
+  rooms.cellMap=map;rooms.zoneMap=zmap;return map;
+}
+// The zone of the room at x, z: the room map once built, the plan boxes before.
+const zoneAt=(rooms,x,z)=>{
+  if(rooms.cellMap){const i=Math.floor((x-MIN[0])/VOX),k=Math.floor((z-MIN[2])/VOX);if(i<0||k<0||i>=DIMS[0]||k>=DIMS[2])return 0;
+    const zm=rooms.zoneMap[k*DIMS[0]+i];if(zm)return zm;}
+  for(const r of rooms){const [x0,z0,x1,z1]=r.box;if(x>=x0&&x<=x1&&z>=z0&&z<=z1)return r.zone;}return 0;};
 // light_layout.py, as bake_house.py places them: DOWNLIGHTS (x, z, power), rail_spots(), PENDANTS
 // (x, z, globe bottom, diameter, W/m²). wallLights and lightLines come with the house data.
 const DOWNLIGHTS=[
@@ -562,6 +629,10 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
   const target=()=>new THREE.WebGLRenderTarget(W,H,{type:THREE.HalfFloatType,format:THREE.RGBAFormat,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:false,generateMipmaps:false});
   const rts=[target(),target()];let cur=0;
   const rooms=houseRooms(data);
+  // One R16UI texel per plan cell: room id (bits 0-3) and light zones (bits 4-12).
+  const packRooms=(out=new Uint16Array(DIMS[0]*DIMS[2]))=>{roomMap(rooms,field.occ,data);for(let c=0;c<out.length;c++)out[c]=rooms.cellMap[c]|rooms.zoneMap[c]<<4;return out;};
+  const roomTex=new THREE.DataTexture(packRooms(),DIMS[0],DIMS[2],THREE.RedIntegerFormat,THREE.UnsignedShortType);
+  roomTex.internalFormat='R16UI';roomTex.minFilter=roomTex.magFilter=THREE.NearestFilter;roomTex.generateMipmaps=false;roomTex.unpackAlignment=2;roomTex.needsUpdate=true;
   let fx=fixtures(data,field.occ,rooms);
   const V4=(...a)=>new THREE.Vector4(...a),V3=(...a)=>new THREE.Vector3(...a),V2=(...a)=>new THREE.Vector2(...a),fill=(n,f)=>Array.from({length:n},f);
   const windows=(data.sunProtection?.shutters||[]).map(s=>({...s,zone:zoneAt(rooms,(s.x0+s.x1)/2,s.z+.4)})).filter(w=>w.zone);
@@ -572,7 +643,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
     liveMask:{value:15},liveSky:{value:V3()},liveSheer:{value:1},liveSteps:{value:mobile?8:12},liveLamps:{value:1},
     livePt:{value:fill(MAX_PTS,()=>V4())},livePtInfo:{value:fill(MAX_PTS,()=>V4())},livePtCol:{value:fill(MAX_PTS,()=>V3())},
     liveLnA:{value:fill(MAX_LNS,()=>V4())},liveLnB:{value:fill(MAX_LNS,()=>V4())},liveLnN:{value:fill(MAX_LNS,()=>V4())},liveLnCol:{value:fill(MAX_LNS,()=>V3())},
-    liveRoom:{value:fill(MAX_ROOMS,()=>V4(0,0,-1,-1))},liveRoomW:{value:new Float32Array(MAX_ROOMS)},liveRoomZ:{value:new Int32Array(MAX_ROOMS)},liveRoomG:{value:fill(MAX_ROOMS,()=>new THREE.Vector2(1,1))}
+    liveRooms:{value:roomTex},liveSlotOf:{value:new Int32Array(ROOM_IDS).fill(-1)},liveRoomW:{value:new Float32Array(MAX_ROOMS)},liveRoomZ:{value:new Int32Array(MAX_ROOMS)},liveRoomG:{value:fill(MAX_ROOMS,()=>new THREE.Vector2(1,1))}
   };
   const pass=new THREE.ShaderMaterial({uniforms:{...uniforms,prevProbe:{value:rts[0].texture},frameSeed:{value:0},rays:{value:mobile?4:8},blend:{value:1}},
     vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',fragmentShader:'#define PI 3.141592653589793\n'+PROBE_FS,depthTest:false,depthWrite:false});
@@ -603,9 +674,11 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
 
   // -------- the active area: room boxes near the camera, their fixtures and windows
   const slots=fill(MAX_ROOMS,()=>({room:null,w:0,age:0}));let rect=[0,0,W,H],activeKey='',cam=[...(data.spawn||[9,-4])];
-  const distTo=(r,x,z)=>{const [x0,z0,x1,z1]=r.box;return Math.hypot(Math.max(x0-x,0,x-x1),Math.max(z0-z,0,z-z1));};
+  const distTo=(r,x,z)=>{const [x0,z0,x1,z1]=r.cells||r.box;return Math.hypot(Math.max(x0-x,0,x-x1),Math.max(z0-z,0,z-z1));};
   function activate(x,z){
-    const here=zoneAt(rooms,x,z),held=new Set(slots.filter(s=>s.room).map(s=>s.room));
+    // The camera's zones: those within 60 cm (standing in a doorway or an arch, both rooms).
+    let here=zoneAt(rooms,x,z);for(let a=0;a<8;a++)here|=zoneAt(rooms,x+.6*Math.cos(a*Math.PI/4),z+.6*Math.sin(a*Math.PI/4));
+    const held=new Set(slots.filter(s=>s.room).map(s=>s.room));
     const pick=rooms.map(r=>({r,d:distTo(r,x,z)})).filter(({r,d})=>(r.zone&here)||d<REACH||(held.has(r)&&d<LEAVE))
       .sort((a,b)=>((b.r.zone&here)?1:0)-((a.r.zone&here)?1:0)||a.d-b.d).slice(0,MAX_ROOMS).map(p=>p.r);
     const key=pick.map(r=>r.name).sort().join('|');if(key===activeKey)return;activeKey=key;
@@ -613,11 +686,12 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
     for(const s of slots)if(s.room&&!pick.includes(s.room)){s.room=null;s.w=0;}
     for(const r of pick)if(!slots.some(s=>s.room===r)){const s=slots.find(s=>!s.room);s.room=r;s.w=0;s.age=0;}
     let zones=0,bx0=1e9,bz0=1e9,bx1=-1e9,bz1=-1e9;
+    uniforms.liveSlotOf.value.fill(-1);
     slots.forEach((s,i)=>{
-      const b=s.room?.box;uniforms.liveRoom.value[i].set(...(b||[0,0,-1,-1]));uniforms.liveRoomZ.value[i]=s.room?s.room.zone:0;uniforms.liveRoomG.value[i].set(...(GAINS[s.room?.name]||[1,1]));
+      const b=s.room?.cells||s.room?.box;if(s.room)uniforms.liveSlotOf.value[s.room.id]=i;uniforms.liveRoomZ.value[i]=s.room?s.room.zone:0;uniforms.liveRoomG.value[i].set(...(GAINS[s.room?.name]||[1,1]));
       if(b){zones|=s.room.zone;bx0=Math.min(bx0,b[0]);bz0=Math.min(bz0,b[1]);bx1=Math.max(bx1,b[2]);bz1=Math.max(bz1,b[3]);}
     });
-    // The camera's zone first, then the nearest of the others.
+    // The camera's zones first (nearest first), then the others' by distance.
     const near=(list,max,at)=>list.filter(l=>l.zone&zones).map(l=>({l,d:Math.hypot(at(l)[0]-x,at(l)[1]-z)+(l.zone&here?0:100)})).sort((a,b)=>a.d-b.d).slice(0,max).map(p=>p.l);
     const pts=near(fx.pts,MAX_PTS,p=>[p.p[0],p.p[2]]),lns=near(fx.lns,MAX_LNS,l=>l.mid),wins=near(windows,MAX_WIN,w=>[(w.x0+w.x1)/2,w.z]);
     for(let i=0;i<MAX_PTS;i++){const p=pts[i];
@@ -649,13 +723,14 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
     building=(async()=>{
       await texturesReady(scene);
       do{again=false;const t=performance.now();field=await runSliced(buildField(scene));buildMs=performance.now()-t;}while(again);
+      packRooms(roomTex.image.data);roomTex.needsUpdate=true;
       fx=fixtures(data,field.occ,rooms);activeKey='';activate(...cam);snapshotDoors();upload();building=null;
     })();
     return building;
   }
   return {
     uniforms,get buildMs(){return buildMs;},get regionMs(){return regionMs;},get tris(){return field.tris;},get albedos(){return field.albedos;},dims:DIMS,state,
-    get memory(){return {sdf:N,albedo:AN*4,emit:AN*8,probes:W*H*8*2};},get active(){return activeKey;},
+    get rooms(){return rooms;},get memory(){return {sdf:N,albedo:AN*4,emit:AN*8,probes:W*H*8*2,rooms:DIMS[0]*DIMS[2]*2};},get active(){return activeKey;},
     rebuild:rebuildAll,refresh:rebuildAll,
     // Doors that finished opening or closing: their leaves again in the field, the distances
     // redone round their swing only.
@@ -696,7 +771,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
       rts[next].scissorTest=false;renderer.setRenderTarget(prior);renderer.autoClear=auto;
       cur=next;uniforms.liveProbe.value=rts[cur].texture;
     },
-    dispose(){sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());pass.dispose();quad.geometry.dispose();}
+    dispose(){roomTex.dispose();sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());pass.dispose();quad.geometry.dispose();}
   };
 }
 export const LIVE_GLSL=GLSL;
