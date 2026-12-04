@@ -9,14 +9,19 @@
 // Ningún número se reescribe: todos salen tal cual del código o de house.json.
 //
 // casa.json
-//   {version, marco:{unidades, ejes, origenPlano, puntosPorMetro}, estado, estancias, muros, huecos,
-//    techos, puertas, materiales, luces, objetos}
+//   {version, marco:{unidades, ejes, origenPlano, puntosPorMetro, fuentes, escala}, estado, estancias, muros,
+//    suelos, huecos, techos, puertas, materiales, luces, objetos}
+//   Muros, suelos, huecos y puertas son la fuente de scripts/model_source.py y export_world.py (house.json,
+//   house.bin): se editan aquí y se vuelve a exportar (parte F, motor/muros.mjs).
 //   estado      {id:'estado', uniformes:{...}, luz:{bake, noche, lamparas, tiempoReal}, vista:{ojos, pantallaCompleta}}
 //   estancias   [{id, nombre, caja:[[x0,z0],[x1,z1]], archivo, zonas?:[[[x0,y0,z0],[x1,y1,z1]],...]}]
-//   muros       [{id, tipo:'Tabique'|'Estructura', pt:[[x,y],...], capa?, activo?}]
+//   muros       [{id, tipo:'Tabique'|'Estructura', pt:[[x,y],...], fuente?, capa?, activo?}]   (fuente: sólido del PDF)
+//   suelos      [{id, pt}]                                                   (acabado interior B01)
 //   huecos      [{id, tipo:'ventana'|'balconera', a:pt, b:pt, antepecho?, dintel?, interior?, montantes?}]
 //   techos      [{id, nombre, altura, humedo, pt:[...]}]         (D02, model_source.zones)
-//   puertas     [{id, nombre, type, a, b, ...campos de house.json, activa?}]   (metros)
+//   puertas     [{id, nombre, tipo, ...}]   forma de origen en `pt`: bisagra/fin/angulo/tope?/hoja?/acabado? (door()),
+//               tramo+desde+hasta (M3), marco(+anchoHoja) (E01-E03) o a/b; panel?, de?, activa?; el resto de
+//               claves pasa tal cual a house.json (formato completo en motor/muros.mjs)
 //   materiales  [{id, def, color?, clase?, rugosidad?, metalness?, alias?}]   (referencias, no se re-ajustan)
 //   luces       {lineas, apliques, fosas, fosasEncendidas, terraza}         (house.json tal cual)
 //   objetos     igual que en los archivos de estancia

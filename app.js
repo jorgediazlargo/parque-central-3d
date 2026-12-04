@@ -21,6 +21,7 @@ import {createMirrors} from './mirrors.mjs?v=c517e7a7e7';
 import {applyVertexLight} from './vertex-light.mjs?v=aeaf44f130';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
 import {crearVariantes} from './motor/variantes.mjs?v=ddb0da4cd9';
+import {recortarEstudio} from './motor/muros.mjs?v=361de9e69a';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 let scene,camera,renderer,composer,quality,data,physics,player,doors=[],curtains=[],staticMeshes=[],target=null,fronts={list:[],at:()=>null,step:()=>false};
@@ -44,7 +45,7 @@ const raycaster=new THREE.Raycaster();raycaster.far=2.25;
 // eyes at 1.69 m (an adult 1.80 m tall), 1.20 m or 0.95 m; only the camera moves: collisions are 2D, the floor is flat.
 // Footstep sound and the gentle bob are always on (no menu option since 19/11/2026); the bob still stays off when the
 // system asks for reduced motion. Both are saved with the rest, as before.
-const variants=crearVariantes(await fetch('./datos/variantes.json?v=f5c31f6a79').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
+const variants=crearVariantes(await fetch('./datos/variantes.json?v=b0b05b3203').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
 const settings=variants.ajustes;eye=settings.eye;
 const SUITE_BAKE={a3:'abierto',tabique:'abiertoTabique'};   // house-light.json entries (bake_abierto.py)
 // Luz en tiempo real: ?hora=HH:MM and ?mes=1..12 set its clock (the 15th of the month, local time in Valencia); by default
@@ -1183,18 +1184,8 @@ async function load(){
     const [json,buffer]=await house;
     const progress=window.loadProgress;progress?.stage(.1);
     data=json;
-    // M3 without the partition round it (STUDY): the stubs' colliders go and the fixed panes reach the pillar and the block.
-    // The leaves: full height and STUDY.leafWidth each, centred as before.
-    // The plan's M3 as it came (fixed panes, leaves and stubs) is kept for «Arco del despacho con tabique» (?tabique=1):
-    // the stubs' colliders stay, off unless that option is on (studyScreen), and the old screen gets its own door and panes.
-    {const [z0,z1]=STUDY_SPAN,x=data.fixedStudy[0][0],mid=(z0+z1)/2,w=STUDY.leafWidth;data.fixedStudyArco=data.fixedStudy.map(p=>[...p]);data.fixedStudy=[[x,z0],[x,z1]];
-      for(const c of data.colliders)if(c.name==='Tabique'&&c.poly.every(([px,pz])=>px>3.08&&px<3.20&&(pz>z0-.01&&pz<-9.20||pz>-6.22&&pz<z1+.01)))c.studyWall=c.off=true;
-      for(const c of data.colliders.filter(c=>c.name==='Vidrio fijo estudio'))data.colliders.push({...c,poly:c.poly.map(p=>[...p]),name:'Vidrio fijo estudio arco',off:true});
-      const door=data.doors.find(d=>d.name==='Estudio');
-      if(door)data.doors.push({...door,a:[...door.a],b:[...door.b],name:'Estudio arco',active:false});
-      if(door){door.a=[x,mid-w];door.b=[x,mid+w];door.height=STUDY.height-STUDY.frame;}
-      const panes=data.colliders.filter(c=>c.name==='Vidrio fijo estudio').sort((p,q)=>p.poly[0][1]-q.poly[0][1]);
-      panes.forEach((c,i)=>{const [za,zb]=i?[mid+w,z1]:[z0,mid-w];c.poly=c.poly.map(([px,pz],k)=>[px,pz<(Math.min(...c.poly.map(p=>p[1]))+Math.max(...c.poly.map(p=>p[1])))/2?za:zb]);});}timeOfDay.night=settings.night;await initScene(buffer,bake);progress?.stage(.35);await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);progress?.stage(.5);
+    // M3 without the partition round it, and the plan's M3 kept for ?tabique=1 (motor/muros.mjs).
+    recortarEstudio(data,STUDY,STUDY_SPAN);timeOfDay.night=settings.night;await initScene(buffer,bake);progress?.stage(.35);await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);progress?.stage(.5);
     lightmap.syncTextures();
     // Per-room refinements (rooms/<id>.mjs); a failing module is logged and skipped.
     const rooms=applyRooms({scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,curtains,lighting,timeOfDay});
@@ -1257,4 +1248,5 @@ async function load(){
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }
 }
+if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=eb2fa8a925').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
 load();

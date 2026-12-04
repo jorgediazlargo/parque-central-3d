@@ -17,7 +17,8 @@
   {"id":"luces","etiqueta":"Luces encendidas","control":"checkbox","elemento":"lamps","ajuste":"lamps","url":"luces","defecto":true,"menu":true,"tecla":"L","nota":"solo de día (requiere) y si hay bake sin luces (lightmap.data.dayOff, en app.js); de noche, todas encendidas","urlOtro":true,"oculto":true,"requiere":{"noche":false}},
   {"id":"altura","etiqueta":"Altura de vista","control":"select","elemento":"eye","ajuste":"eye","url":"altura","defecto":1.69,"menu":true,"urlNumero":100,"normalizar":"defecto"},
   {"id":"pantallaCompleta","etiqueta":"Pantalla completa","control":"checkbox","elemento":"fullscreen","ajuste":"fullscreen","url":null,"defecto":true,"menu":true,"tecla":"F","marcado":false},
-  {"id":"recibidor","etiqueta":"Recibidor","control":null,"elemento":null,"ajuste":null,"url":null,"defecto":"cal","menu":false,"nota":"siempre en cal desde el 19/11/2026 (sin casilla ni parámetro); «roble» es el plano"}
+  {"id":"recibidor","etiqueta":"Recibidor","control":null,"elemento":null,"ajuste":null,"url":null,"defecto":"cal","menu":false,"nota":"siempre en cal desde el 19/11/2026 (sin casilla ni parámetro); «roble» es el plano"},
+  {"id":"edicion","etiqueta":"Edición","control":"select","url":"edicion","defecto":"","menu":false}
  ],
  "variantes":[
   {"grupo":"salon","id":"salon-plano","valor":"","etiqueta":"Sin chimenea","url":{"chimenea":"0"},"overrides":[]},
@@ -53,6 +54,7 @@
   {"grupo":"pantallaCompleta","id":"pantalla-completa-si","valor":true,"etiqueta":"Pantalla completa","url":null,"overrides":[]},
   {"grupo":"pantallaCompleta","id":"pantalla-completa-no","valor":false,"etiqueta":"Sin pantalla completa","url":null,"overrides":[{"op":"set","target":"estado.vista.pantallaCompleta","value":false}]},
   {"grupo":"recibidor","id":"recibidor-en-cal","valor":"cal","etiqueta":"Recibidor en cal","url":null,"overrides":[]},
-  {"grupo":"recibidor","id":"recibidor-roble","valor":"roble","etiqueta":"Recibidor en roble (plano)","url":null,"overrides":[{"op":"set","target":"estado.uniformes.recibidorCal","value":0}]}
+  {"grupo":"recibidor","id":"recibidor-roble","valor":"roble","etiqueta":"Recibidor en roble (plano)","url":null,"overrides":[{"op":"set","target":"estado.uniformes.recibidorCal","value":0}]},
+  {"grupo":"edicion","id":"edicion-ninguna","valor":"","etiqueta":"Sin edición","url":null,"overrides":[]}
  ]
 }
