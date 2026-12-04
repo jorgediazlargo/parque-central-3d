@@ -116,7 +116,7 @@ export function validar(datos){
     if(!o.tipo)err.push(`${n}: ${o.id} sin tipo`);
     if(o.ref){const [ruta,nombre]=o.ref.split('#'),src=Object.values(datos).find(x=>x.parametros?.[ruta]);
       if(!src||!(nombre in src.parametros[ruta]))err.push(`${o.id}: ref sin resolver ${o.ref}`);}
-    if(o.material&&!ids.has(o.material)&&!String(o.material).startsWith('local:'))err.push(`${o.id}: material ${o.material} fuera del catálogo`);
+    if(typeof o.material==='string'&&!ids.has(o.material)&&!o.material.startsWith('local:'))err.push(`${o.id}: material ${o.material} fuera del catálogo`);
   }
   const v=datos.variantes;
   if(v){

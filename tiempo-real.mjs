@@ -580,7 +580,13 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
   const passScene=new THREE.Scene();passScene.add(quad);const passCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   for(const rt of rts){renderer.setRenderTarget(rt);renderer.setClearColor(0x000000,0);renderer.clear();}
   renderer.setRenderTarget(null);
-  let frames=0,warm=60,stable=0;
+  // Probes: a running mean of every frame's rays since the last change (blend 1/(n+1)), frozen
+  // once CONVERGED updates are in (≈ 1.5 s at 60 fps; 8 rays per face each, 4 on phones), so a
+  // still camera sees no flicker. A change (hour, lamps, doors, variant, the rooms around the
+  // camera) restarts the mean, counting what the probes hold as SEED samples: no pop.
+  const CONVERGED=96,SEED=8;
+  let frames=0,acc=0;
+  const restart=()=>{acc=Math.min(acc,SEED);};
   // calib: matched to the bake (scripts/tiempo-real.mjs calib, mean luminance of the three salon views):
   // sky ×1.25 at the reference sun (the light the live path leaves out: Cycles' world through the
   // openings, a second sheer bounce), fixtures ×1.35 (the joinery LED strips and the shelf lights,
@@ -590,7 +596,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
     const sun=sunAt(state.month,state.minutes),sky=state.night?{scale:0,color:DAY}:skyFor(sun.alt,sun.az);
     uniforms.liveSky.value.set(...sky.color.map(c=>finite(c*sky.scale*SKY*state.calib)));
     uniforms.liveLamps.value=state.night||state.lamps?state.lampGain:0;uniforms.liveSheer.value=state.night?1:Math.max(.03,finite(sky.scale,10));
-    warm=Math.max(warm,30);stable=0;
+    restart();
     return {sun,sky};
   }
   applySky();
@@ -625,7 +631,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
     const P=PROBE,ix=v=>Math.round((v-P.origin[0])/P.step[0]),iz=v=>Math.round((v-P.origin[2])/P.step[2]);
     const i0=Math.max(0,ix(bx0)-1),i1=Math.min(pnx,ix(bx1)+2),k0=Math.max(0,iz(bz0)-1),k1=Math.min(pnz,iz(bz1)+2);
     rect=[i0*6,k0*pny,(i1-i0)*6,(k1-k0)*pny];
-    warm=Math.max(warm,45);stable=0;
+    restart();
   }
   activate(...cam);
 
@@ -636,7 +642,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
     return moved;};
   snapshotDoors();
   const toVox=(v,a)=>Math.max(0,Math.min(DIMS[a],Math.floor((v-MIN[a])/VOX)));
-  const upload=()=>{sdf.image.data.set(field.sdf);alb.image.data.set(field.albedo);emit.image.data.set(field.emit);sdf.needsUpdate=alb.needsUpdate=emit.needsUpdate=true;warm=Math.max(warm,30);stable=0;};
+  const upload=()=>{sdf.image.data.set(field.sdf);alb.image.data.set(field.albedo);emit.image.data.set(field.emit);sdf.needsUpdate=alb.needsUpdate=emit.needsUpdate=true;restart();};
   let building=null,again=false;
   async function rebuildAll(){
     if(building){again=true;return building;}
@@ -679,16 +685,16 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile}){
       if(position){cam=[position.x,position.z];activate(cam[0],cam[1]);}
       slots.forEach((s,i)=>{if(!s.room)return;s.age++;if(s.age>12&&s.w<1)s.w=Math.min(1,s.w+1/24);uniforms.liveRoomW.value[i]=s.w;});
       slots.forEach((s,i)=>{if(!s.room)uniforms.liveRoomW.value[i]=0;});
-      if(warm<=0&&stable++%4!==0)return;
+      if(acc>=CONVERGED)return;
       const next=1-cur;
       pass.uniforms.prevProbe.value=rts[cur].texture;pass.uniforms.frameSeed.value=frames;
-      pass.uniforms.blend.value=frames<=1?1:warm>0?.18:.06;
+      pass.uniforms.blend.value=1/(++acc);
       const prior=renderer.getRenderTarget(),auto=renderer.autoClear;renderer.autoClear=false;
       // Only the probes round the active area; the others keep older values and are not read.
       rts[next].scissorTest=true;rts[next].scissor.set(...rect);rts[next].viewport.set(0,0,W,H);
       renderer.setRenderTarget(rts[next]);renderer.render(passScene,passCam);
       rts[next].scissorTest=false;renderer.setRenderTarget(prior);renderer.autoClear=auto;
-      cur=next;uniforms.liveProbe.value=rts[cur].texture;if(warm>0)warm--;
+      cur=next;uniforms.liveProbe.value=rts[cur].texture;
     },
     dispose(){sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());pass.dispose();quad.geometry.dispose();}
   };
