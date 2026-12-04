@@ -33,6 +33,9 @@
 // variantes.json
 //   {version, almacen:'parque-preferences', grupos:[{id, etiqueta, control, elemento, ajuste, url, defecto,
 //    menu, requiere?}], variantes:[{id, grupo, valor, etiqueta, url:{param:valor}|null, alias?, overrides}]}
+//   El visor lo lee desde la parte C (motor/variantes.mjs): ordenAlmacen, ordenMenu, menu y, en los grupos, mayusculas,
+//   urlOtro, urlNumero, normalizar, detalle, oculto y marcado (descritos allí). Desde entonces el JSON es la fuente:
+//   extraer-datos.mjs ya no lo reproduce.
 //   override {op:'set', target:'id.ruta.a.campo', value} | {op:'add', target:'archivo:coleccion', value}
 //            | {op:'remove', target:'id'}
 //   Los ids son únicos en todos los archivos y no llevan puntos; la ruta tras el primer punto entra en el objeto.

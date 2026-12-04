@@ -20,6 +20,7 @@ import {createEstudioArco} from './estudio-arco.mjs?v=64afdcfe72';
 import {createMirrors} from './mirrors.mjs?v=c517e7a7e7';
 import {applyVertexLight} from './vertex-light.mjs?v=aeaf44f130';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
+import {crearVariantes} from './motor/variantes.mjs?v=ddb0da4cd9';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 let scene,camera,renderer,composer,quality,data,physics,player,doors=[],curtains=[],staticMeshes=[],target=null,fronts={list:[],at:()=>null,step:()=>false};
@@ -32,65 +33,29 @@ const timeOfDay={night:false,listeners:new Set()},outdoor={};
 const lighting={uniforms:{}};
 let playing=false,ready=false,yaw=.05,pitch=0,velocity=[0,0],keys=new Set(),last=0,walkPhase=0,bobAmount=0,stepDistance=0;
 let touchVector=[0,0],touchLook=null,dragLook=null,audioCtx,noticeTimer,roomTimer,rayTime=0,roomTime=0;
-const mobile=matchMedia('(pointer:coarse)').matches,eyeHeights=[1.69,1.2,.95];
+const mobile=matchMedia('(pointer:coarse)').matches;
 let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
-const settings={sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches,night:false,lamps:true,fullscreen:true,fireplace:'',suiteOpen:'',studyArch:false,studyWall:false,vestidor:'',noKitchenDoor:false,eye:1.69,tiempoReal:false};
-try{const saved=JSON.parse(localStorage.getItem('parque-preferences')||'{}');for(const key of ['night','lamps','fullscreen','fireplace','suiteOpen','studyArch','studyWall','vestidor','noKitchenDoor','eye','tiempoReal'])if(key in saved)settings[key]=saved[key];}catch{}
-// Salón: '' (the plan), 'baja' (the current one) or one of the earlier ones (chimeneas-antiguas.mjs, back on
-// 1/12/2026): 'ancha', 'largaBanco', 'larga', 'corta', 'cortaAbierta', 'baja1', 'baja2'. A saved true (the old checkbox)
-// or an unknown value opens the current one, as before.
-const FIREPLACES=['baja','ancha','largaBanco','larga','corta','cortaAbierta','baja1','baja2'];
-settings.fireplace=FIREPLACES.includes(settings.fireplace)?settings.fireplace:settings.fireplace?'baja':'';
-// ?noche (or ?noche=1) opens at night, ?noche=0 by day, whatever was saved; ?luces=0 by day
-// with the artificial lights off, ?luces with them on.
-{const q=new URLSearchParams(location.search);if(q.get('noche')!==null)settings.night=q.get('noche')!=='0';if(q.get('luces')!==null)settings.lamps=q.get('luces')!=='0';}
-// ?vestidor=piedra opens with the stone and glass vestidor variant, ?vestidor=plano without it.
-// ?abierto=1 opens with the master bedroom open to the bath (suite-abierta.mjs), ?abierto=0 as in the plan.
-// Two lines for the palillería (suite-abierta.mjs LINES, 24/11/2026): ?abierto=1 (or a3) at the end of A3,
-// ?abierto=tabique on the old wall's line. A saved true (the former checkbox) is 'a3'.
-{const q=new URLSearchParams(location.search).get('abierto');if(q!==null)settings.suiteOpen=q==='0'?'':q;}
-settings.suiteOpen=settings.suiteOpen==='tabique'?'tabique':settings.suiteOpen?'a3':'';
+// Menu variants (motor/variantes.mjs, datos/variantes.json): saved preferences ('parque-preferences'), then the URL
+// (?chimenea, ?abierto, ?vestidor, ?arco, ?tabique, ?puertacocina, ?tiempoReal, ?noche, ?luces, ?altura: how each is read is
+// in the JSON), the menu kept as the JSON says, and each change saved and applied by the actions below (variants.conectar).
+// Salón: '' (the plan), 'baja' (the current one) or one of the earlier ones (chimeneas-antiguas.mjs). Dormitorio: '', 'a3' or
+// 'tabique' (suite-abierta.mjs LINES). Vestidor: '' stone and glass (vitrinas.mjs), 'madera', 'maderaTodo'. Altura de vista:
+// eyes at 1.69 m (an adult 1.80 m tall), 1.20 m or 0.95 m; only the camera moves: collisions are 2D, the floor is flat.
+// Footstep sound and the gentle bob are always on (no menu option since 19/11/2026); the bob still stays off when the
+// system asks for reduced motion. Both are saved with the rest, as before.
+const variants=crearVariantes(await fetch('./datos/variantes.json?v=4ddf22132f').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
+const settings=variants.ajustes;eye=settings.eye;
 const SUITE_BAKE={a3:'abierto',tabique:'abiertoTabique'};   // house-light.json entries (bake_abierto.py)
-// ?arco=1 opens with the study in an arch, no glass screen and the bench back (estudio-arco.mjs), ?arco=0 as in the plan.
-{const q=new URLSearchParams(location.search).get('arco');if(q!==null)settings.studyArch=q!=='0';}
-// ?tabique=1 opens with the study's arched screen M3 as it was until 18/11/2026: 3,00 x 2,20 between two plaster
-// stubs of 30 cm under a lintel (the bake's own partition, shown again), ?tabique=0 as in the plan.
-{const q=new URLSearchParams(location.search).get('tabique');if(q!==null)settings.studyWall=q!=='0';}
-// Vestidor (menu, 1/12/2026, Jorge: «recupera vestidor de madera»): '' the stone and glass vestidor (vitrinas.mjs, the house
-// since 19/11), 'madera' the vestidor interior in oak as in the plan (oak floor and oak doors on A4 and A6, as before 19/11),
-// 'maderaTodo' that and, with «Dormitorio abierto al baño», the bedroom's oak over the whole dry vestidor y baño to the
-// vanity's front (z -2,46), as in the open bedroom's v2 (d6693c9, 16/11). ?vestidor=madera / maderatodo / piedra.
-{const q=new URLSearchParams(location.search).get('vestidor');if(q!==null)settings.vestidor=q.toLowerCase()==='madera'?'madera':q.toLowerCase()==='maderatodo'?'maderaTodo':'';}
-if(!['','madera','maderaTodo'].includes(settings.vestidor))settings.vestidor='';
-// ?chimenea=1 (or any other value but 0) opens with the current fireplace, ?chimenea=<variant> (FIREPLACES) with that one, ?chimenea=0 without.
-// ?puertacocina=0 opens with the kitchen's glass screen (M1) taken away, ?puertacocina=1 with it.
-// Luz en tiempo real (menu, tiempo-real.mjs, 3/12/2026): ?tiempoReal=1 opens with it, ?tiempoReal=0 baked. ?hora=HH:MM and
-// ?mes=1..12 set its clock (the 15th of the month, local time in Valencia); by default this month at the present hour.
-{const q=new URLSearchParams(location.search).get('tiempoReal');if(q!==null)settings.tiempoReal=q!=='0';}
+// Luz en tiempo real: ?hora=HH:MM and ?mes=1..12 set its clock (the 15th of the month, local time in Valencia); by default
+// this month at the present hour.
 const liveClock={month:new Date().getMonth()+1,minutes:new Date().getHours()*60+new Date().getMinutes()};
 {const q=new URLSearchParams(location.search),h=q.get('hora')?.match(/^(\d{1,2}):?(\d{2})?$/),m=+q.get('mes');
   if(h)liveClock.minutes=+h[1]*60+(+h[2]||0);if(m>=1&&m<=12)liveClock.month=m;}
-{const q=new URLSearchParams(location.search).get('puertacocina');if(q!==null)settings.noKitchenDoor=q==='0';}
-{const q=new URLSearchParams(location.search).get('chimenea');if(q!==null)settings.fireplace=q==='0'?'':FIREPLACES.find(v=>v.toLowerCase()===q.toLowerCase())||'baja';}
-// Altura de vista (menu): an adult 1.80 m tall (eyes at 1.69 m), or eyes at 1.20 m or 0.95 m (the girls'
-// view). ?altura=120 / ?altura=95 (centimetres of eye height; ?altura=180 the adult) forces it; a value saved
-// before (1.60, the old adult eyes) falls back to the adult. Only the camera moves: collisions are 2D, the floor is flat.
-{const q=new URLSearchParams(location.search).get('altura'),h=q==='180'?1.69:+q/100;if(eyeHeights.includes(h))settings.eye=h;if(!eyeHeights.includes(settings.eye))settings.eye=1.69;eye=settings.eye;}
-const savePreferences=()=>{try{localStorage.setItem('parque-preferences',JSON.stringify(settings));}catch{}};
-// Footstep sound and the gentle bob are always on (no menu option since 19/11/2026); the bob
-// still stays off when the system asks for reduced motion.
-for(const key of ['night','lamps','fullscreen','studyArch','studyWall','noKitchenDoor','tiempoReal']) {
-  $(key).checked=settings[key];$(key).onchange=()=>{settings[key]=$(key).checked;savePreferences();if(key==='night'||key==='lamps')setLight();if(key==='tiempoReal')setLiveLight(settings.tiempoReal);if(key==='suiteOpen')setSuiteOpen(settings.suiteOpen);if(key==='studyArch')setStudyArch(settings.studyArch);if(key==='studyWall')setStudyWall(settings.studyWall);if(key==='noKitchenDoor')setKitchenDoor(!settings.noKitchenDoor);if(key==='fullscreen'&&!settings.fullscreen)screenMode.exit();};
-}
-$('eye').value=String(eye);$('eyeMeta').textContent=eyeMeta();
-$('suiteOpen').value=settings.suiteOpen;
-$('vestidor').value=settings.vestidor;
-$('vestidor').onchange=()=>{settings.vestidor=$('vestidor').value;savePreferences();setVestidor(settings.vestidor);};
-$('suiteOpen').onchange=()=>{settings.suiteOpen=$('suiteOpen').value;savePreferences();setSuiteOpen(settings.suiteOpen);};
-$('fireplace').value=settings.fireplace;
-$('fireplace').onchange=()=>{settings.fireplace=$('fireplace').value;savePreferences();setFireplace(settings.fireplace);};
-$('eye').onchange=()=>{eye=settings.eye=+$('eye').value;savePreferences();if(camera)camera.position.y=eye;$('eyeMeta').textContent=eyeMeta();};
+variants.conectar({noche:()=>setLight(),luces:()=>setLight(),tiempoReal:on=>setLiveLight(on),pantallaCompleta:on=>{if(!on)screenMode.exit();},
+  dormitorio:setSuiteOpen,vestidor:setVestidor,arco:setStudyArch,tabique:setStudyWall,cocinaSinPuerta:off=>setKitchenDoor(!off),salon:setFireplace,
+  altura:h=>{eye=h;if(camera)camera.position.y=eye;$('eyeMeta').textContent=eyeMeta();}});
+$('eyeMeta').textContent=eyeMeta();
 function eyeMeta(){return 'Ojos a '+eye.toFixed(2).replace('.',',')+' m';}
 // Pantalla completa: Entrar fills the screen with the whole page (menu and prompts stay on
 // top) when the option is on, and F switches it while walking. Walking full screen hides the
@@ -116,7 +81,7 @@ for(const type of ['fullscreenchange','webkitfullscreenchange'])document.addEven
 });
 $('night').disabled=$('lamps').disabled=$('fireplace').disabled=$('suiteOpen').disabled=$('studyArch').disabled=$('noKitchenDoor').disabled=$('tiempoReal').disabled=true;  // until the house is lit (load)
 // Luces encendidas: by day only (at night they are all on), once there is a bake without them.
-const syncLampsOption=()=>{$('lamps').closest('label').hidden=settings.night||!lightmap?.data.dayOff;};syncLampsOption();
+const syncLampsOption=()=>{$('lamps').closest('label').hidden=!variants.cumple('luces')||!lightmap?.data.dayOff;};syncLampsOption();
 function notice(text){$('notice').textContent=text;$('notice').classList.add('visible');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').classList.remove('visible'),2600);}
 
 // Terrace soffit (wall shader): pale by day only.
@@ -887,7 +852,7 @@ function setLight(){
     notice(night?'Noche · todas las luces encendidas':mode==='day'?'Día':'Día · luces apagadas');
   }).catch(e=>{
     console.error(e);notice('No se ha podido cambiar la luz.');
-    settings.night=timeOfDay.night;settings.lamps=lightmap.mode!=='dayoff';$('night').checked=settings.night;$('lamps').checked=settings.lamps;savePreferences();
+    variants.fijar('noche',timeOfDay.night);variants.fijar('luces',lightmap.mode!=='dayoff');
   }).finally(syncLampsOption);
   return timeSwitch;
 }
@@ -965,7 +930,7 @@ function setFireplace(variant){
     if(fireplace.polysOf(variant).some(p=>overlaps(player,physics.radius,p))){player=[9.3,-6.9];camera.position.set(player[0],eye,player[1]);}
     fireplace.set(variant);live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     notice(variant?'Salón · '+($('fireplace').selectedOptions[0]?.textContent||'con chimenea'):'Salón según el plano');
-  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el salón.');settings.fireplace=fireplace?.variant||'';$('fireplace').value=settings.fireplace;savePreferences();});
+  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el salón.');variants.fijar('salon',fireplace?.variant||'');});
   return timeSwitch;
 }
 
@@ -979,7 +944,7 @@ function setSuiteOpen(on){
     if(suite.blockedBy(on).some(p=>overlaps(player,physics.radius,p))){player=player[1]>-5.08?[2.6,on?-3.55:-4.55]:[2.6,-6.35];camera.position.set(player[0],eye,player[1]);}
     suite.set(on);studyScreen();await suiteLight();live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     notice(on==='tabique'?'Dormitorio abierto al baño · palillería en la pared':on?'Dormitorio abierto al baño · palillería hasta A3':'Dormitorio según el plano');
-  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el dormitorio.');settings.suiteOpen=suite?.on||'';$('suiteOpen').value=settings.suiteOpen;savePreferences();});
+  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el dormitorio.');variants.fijar('dormitorio',suite?.on||'');});
   return timeSwitch;
 }
 
@@ -1038,7 +1003,7 @@ function setStudyArch(on){
     if(arco.blockedBy(on).some(p=>overlaps(player,physics.radius,p))){player=[3.75,-7.71];camera.position.set(player[0],eye,player[1]);}
     arco.set(on);studyScreen();live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     notice(on?'Estudio en arco':'Estudio según el plano');
-  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el estudio.');settings.studyArch=!!arco?.on;$('studyArch').checked=settings.studyArch;savePreferences();});
+  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el estudio.');variants.fijar('arco',!!arco?.on);});
   return timeSwitch;
 }
 
@@ -1173,9 +1138,9 @@ addEventListener('keydown',e=>{
   if(e.code==='Escape'){pause();return;}if(!playing)return;
   if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','KeyN','KeyF'].includes(e.code))e.preventDefault();
   keys.add(e.code);if(e.code==='KeyE'&&!e.repeat)interact();
-  if(e.code==='KeyN'&&!e.repeat){settings.night=!timeOfDay.night;$('night').checked=settings.night;savePreferences();setLight();}
-  if(e.code==='KeyL'&&!e.repeat&&!settings.night&&lightmap.data.dayOff){settings.lamps=!settings.lamps;$('lamps').checked=settings.lamps;savePreferences();setLight();}
-  if(e.code==='KeyF'&&!e.repeat&&screenMode.supported){settings.fullscreen=!screenMode.on;$('fullscreen').checked=settings.fullscreen;savePreferences();if(settings.fullscreen)screenMode.enter();else screenMode.exit();}
+  if(e.code==='KeyN'&&!e.repeat)variants.poner('noche',!timeOfDay.night);
+  if(e.code==='KeyL'&&!e.repeat&&variants.cumple('luces')&&lightmap.data.dayOff)variants.poner('luces',!settings.lamps);
+  if(e.code==='KeyF'&&!e.repeat&&screenMode.supported){variants.fijar('pantallaCompleta',!screenMode.on);if(settings.fullscreen)screenMode.enter();else screenMode.exit();}
 });
 addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
