@@ -44,7 +44,7 @@ const raycaster=new THREE.Raycaster();raycaster.far=2.25;
 // eyes at 1.69 m (an adult 1.80 m tall), 1.20 m or 0.95 m; only the camera moves: collisions are 2D, the floor is flat.
 // Footstep sound and the gentle bob are always on (no menu option since 19/11/2026); the bob still stays off when the
 // system asks for reduced motion. Both are saved with the rest, as before.
-const variants=crearVariantes(await fetch('./datos/variantes.json?v=4ddf22132f').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
+const variants=crearVariantes(await fetch('./datos/variantes.json?v=f5c31f6a79').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
 const settings=variants.ajustes;eye=settings.eye;
 const SUITE_BAKE={a3:'abierto',tabique:'abiertoTabique'};   // house-light.json entries (bake_abierto.py)
 // Luz en tiempo real: ?hora=HH:MM and ?mes=1..12 set its clock (the 15th of the month, local time in Valencia); by default
