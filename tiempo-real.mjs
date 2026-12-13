@@ -741,7 +741,7 @@ function fieldKey(scene){
 export async function preloadField(){
   if(!globalThis.DecompressionStream)return null;
   try{
-    const r=await fetch('./assets/solar-inicial.bin.gz?v=0498b12d13');
+    const r=await fetch('./assets/solar-inicial.bin.gz?v=5049a697d5');
     if(!r.ok)return null;
     const buffer=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     let offset=0;

@@ -1094,7 +1094,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=6ac6015608').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=67741e1270').then(m=>{
       liveModule=m;
       return mobile||/[?&](editar|edicion|avatar)(=|&|$)/.test(location.search)?null:m.preloadField();
     });
