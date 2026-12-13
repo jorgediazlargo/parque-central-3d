@@ -30,7 +30,7 @@
 //   ops, en orden: ['translate'|'rotateX'|'rotateY'|'rotateZ'|'scale', ...] ['toNonIndexed']
 //     ['computeVertexNormals'] ['deleteAttribute',n] ['atributo',n,valor] (Float32, 1 por vértice)
 //     ['uv','local']         uv de app.js box(): x/-z arriba, -z|x,y en los lados (coordenadas locales)
-//     ['uv','mundo',cx,cy,cz] uv métricas de chimenea.mjs box() (posición local + centro, en doble)
+//     ['uv','mundo',cx,cy,cz] uv métricas (posición local + centro, en doble)
 //     ['uv','caras',grano,k] uv de la hornacina del salón (sobre la posición ya trasladada) / k
 //     ['uv','facetas',grano,k] uv de easedBox (salón) / k
 //     ['uv','escala',k]      uv / k (colchones de ninas.mjs y bedding.mjs)
@@ -40,8 +40,8 @@
 // Tipos
 //   box / panel / extrusion   una pieza (forma caja / plano / extrusion por defecto) o `partes`
 //     (lista de piezas) fundidas en una malla: fusion 'indexada' (mergeGeometries tal cual) | 'plana'
-//     (toNonIndexed antes, como chimenea.mjs y la lámpara del estudio); conservar [atributos] borra
-//     los demás antes de fundir (chimenea.mjs: position, normal, uv, color).
+//     (toNonIndexed antes, como la lámpara del estudio); conservar [atributos] borra
+//     los demás antes de fundir (por ejemplo, position, normal, uv, color).
 //   lampara   como box con fusion 'plana' por defecto, dentro de un Group (pos/rot van al Group).
 //   grupo     hijos: [objetos]
 //   frente    hojas de frentes (vitrinas.mjs, armario de ninas.mjs) sobre los frentes de house.json:
@@ -51,7 +51,7 @@
 //     Variables por frente: w (ancho), a=GAP/2, b=w-GAP/2, y0, y1 (GAP 0,0025 por defecto).
 //   puerta    hojas (y marco de terraza) de una puerta de casa.json / house.json, como app.js leaf():
 //     el objeto es la puerta, o {puerta: id | objeto}. estilo: estudio | espejo | vidrio | terraza |
-//     cocina | roble (por defecto, el que app.js deduce de name, glass y finish). Devuelve un Group con
+//     roble (por defecto, el que app.js deduce de name, glass y finish). Devuelve un Group con
 //     las hojas sin colocar (userData.hojas; placeDoor las mueve) y el marco (userData.marco).
 //   glb       {url, malla: true (la primera) | nombre, aislar (fuera de su padre, transformación
 //     a cero), envolver: nombre de un Group que la contiene, material, gris:{ao?} (COLOR_0 a gris)}
@@ -218,11 +218,11 @@ function frente(o,ctx){
 
 // app.js leaf(): una hoja de `ancho` de la puerta `door` (casa.json / house.json; app.js le pasa su objeto
 // de puerta, que acaba en userData.door de cada malla). M = medidas de la mampara del estudio (app.js STUDY).
-const MAMPARA={stile:.026,depth:.045,rails:[.78,1.87],height:2.55,side:.11};
+const MAMPARA={stile:.026,depth:.045,rails:[.78,1.87]};
 export function estiloPuerta(d){
   const name=d.name??d.nombre;
-  return d.estilo||(d.glass&&(name==='Estudio'||name==='Estudio arco')?'estudio':d.finish==='mirror'?'espejo':
-    !d.glass?'roble':name?.startsWith('Terraza')?'terraza':name==='Cocina'?'cocina':'vidrio');
+  return d.estilo||(d.glass&&name==='Estudio'?'estudio':d.finish==='mirror'?'espejo':
+    !d.glass?'roble':name?.startsWith('Terraza')?'terraza':'vidrio');
 }
 export function hojaPuerta(door,width,ctx){
   const {THREE,mats}=ctx,height=door.height,group=new THREE.Group(),estilo=estiloPuerta(door);
@@ -231,26 +231,25 @@ export function hojaPuerta(door,width,ctx){
     const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);o.castShadow=mat!==mats.glass;o.receiveShadow=true;group.add(o);return o;
   };
   if(estilo==='estudio'){
-    const {stile,depth,rails,side}={...MAMPARA,...door.mampara},frame=mats.studyFrame;
+    const {stile,depth,rails}={...MAMPARA,...door.mampara},frame=mats.studyFrame;
     box(width-.02,height-.02,.010,width/2,height/2,0,mats.glass);
     for(const x of [stile/2,width-stile/2])box(stile,height,depth,x,height/2,0,frame);
-    for(const y of [.015,...rails,(door.mampara?.height??MAMPARA.height)-side,height-.015].filter(y=>y<=height-.015))box(width,.032,depth,width/2,y,0,frame);
+    for(const y of [.015,...rails,height-.015].filter(y=>y<=height-.015))box(width,.032,depth,width/2,y,0,frame);
   }else if(estilo==='espejo'){
     box(width-.03,height-.03,.012,width/2,height/2,0,mats.mirrorLeaf);
     for(const x of [.008,width-.008])box(.024,height,.032,x,height/2,0,mats.bronze);
     for(const y of [.01,height-.01])box(width,.02,.032,width/2,y,0,mats.bronze);
   }else if(estilo!=='roble'){
     box(width-.035,height-.035,.014,width/2,height/2,0,mats.glass);
-    const terrace=estilo==='terraza',kitchen=estilo==='cocina';
+    const terrace=estilo==='terraza';
     const room=terrace&&door.b[0]<door.a[0]?-1:1;
     const profile=(w,h,x,y,depth=.035)=>{
       if(!terrace)return box(w,h,depth,x,y,0,mats.bronze);
       box(w,h,depth/2,x,y,room*depth/4,mats.ral9001);box(w,h,depth/2,x,y,-room*depth/4,mats.facadeGold);
     };
     for(const x of [.012,width-.012])profile(terrace?.05:.024,height,x,height/2);
-    for(const y of terrace?[.025,height-.025]:kitchen?[.012,height-.012,1.01,1.13]:[.012,height-.012,.73,height-.40])profile(width,terrace?.05:.020,width/2,y,.034);
-    if(kitchen)for(const x of [.13,.25,width-.25,width-.13])box(.02,height,.024,x,height/2,0,mats.bronze);
-    if(!kitchen)for(const side of [-1,1]){
+    for(const y of terrace?[.025,height-.025]:[.012,height-.012,.73,height-.40])profile(width,terrace?.05:.020,width/2,y,.034);
+    for(const side of [-1,1]){
       if(door.type==='slide'){box(.014,.29,.012,Math.max(.06,width-.075),1.02,side*.022,mats.bronze);continue;}
       if(terrace){box(.022,.16,.02,width-.03,1.05,side*.04,side*room>0?mats.ral9001:mats.facadeGold);continue;}
       box(.014,.29,.018,Math.max(.06,width-.075),1.02,side*.06,mats.bronze);
@@ -269,7 +268,6 @@ export function hojaPuerta(door,width,ctx){
   }
   const hit=box(width,height,.055,width/2,height/2,0,new THREE.MeshBasicMaterial({visible:false}));
   hit.userData.door=door;group.traverse(o=>{if(o.isMesh)o.userData.door=door;});
-  if(estilo==='cocina')group.traverse(o=>{if(o.material===mats.bronze)o.material=mats.screenCopper;});
   return group;
 }
 // app.js setupDoors: el marco fijo de 0,10 de las terrazas (door.frame), bicolor, ya colocado.

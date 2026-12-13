@@ -26,8 +26,9 @@
 // pedestals become oak ones, slim under the top and flaring to the floor; and the
 // small stone cylinder in the middle becomes the wide, low taupe bowl of the render.
 
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e1f2bea0bd';
-import DATOS from '../datos/salon-comedor.json?v=bdc9f8bebb' with {type:'json'};
+import {oliveTree,treeAt} from '../olivo.mjs?v=3acefffeba';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=6973cb3da3';
+import DATOS from '../datos/salon-comedor.json?v=dd6b2cc5ea' with {type:'json'};
 
 // All measures in datos/salon-comedor.json (parametros of this module), world metres:
 //   CHAIRS     seat centres of the six exported chairs (measured from house.bin) and which side their back
@@ -47,6 +48,14 @@ export async function apply(ctx){
   // The cove wash of the raised ceiling is now shared (lightmap.mjs upCoves).
   // Drop the exported chairs (cushions, backs, legs); the table stays.
   const boxes=CHAIRS.map(([x,z,s])=>[[x-.32,-.1,z-.26],[x+.32,1.0,z+.26]]);
+  // Remove using the original drawing so the outer edge is not left behind.
+  for(const [i,[x,z,side]] of CHAIRS.entries()){
+    if(i===1)continue;
+    const dx=x-(side<0?11.403:12.233);
+    boxes[i][0][0]-=dx;boxes[i][1][0]-=dx;
+    const name='Comedor '+(side<0?'oeste ':'este ')+(i%3)+' ';
+    for(const c of ctx.data.colliders)if(c.name.startsWith(name))for(const p of c.poly)p[0]+=dx;
+  }
   ctx.removeExported({material:['fabric','dark'],box:boxes});
 
   // Same upholstery as the salon armchairs, as in renders 2 and 2a: the heathered taupe
@@ -96,10 +105,13 @@ export async function apply(ctx){
   for(const [x,z] of PEDESTALS){decal(x,z,.62,.62,.5);decal(x,z,.44,.44,.55);}
   decal(BOWL.x,BOWL.z,BOWL.foot*3.2,BOWL.foot*3.2,.5,TOP.y1+.0012);
   decal((TABLE.x0+TABLE.x1)/2,(TABLE.z0+TABLE.z1)/2,(TABLE.x1-TABLE.x0)*1.25,(TABLE.z1-TABLE.z0)*1.1,.34);
+  decal(...treeAt,.49,.49,.48);
+  decal(...treeAt,.29,.29,.72);
   const shadow=new THREE.Mesh(merge(THREE,decals.map(g=>[g,null]),['position','uv','color']),new THREE.MeshBasicMaterial({map:shadowTexture(THREE),color:'#1c140d',vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,toneMapped:true}));
   shadow.renderOrder=-1;shadow.name='comedor:sombra';ctx.group.add(shadow);
 
   table(ctx);
+  oliveTree(ctx);
 }
 
 // Table: the exported slab, drum pedestals and bowl go; a racetrack top with a crisp
@@ -188,12 +200,22 @@ function table(ctx){
 // veneer map has a bold cathedral figure; the render's top shows fine straight grain,
 // so the figure is blended toward its local mean (a blurred mip of the same map).
 function oakMaterial(ctx){
-  const m=ctx.cloneMaterial(ctx.mats.wood);m.color.set(OAK);m.roughness=.5;m.normalScale.set(.6,.6);
+  const m=ctx.cloneMaterial(ctx.mats.wood);m.color.set(OAK);m.roughness=.37;m.normalScale.set(.6,.6);
   const prev=m.onBeforeCompile,key=m.customProgramCacheKey();
   m.onBeforeCompile=function(shader,renderer){
     prev.call(this,shader,renderer);
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       diffuseColor.rgb=mix(diffuse*texture2D(map,vMapUv,5.0).rgb,diffuseColor.rgb,${FIGURE.toFixed(2)});`);
+  };
+  const finish=m.onBeforeCompile;
+  m.onBeforeCompile=function(sh,r){
+    finish.call(this,sh,r);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>',`
+      if(houseWorld.y>.759){
+        float distBowl=length(houseWorld.xz-vec2(${BOWL.x},${BOWL.z}));
+        outgoingLight*=.45+.55*smoothstep(.075,.205,distBowl);
+      }
+      #include <opaque_fragment>`);
   };
   m.customProgramCacheKey=()=>key+'-comedorOak';
   return m;

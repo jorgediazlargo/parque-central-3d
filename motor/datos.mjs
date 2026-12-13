@@ -33,7 +33,7 @@
 //         horneado (malla de house.bin: solo se puede ocultar/recortar sin rehornear; caja = huella xz)
 //         recorte  (triángulos exportados dentro de `cajas` [[x0,y0,z0,x1,y1,z1]] que se ocultan; activo)
 //         codigo   (pieza que hoy construye `modulo` en código; `ref` apunta a sus parámetros)
-//         chimenea | palilleria | arco | vitrinas (piezas de variante con su módulo actual)
+//         vitrinas (frentes de vidrio del vestidor)
 //   ref: 'ruta#NOMBRE' -> parametros[ruta][NOMBRE]
 // variantes.json
 //   {version, almacen:'parque-preferences', grupos:[{id, etiqueta, control, elemento, ajuste, url, defecto,
@@ -46,8 +46,8 @@
 //   Los ids son únicos en todos los archivos y no llevan puntos; la ruta tras el primer punto entra en el objeto.
 
 export const PLANO={origen:[106.5,619.85],puntosPorMetro:51.53901216893343};
-export const ARCHIVOS=['casa','salon','salon-comedor','salon-chimenea','suite','suite-bano','suite-vestidor','suite-abierta',
-  'estudio','estudio-juegos','estudio-arco','ninas','cocina','instalaciones'];
+export const ARCHIVOS=['casa','salon','salon-comedor','suite','suite-bano','suite-vestidor',
+  'estudio','estudio-juegos','ninas','cocina','instalaciones'];
 const COLECCIONES=['estancias','muros','huecos','techos','puertas','materiales','objetos'];
 
 // Puntos del plano a metros [x, z], como export_world.point (redondeo a 5 decimales).
@@ -69,13 +69,13 @@ export function indice(datos){
 }
 
 // Variantes activas: {grupo: valor} o lista de ids; los grupos no dados toman su `defecto`; un grupo
-// cuyo `requiere` no se cumple vuelve a su defecto (como studyScreen con ?tabique=1). Devuelve una
+// cuyo `requiere` no se cumple vuelve a su valor inactivo o al defecto. Devuelve una
 // copia: los datos de entrada no cambian. Mismo resultado para la misma entrada (orden de los grupos).
 export function elegidas(variantes,activas={}){
   const pedido=Array.isArray(activas)?Object.fromEntries(activas.map(id=>{const v=variantes.variantes.find(v=>v.id===id);
     if(!v)throw Error('Variante desconocida: '+id);return [v.grupo,v.valor];})):activas;
   const valor={};for(const g of variantes.grupos)valor[g.id]=g.id in pedido?pedido[g.id]:g.defecto;
-  for(const g of variantes.grupos)if(g.requiere&&!Object.entries(g.requiere).every(([k,v])=>valor[k]===v))valor[g.id]=g.defecto;
+  for(const g of variantes.grupos)if(g.requiere&&!Object.entries(g.requiere).every(([k,v])=>valor[k]===v))valor[g.id]=g.inactivo??g.defecto;
   return variantes.grupos.map(g=>{const v=variantes.variantes.find(v=>v.grupo===g.id&&v.valor===valor[g.id]);
     if(!v)throw Error(`Grupo ${g.id}: valor desconocido ${JSON.stringify(valor[g.id])}`);return v;});
 }

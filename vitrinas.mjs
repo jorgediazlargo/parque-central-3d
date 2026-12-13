@@ -1,48 +1,66 @@
-// Vestidor en piedra y vitrinas: the owner's variant of 25/10/2026, not in the proyecto de
-// ejecución; since 19/11/2026 the house (app.js calls set(true)); from 1/12/2026 the menu «Vestidor» can turn it
-// off again (Madera: the plan's oak floor and oak doors, set(false)).
-// - Floor: the vestidor interior and its passage take the porcelain of the rest of the
-//   house (and of the suite vestidor) instead of oak (app.js, floor shader, uniform
-//   vestidorStone; this module only flips it).
+// Piedra y vitrinas. Se conserva el herraje original en cada hoja.
 // - Vestidor interior: the clothes wall A4 (six doors) and the shoe cabinet A6 (two) get
 //   bronze-framed glass leaves like the suite's A1-A3 (proyecto.py door(glass=True):
 //   2.6 cm frame, pane in the middle of the leaf), keeping their Formani pulls; the linen
 //   cupboard and the heat-pump door (A5) stay oak, so what is shown is clothes and shoes.
-// The oak leaves are moved, with their baked light, into meshes of their own (by front
-// id) and hidden while the option is on; the glass leaves carry the same front ids, so
-// fronts.mjs opens them with their pulls. Nothing to bake: the bake never sees the
-// fronts (bake_house.py), so the interiors are already lit as if open.
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
+import {GLAZED,THICKNESS as T,GAP,setback,glassBack,glassFront} from './armarios.mjs?v=382b5a6f13';
 
-export const GLAZED=[29,30,33,34,35,36,40,41];   // front ids (proyecto.py build order)
-const T=.019,GAP=.0025,FRAME=.026;   // proyecto.py: leaf thickness, joint, glass frame
+export {GLAZED};
+const FRAME=.026;   // proyecto.py: glass frame
 
-export function createVitrinas(THREE,{data,staticMeshes,scene,mats,cloneMaterial,lightObject,lighting,floor}){
+// Section of the 26 mm bronze extrusion. Walk around its outside, the
+// two eased edges and the thin glazing seals, meeting at mitres. A single
+// closed section avoids coincident faces at each corner of the assembly.
+function profile(THREE,w,h){
+  // inset, depth from the cabinet, relative brightness of the next face
+  const rows=[
+    [0,.0007,.78],[0,T-.0009,1.24],[.00028,T-.00027,1.24],[.0009,T,1],
+    [FRAME-.002,T,1.32],[FRAME-.0013,T-.00029,1.1],[FRAME-.001,T-.001,.82],
+    [FRAME-.001,glassFront+.0017,.38],[FRAME+.00025,glassFront+.0017,.26],
+    [FRAME+.0013,glassFront+.0005,.24],[FRAME+.0013,glassFront,.24],
+    [FRAME,glassFront,.24],[FRAME,glassBack,.24],[FRAME+.0013,glassBack,.24],
+    [FRAME+.0013,glassBack-.0005,.26],[FRAME-.001,glassBack-.0017,.75],
+    [FRAME-.001,.0007,1.15],[FRAME-.0017,0,.92],[.0007,0,1.12]
+  ];
+  const pos=[],rgb=[],index=[],corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  for(let i=0;i<rows.length;i++){
+    const row=rows[i],next=rows[(i+1)%rows.length],v=row[2];
+    for(let j=0;j<4;j++){
+      const a=pos.length/3;
+      for(const [d,z] of [row,next])for(const [sx,sy] of [corners[j],corners[(j+1)%4]]){
+        pos.push(sx*(w/2-d),sy*(h/2-d),z);rgb.push(v,v,v);
+      }
+      index.push(a,a+1,a+2,a+2,a+1,a+3);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  g.setIndex(index);g.computeVertexNormals();return g;
+}
+
+export function createVitrinas(THREE,{data,staticMeshes,scene,mats,cloneMaterial,lightObject,lighting}){
   const glazed=new Set(GLAZED);
   // Oak leaves: split out of every mesh holding front triangles (fronts.mjs frontId).
-  const oak=[];
   for(const mesh of [...staticMeshes]){
     const geo=mesh.geometry,ids=geo.getAttribute('frontId');
     if(!ids||mesh.userData.front||mesh.userData.exported?.material!=='wood')continue;
-    const index=geo.index,n=index?index.count:ids.count,keep=[],hit=[];
+    // The heat-pump door (A5) stays oak. Move just its bevel on the hinge
+    // edge, leaving its lightmap UVs and the other end of the door intact.
+    const oak=data.fronts[39],p=geo.attributes.position;
+    if(oak?.label==='Armario'){
+      const edge=oak.pivot[1],offset=setback(oak.id);
+      for(let i=0;i<ids.count;i++)if(ids.getX(i)===oak.id&&p.getZ(i)>edge-.005)
+        p.setZ(i,p.getZ(i)-offset);
+      p.needsUpdate=true;
+    }
+    const index=geo.index,n=index?index.count:ids.count,keep=[];
     for(let i=0;i<n;i+=3){
       const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2;
-      (glazed.has(ids.getX(a))?hit:keep).push(a,b,c);
+      if(!glazed.has(ids.getX(a)))keep.push(a,b,c);
     }
-    if(!hit.length)continue;
-    const part=new THREE.BufferGeometry();
-    for(const [name,attr] of Object.entries(geo.attributes)){
-      const size=attr.itemSize,src=attr.isInterleavedBufferAttribute?attr.data.array:attr.array;
-      const stride=attr.isInterleavedBufferAttribute?attr.data.stride:size,offset=attr.isInterleavedBufferAttribute?attr.offset:0;
-      const array=new src.constructor(hit.length*size);
-      for(let i=0;i<hit.length;i++)for(let k=0;k<size;k++)array[i*size+k]=src[hit[i]*stride+offset+k];
-      part.setAttribute(name,new THREE.BufferAttribute(array,size,attr.normalized));
-    }
-    part.computeBoundingSphere();geo.setIndex(new THREE.BufferAttribute(new Uint32Array(keep),1));
-    const piece=new THREE.Mesh(part,cloneMaterial(mesh.material));
-    piece.castShadow=mesh.castShadow;piece.receiveShadow=mesh.receiveShadow;piece.renderOrder=mesh.renderOrder;
-    piece.userData.exported={...mesh.userData.exported,split:'vitrinas'};
-    scene.add(piece);staticMeshes.push(piece);oak.push(piece.material);
+    if(keep.length!==n)geo.setIndex(keep);
   }
 
   // Glass leaves, in world space, over the same span as the oak ones.
@@ -50,32 +68,21 @@ export function createVitrinas(THREE,{data,staticMeshes,scene,mats,cloneMaterial
   for(const f of data.fronts.filter(f=>glazed.has(f.id))){
     const P=new THREE.Vector3(f.pivot[0],0,f.pivot[1]),E=new THREE.Vector3(f.edge[0],0,f.edge[1]);
     const along=E.clone().sub(P),w=along.length();along.normalize();
-    const out=new THREE.Vector3(f.out[0],0,f.out[1]),turn=Math.atan2(-along.z,along.x);
-    const [y0,y1]=f.y,a=GAP/2,b=w-GAP/2;
-    // s along the leaf from the hinge, t outwards from the carcass front, y up.
-    const box=(list,s0,s1,t0,t1,z0,z1)=>{
-      const g=new THREE.BoxGeometry(s1-s0,z1-z0,t1-t0);g.rotateY(turn);
-      const c=P.clone().addScaledVector(along,(s0+s1)/2).addScaledVector(out,(t0+t1)/2);
-      g.translate(c.x,(z0+z1)/2,c.z);
+    const out=new THREE.Vector3(f.out[0],0,f.out[1]),turn=Math.atan2(...f.out);
+    const [y0,y1]=f.y,a=GAP/2+setback(f.id),b=w-GAP/2;
+    const add=(list,g,depth)=>{
+      const c=P.clone().addScaledVector(along,(a+b)/2).addScaledVector(out,depth);
+      g.rotateY(turn).translate(c.x,(y0+y1)/2,c.z);
       g.setAttribute('frontId',new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(f.id),1));
       list.push(g);
     };
-    for(const s of [a,b-FRAME])box(frames,s,s+FRAME,0,T,y0,y1);
-    for(const z of [y0,y1-FRAME])box(frames,a+FRAME,b-FRAME,0,T,z,z+FRAME);
-    box(panes,a+FRAME,b-FRAME,T*.4,T*.6,y0+FRAME,y1-FRAME);
+    add(frames,profile(THREE,b-a,y1-y0),0);
+    add(panes,new THREE.BoxGeometry(b-a-2*FRAME,y1-y0-2*FRAME,glassFront-glassBack),T/2);
   }
-  const leaves=[];
   for(const [list,material,shadow] of [[frames,mats.bronze,true],[panes,mats.glass,false]]){
     const mesh=new THREE.Mesh(mergeGeometries(list),cloneMaterial(material));
+    if(list===frames)mesh.material.vertexColors=true;
     mesh.name='Vitrinas vestidor interior';mesh.castShadow=shadow;mesh.receiveShadow=true;
-    lightObject(mesh,lighting);scene.add(mesh);staticMeshes.push(mesh);leaves.push(mesh.material);
+    lightObject(mesh,lighting);scene.add(mesh);staticMeshes.push(mesh);
   }
-
-  const state={on:false,set(on){
-    state.on=on;floor.value=on?1:0;
-    for(const m of oak)m.visible=!on;
-    for(const m of leaves)m.visible=on;
-  }};
-  state.set(false);
-  return state;
 }

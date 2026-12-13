@@ -1,3 +1,7 @@
+import {paint,artTexture} from './arte.mjs?v=ea3764a72f';
+import {noise2} from '../cloth-maps.mjs?v=13691be8ab';
+import {turnedClay,sprig,mitredFrame} from './ornamentos.mjs?v=81ddd621df';
+import {tejido} from '../tejido.mjs?v=325531cedf';
 // Room module: salon. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/salon.json).
@@ -28,9 +32,13 @@
 
 // Measures, cloths and the pieces built from data: datos/salon.json (parametros of this module; the shelved
 // recess and the sofa glb as objects built by motor/construir.mjs). sofa.glb's ?v= there changes with every rebuild.
-import {construir,valor} from '../motor/construir.mjs?v=567444adc1';
-import DATOS from '../datos/salon.json?v=4a5386b1ad' with {type:'json'};
+import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
+import DATOS from '../datos/salon.json?v=bdfeb7609f' with {type:'json'};
 const P=DATOS.parametros['rooms/salon.mjs'],OBJ=Object.fromEntries(DATOS.objetos.map(o=>[o.id,o]));
+export const modelURLs=[OBJ['glb-sofa'].url];
+export const textureURLs=['./assets/textures/lino.webp','./assets/textures/travertino-fino.webp',
+  './assets/polyhaven/white_oak_veneer/white_oak_veneer_diff_1k.webp',
+  ...['detail','nor_gl'].map(kind=>`./assets/polyhaven/poly_wool_herringbone/poly_wool_herringbone_${kind}_1k.webp`)];
 // Data pieces whose numbers construir.mjs takes as they are (extrusion profile and options, a part's own
 // vars): their expressions resolved here over the object's vars (a part's vars in order, each seeing the last).
 function resolver(o,vars){
@@ -43,15 +51,7 @@ function resolver(o,vars){
   return out;
 }
 
-// Seeded value noise, smooth enough for fabric pulls.
-function noise2(seed){
-  const h=(x,y)=>{let n=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(seed,2147483647)|0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;};
-  return (x,y)=>{
-    const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
-    const a=h(xi,yi),b=h(xi+1,yi),c=h(xi,yi+1),d=h(xi+1,yi+1);
-    return (a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v-.5;
-  };
-}
+
 
 // Rounded rectangle outline in plan (x, z), corners of radius rc.
 function rrect(x0,z0,x1,z1,rc=.045,step=.11,seg=4){
@@ -258,41 +258,32 @@ function contactShadow(T,{x0,z0,x1,z1,y,draw,core=.72,halo=.28,ppm=200,layers=nu
   return mesh;
 }
 
-// Original line composition (not a copy of the render's artwork): a fan of hand-drawn
-// concentric arcs rising from the lower right, ink on raw cream canvas.
-function artCanvas(T,W,H){
-  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
-  const n=noise2(77);
-  // Canvas grain and a faint wash, on the cream ground #ddd1bc (written as pixels: a
-  // fillRect read back with getImageData waits for the GPU, ~0.5 s while shaders compile).
-  const img=new ImageData(W,H);
-  for(let i=0;i<img.data.length;i+=4){img.data[i]=0xdd;img.data[i+1]=0xd1;img.data[i+2]=0xbc;img.data[i+3]=255;}
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,v=6*n(x/40,y/40)+4*((x*7+y*13)%5-2)/2+3*Math.sin(y*.9);img.data[i]+=v;img.data[i+1]+=v;img.data[i+2]+=v*.9;}
-  g.putImageData(img,0,0);
-  g.strokeStyle='#1d1915';g.lineCap='round';
-  const cx=W*1.0,cy=H*1.0;
-  for(let r=W*.40,k=0;r<W*1.08;r+=W*.017,k++){
-    g.beginPath();g.lineWidth=W*(.0062+.0018*Math.sin(k*1.7));g.globalAlpha=.9+.1*Math.sin(k*.9);
-    for(let j=0;j<=240;j++){
-      const a=Math.PI+j/240*Math.PI/2,rr=r*(1+.012*n(j/30,k*.7)+.006*Math.sin(a*23+k));
-      const x=cx+rr*Math.cos(a),y=cy+rr*1.02*Math.sin(a);
-      if(!j)g.moveTo(x,y);else g.lineTo(x,y);
-    }
-    g.stroke();
-  }
-  g.globalAlpha=1;
-  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;
+let picture;
+export function preloadArt(){
+  const {z0,z1,y0,y1}=P.CUADRO;
+  picture??=paint('salon',1280,Math.round(1280*(y1-y0)/(z1-z0)));
 }
-function painting(T,ctx){
+async function painting(T,ctx){
   const {z0,z1,y0,y1,x,depth,fw}=P.CUADRO,g=new T.Group();g.name='salon:cuadro';
-  const frame=new T.MeshStandardMaterial({color:'#6b5240',roughness:.62});
-  const canvas=new T.MeshStandardMaterial({map:artCanvas(T,1024,Math.round(1024*(y1-y0)/(z1-z0))),roughness:.96});
   const W=z1-z0,H=y1-y0,cz=(z0+z1)/2,cy=(y0+y1)/2;
+  const veneer=await ctx.loadTexture('./assets/polyhaven/white_oak_veneer/white_oak_veneer_diff_1k.webp');
+  const frame=new T.MeshStandardMaterial({map:veneer,color:'#906b4f',vertexColors:true,roughness:.52});
+  preloadArt();
+  const print=await artTexture(T,picture);
+  const canvas=new T.MeshStandardMaterial({map:print,bumpMap:print,bumpScale:-.00032,roughness:.92});
+  canvas.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      vec2 margin=min(vMapUv,1.-vMapUv)*vec2(${(W-2*fw).toFixed(4)},${(H-2*fw).toFixed(4)});
+      vec2 linen=vMapUv*vec2(727.,791.);
+      vec2 yarn=cos(linen*6.283)*(1.-smoothstep(vec2(.12),vec2(.6),fwidth(linen)));
+      diffuseColor.rgb*=(1.+.045*(yarn.x+yarn.y))*(1.-.33*exp(-145.*min(margin.x,margin.y)));
+    `);
+  };
+  canvas.customProgramCacheKey=()=> 'lienzo-lino';
   const face=new T.Mesh(new T.PlaneGeometry(W-2*fw,H-2*fw),canvas);face.rotation.y=Math.PI/2;face.position.set(x+depth-.006,cy,cz);g.add(face);
-  // Frame bars and the back board (so the canvas is not see-through at grazing angles), one mesh.
-  const fb=new Builder(T),box=(dx,h,w,xx,yy,zz)=>fb.add(new T.BoxGeometry(dx,h,w).translate(xx,yy,zz));
-  box(depth,fw,W,x+depth/2,y1-fw/2,cz);box(depth,fw,W,x+depth/2,y0+fw/2,cz);
-  box(depth,H-2*fw,fw,x+depth/2,cy,z0+fw/2);box(depth,H-2*fw,fw,x+depth/2,cy,z1-fw/2);box(.004,H,W,x+.002,cy,cz);
+  const fb=new Builder(T);
+  fb.add(mitredFrame(T,P.CUADRO));
+  fb.add(new T.BoxGeometry(.004,H-2*fw,W-2*fw).translate(x+.002,cy,cz),.64);
   g.add(new T.Mesh(fb.build(),frame));
   ctx.lightRuntimeObject(g);return g;
 }
@@ -343,8 +334,14 @@ export const ARMCHAIR_WEAVE=P.ARMCHAIR_WEAVE;
 
 export async function upholstery(ctx,source,{color,tile,detail,normal,mottle=.05,slub=.04,mottleF=[16,16],slubF=[9,170],specular=.25,sheen=.45,key,cloth='curly_teddy_natural',pattern=null}){
   const T=ctx.THREE,m=ctx.cloneMaterial(source),dir=`./assets/polyhaven/${cloth}/${cloth}_`;
-  const [map,nor]=await Promise.all([ctx.loadTexture(dir+'detail_1k.webp',{srgb:false}),ctx.loadTexture(dir+'nor_gl_1k.webp',{srgb:false})]);
+  const flax=['chairs','dining'].includes(key);
+  const [map,nor]=await Promise.all([ctx.loadTexture(flax?'./assets/textures/lino.webp':dir+'detail_1k.webp',{srgb:false}),ctx.loadTexture(dir+'nor_gl_1k.webp',{srgb:false})]);
   for(const t of [map,nor])t.repeat.set(1/tile,1/tile);
+  if(flax){
+    map.wrapS=map.wrapT=T.MirroredRepeatWrapping;
+    map.repeat.setScalar(1/.26);map.anisotropy=8;
+    detail=key==='chairs'?1.45:1.22;if(key==='dining')normal=.26;
+  }
   m.map=map;m.normalMap=nor;m.normalScale.setScalar(normal);m.vertexColors=true;m.color.set(color);
   m.specularIntensity=specular;m.sheen=sheen;m.sheenRoughness=.9;m.roughness=.96;
   const prior=m.onBeforeCompile;
@@ -356,6 +353,10 @@ export async function upholstery(ctx,source,{color,tile,detail,normal,mottle=.05
       .replace('#include <color_fragment>',`#include <color_fragment>
       {vec2 mo=vUv*vec2(${mottleF.map(v=>v.toFixed(1))}),sl=vUv*vec2(${slubF.map(v=>v.toFixed(1))});
       float fm=1.0-smoothstep(.35,1.2,max(fwidth(mo).x,fwidth(mo).y)),fs=1.0-smoothstep(.35,1.2,max(fwidth(sl).x,fwidth(sl).y));
+      vec2 yarn=vUv*vec2(215.,290.);
+      float tuft=(salonVN(yarn)+salonVN(vec2(yarn.x*.75,yarn.y*1.16)+6.1)-1.);
+      float pile=1.-smoothstep(.72,2.,max(fwidth(yarn).x,fwidth(yarn).y));
+      diffuseColor.rgb*=1.+tuft*pile*${key==='sofa'?'.245':'.385'};
       float mot=(salonVN(mo)+.5*salonVN(mo*2.3+7.1))/1.5-.5,sb=salonVN(sl)-.5;
       diffuseColor.rgb*=1.0+${mottle.toFixed(3)}*mot*fm+${slub.toFixed(3)}*sb*fs;}`);
     if(pattern){
@@ -466,17 +467,19 @@ async function coffeeTable(ctx){
     +ctx.removeExported({material:'dark',region:'salon',box:[[6.40,-.01,-7.45],[7.25,.355,-6.05]]});
   // Books and bowl onto the new top (2 cm higher), with the block 10 cm east; the books
   // 12 cm south so they do not overhang its north edge.
-  const lift=(pieces,dx,dz)=>{for(const m of pieces){m.position.set(dx,M.y1-.37,dz);m.updateMatrix();m.updateMatrixWorld(true);}return pieces.length;};
+  const lift=(pieces,dx,dz,bottom=.37)=>{for(const m of pieces){m.position.set(dx,M.y1-bottom,dz);m.updateMatrix();m.updateMatrixWorld(true);}return pieces.length;};
   const books=[[6.45,.36,-7.35],[6.95,.47,-7.0]];
   lift([...ctx.splitExported({material:'white',region:'salon',box:books}),...ctx.splitExported({material:'dark',region:'salon',box:books})],.10,.12);
-  lift(ctx.splitExported({material:'stone',region:'salon',box:[[6.8,.36,-6.95],[7.15,.43,-6.6]]}),.10,.06);
-  const map=await ctx.loadTexture('./assets/textures/travertine.webp?v=2bc29d0cfa');
+  lift(ctx.splitExported({material:'stone',region:'salon',box:[[6.8,.36,-6.95],[7.15,.43,-6.6]]}),.10,.06,.372);
+  const map=await ctx.loadTexture('./assets/textures/travertino-fino.webp');
+  map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.anisotropy=8;
   // B03's stone is a soft tan with fine level striations: the vein map stretched along the
   // block (1,10 m by 0,40 m per tile) and its contrast halved round its mean.
-  const m=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.0004,color:'#e6d6c4',roughness:.6});
+  const m=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.00125,color:'#f4f4f5',roughness:.435});
   m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#ifdef USE_MAP
     vec4 sampledDiffuseColor=texture2D(map,vMapUv);
-    sampledDiffuseColor.rgb=mix(vec3(.739,.648,.513),sampledDiffuseColor.rgb,.5);
+    sampledDiffuseColor.rgb=mix(vec3(.739,.648,.513),sampledDiffuseColor.rgb,1.42);
+    sampledDiffuseColor.rgb=max(sampledDiffuseColor.rgb,vec3(.035));
     diffuseColor*=sampledDiffuseColor;
   #endif`);};
   m.customProgramCacheKey=()=>'salon-travertino';
@@ -516,7 +519,18 @@ function nicheLedShader(m,uniform){
       ${comps.map(([lo,hi])=>`{float inside=step(${(lo-.002).toFixed(3)},lpWorld.y)*step(lpWorld.y,${(hi+.002).toFixed(3)})*step(lpWorld.x,${(N.x1+.02).toFixed(3)});
         vec3 s=vec3(${xs},${hi.toFixed(3)},clamp(lpWorld.z,${zs[0]},${zs[1]}));vec3 l=s-lpWorld;float d=max(length(l),.05);l/=d;
         float ce=max(dot(-l,emit),0.0);nE+=inside*max(dot(nN,l),0.0)*ce/(d*d*4.0+.08);}`).join('\n      ')}
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*nE*nicheLed*vec3(1.0,.70,.42);}`);
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*nE*nicheLed*vec3(1.0,.70,.42);
+      // The room irradiance grid cannot resolve the recess. Shade only
+      // the wood in the last few centimetres of each inside corner.
+      ${m.name==='salon baldas roble'?`
+        float back=lpWorld.x-${(N.x0+L).toFixed(3)};
+        float side=min(lpWorld.z-(${(N.z0+L).toFixed(3)}),${(N.z1-L).toFixed(3)}-lpWorld.z);
+        float shelf=1.;
+        ${N.shelfBottoms.map(b=>`shelf=min(shelf,abs(lpWorld.y-${(b+N.shelf/2).toFixed(4)})-${(N.shelf/2).toFixed(4)});`).join('\n')}
+        float join=(1.-abs(nN.x))*exp(-max(0.,back)*23.)+
+          (1.-abs(nN.z))*exp(-max(0.,side)*24.)+(1.-abs(nN.y))*exp(-max(0.,shelf)*32.);
+        reflectedLight.indirectDiffuse*=max(.44,1.-.275*join);
+      `:''}}`);
   };
   m.customProgramCacheKey=()=>(priorKey?priorKey():'')+'|niche-led';
   return m;
@@ -536,7 +550,7 @@ async function shelvedNiche(ctx){
   oak.normalScale.setScalar(.45);oak.name='salon baldas roble';
   const merge=list=>{
     const flat=list.map(g=>g.index?g.toNonIndexed():g),out=new T.BufferGeometry();
-    for(const name of ['position','normal','uv']){
+    for(const name of Object.keys(flat[0].attributes)){
       const size=flat[0].getAttribute(name).itemSize,total=flat.reduce((n,g)=>n+g.getAttribute(name).count,0),arr=new Float32Array(total*size);
       let o=0;for(const g of flat){arr.set(g.getAttribute(name).array,o);o+=g.getAttribute(name).array.length;}
       out.setAttribute(name,new T.BufferAttribute(arr,size));
@@ -557,30 +571,83 @@ async function shelvedNiche(ctx){
   // bud vase on the middle shelf (all from the data), with an olive sprig (here).
   for(const o of D.piezas.libros)props.push(hacer(o));
   const vase=hacer(D.piezas.jarron);props.push(vase);
-  const [vx,vy,vz]=D.piezas.jarron.pos;
-  {let r=11;const rnd=()=>{r=(r*16807)%2147483647;return r/2147483647;};
-    const stems=[],leaves=[],top=new T.Vector3(vx,vy+.17,vz);
-    for(const [h,dx,dz] of [[.2,-.02,-.08],[.17,.01,.05],[.12,-.03,-.02]]){
-      const b=new T.Vector3(vx+dx,vy+.17+h,vz+dz),m=top.clone().lerp(b,.5).add(new T.Vector3(dx*.3,.01,dz*.5));
-      const curve=new T.QuadraticBezierCurve3(top,m,b);stems.push(new T.TubeGeometry(curve,8,.0022,4,false));
-      for(let i=0;i<12;i++){
-        const t=.2+.8*i/12,p=curve.getPoint(t),side=i%2?1:-1;
-        // Olive leaves: narrow lanceolate, 4–6 cm, grey-green, paired along the stem.
-        const lg=new T.PlaneGeometry(.011,.05+.012*rnd(),1,2);
-        {const pp=lg.getAttribute('position');for(let k=0;k<pp.count;k++){const yy=pp.getY(k);pp.setX(k,pp.getX(k)*(1-Math.abs(yy)/.03));}}
-        lg.translate(0,.026,0);lg.rotateZ(side*(.55+rnd()*.35));lg.rotateY(rnd()*Math.PI*2);lg.translate(p.x,p.y,p.z);leaves.push(lg);
-      }
-    }
-    props.push(new T.Mesh(merge(stems),new T.MeshStandardMaterial({color:'#5e5243',roughness:.9})));
-    props.push(new T.Mesh(merge(leaves),new T.MeshStandardMaterial({color:'#7d8264',roughness:.75,side:T.DoubleSide})));
-  }
+  vase.geometry.dispose();
+  vase.geometry=turnedClay(T,D.piezas.jarron.puntos);
+  vase.material.vertexColors=true;
+  props.push(...sprig(T,D.piezas.jarron.pos,merge));
   for(const o of props){o.traverse(m=>{if(m.isMesh){nicheLedShader(m.material,led);m.castShadow=m.receiveShadow=true;}});root.add(o);}
   // Soft contact shadows under the objects.
   dctx.texturas={mancha:radialBlob(T)};
   for(const o of D.piezas.sombras)root.add(hacer(o));
   ctx.group.add(root);ctx.lightRuntimeObject(root);
-  ctx.onTimeOfDay(night=>{led.value=night?2.4:1.2;stripMat.color.setRGB(1.0,.78,.52).multiplyScalar(night?2.2:1.4);});
+  // Interpret the undetailed niche strip as part of the living-room cove.
+  // Three clones the Basic material when resolving the profile.
+  let power=1;
+  function illuminate(){
+    led.value=(ctx.night?2.4:1.2)*power;
+    root.children[1].traverse(m=>{
+      if(m.isMesh&&m.material.isMeshBasicMaterial)
+        m.material.color.setRGB(1,.78,.52).multiplyScalar(.085+power*(ctx.night?2.115:1.315));
+    });
+  }
+  root.userData.setPower=value=>{power=value;illuminate();};
+  ctx.onTimeOfDay(illuminate);
   return root;
+}
+
+// The GLB contains the simulated foam, upholstery and sewn cushions.
+// Green on unshaded vertices identifies independent panels. Convert to
+// reflectance before the same mesh goes into the visibility pass and Three.
+function tailored(T,mesh){
+  const g=mesh.geometry,{position,color}=g.attributes;
+  const {SZ,CX,PL}=P.SOFA, smooth=T.MathUtils.smoothstep;
+  const rgb=new Float32Array(position.count*3);
+  const tones=[[1,.984,.96],[.82,.74,.625],[.99,.972,.93],[.91,.891,.842]];
+  for(let i=0;i<position.count;i++){
+    const value=color.getX(i),panel=value>.999?Math.round(color.getY(i)*10):10;
+    const cushion=panel>=5&&panel<=8;
+    const y=position.getY(i);
+    // The seat contact stored in the cloth also extended through the back,
+    // even on the aisle side. Keep it only where the blocks actually meet.
+    const rear=smooth(position.getZ(i)-SZ,-.18,-.086);
+    const end=smooth(position.getX(i)-CX,-.09,-.032);
+    const rim=1-.12*Math.exp(-Math.max(0,y-PL)/.016);
+    const c=cushion?(.55+.45*smooth(y,.413,.493)):T.MathUtils.lerp(value,rim,Math.max(rear,end));
+    const tint=cushion?tones[panel-5]:[1,1,1];
+    if(cushion)position.setY(i,y-.009*(1-T.MathUtils.smoothstep(y,.43,.61)));
+    for(let k=0;k<3;k++)rgb[3*i+k]=c*tint[k];
+  }
+  g.setAttribute('color',new T.BufferAttribute(rgb,3));
+}
+
+// The original rear supports intersect the new thicker seat, leaving
+// exposed, disconnected ends. Bend continuous tubes around its perimeter.
+function chairFrames(ctx){
+  const T=ctx.THREE,frame=new Builder(T);
+  ctx.removeExported({material:'dark',region:'salon',box:[[8.2,0,-7.55],[9.2,.82,-5.65]]});
+  for(const side of ['norte','sur']){
+    const poly=ctx.data.colliders.find(c=>c.name==='Butaca salon '+side+' asiento tapizado')?.poly;
+    const back=ctx.data.colliders.find(c=>c.name==='Butaca salon '+side+' respaldo tapizado')?.poly;
+    if(!poly||!back)continue;
+    const cx=poly.reduce((s,p)=>s+p[0],0)/poly.length,cz=poly.reduce((s,p)=>s+p[1],0)/poly.length;
+    const yaw=Math.atan2(back.reduce((s,p)=>s+p[1]-cz,0),back.reduce((s,p)=>s+p[0]-cx,0));
+    const local=(u,y,v)=>new T.Vector3(cx+u*Math.cos(yaw)-v*Math.sin(yaw),y,cz+v*Math.cos(yaw)+u*Math.sin(yaw));
+    const tube=points=>frame.add(new T.TubeGeometry(new T.CatmullRomCurve3(points),18,.015,12,false));
+    for(const hand of [-1,1]){
+      const foot=(x,y,z)=>local(x,y,z*hand);
+      tube([foot(-.292,.012,.29),foot(-.24,.238,.243),foot(-.21,.268,.209)]);
+      tube([foot(.34,.012,.29),foot(.298,.196,.253),foot(.305,.264,.239),
+        foot(.33,.365,.238),foot(.33,.482,.238),foot(.316,.65,.225),foot(.307,.723,.214)]);
+      tube([foot(-.24,.226,.237),foot(.035,.222,.237),foot(.276,.227,.237),foot(.305,.242,.241)]);
+      for(const x of [-.292,.34]){
+        const p=foot(x,.017,.29);
+        frame.add(new T.CylinderGeometry(.016,.016,.013,12).translate(p.x,p.y,p.z));
+      }
+    }
+  }
+  const metal=new T.MeshStandardMaterial({color:'#50473f',metalness:.39,roughness:.32});
+  const m=new T.Mesh(frame.build(),metal);m.name='salon:bastidores';
+  m.castShadow=m.receiveShadow=true;ctx.group.add(m);ctx.lightRuntimeObject(m);
 }
 
 export async function apply(ctx){
@@ -590,12 +657,14 @@ export async function apply(ctx){
   // on a thin oak plinth: a deep back block from the plinth to 0.80 m (it also covers the baked
   // shadow of the old back cushions on the wall) and one thick
   // seat block (no separate base or loose cushions) with a large rounded edge and
-  // piping on the top seam. The back ends flush with the seat at the south end and stops
+  // a soft fabric return. The back ends flush with the seat at the south end and stops
   // short of it at the north end, where the seat runs on with a rounded end. Smooth
   // ivory cotton-linen instead of bouclé; only knife-edge throw pillows are loose.
-  // The upholstery itself comes from sofa.glb (Ronda 9, see the header).
+  // The upholstery itself comes from sofa-lino.glb, finished by scripts/caida.py.
   const removed=ctx.removeExported({material:'linen',region:'salon',box:[[5.2,0,-8.4],[8.4,1.2,-4.7]]});
-  const linen=await upholstery(ctx,ctx.mats.linen,{...P.SOFA_WEAVE,key:'sofa'});
+  const linen=await tejido(ctx,new T.MeshPhysicalMaterial({color:P.SOFA_WEAVE.color,vertexColors:true,
+    sheen:.42,sheenColor:'#f0e2d2',sheenRoughness:.76,roughness:.93,side:T.DoubleSide}),'tapiz',1,{strength:.88,relief:.57});
+  linen.defines={...linen.defines,SOFA_LINEN:1};
   const {BX,FX,NZ,SZ,CX,CZ,PL,PI}=P.SOFA;
   // Ronda 9: blocks and pillows simulated as sewn cloth in Blender (scripts/sofa_blender.py),
   // already in world metres; fabric UVs in metres from the unsimulated cloth. COLOR_0 is
@@ -603,6 +672,7 @@ export async function apply(ctx){
   // as grey stains): the contact-occlusion pass and the probes do the rest.
   // The glb's first mesh, out of its scene, COLOR_0 to grey, in the linen, in a Group (datos/salon.json glb-sofa).
   const sofaGroup=await construir(OBJ['glb-sofa'],{THREE:T,mats:{'local:sofa':linen},loadModel:ctx.loadModel});
+  tailored(T,sofaGroup.children[0]);
   group.add(sofaGroup);
   // Thin oak plinth set back 2.5 cm from the upholstery (the exported one goes).
   const removedPlinth=ctx.removeExported({material:'wood',region:'salon',box:[[5.24,-.01,-8.3],[8.3,.095,-4.74]]});
@@ -613,7 +683,11 @@ export async function apply(ctx){
   // plinth fell back to the outdoor sky and sun and glowed. It samples the probes
   // 30 cm up and in front of its face instead, where the room light is valid.
   {const m=plinthMesh.material,prior=m.onBeforeCompile,key=m.customProgramCacheKey.bind(m);
-    m.onBeforeCompile=(sh,r)=>{prior.call(m,sh,r);sh.vertexShader=sh.vertexShader.replace('lpWorld=(modelMatrix*lpw).xyz;}','lpWorld=(modelMatrix*lpw).xyz;lpWorld.y=max(lpWorld.y,.34);}');};
+    m.onBeforeCompile=(sh,r)=>{
+      prior.call(m,sh,r);
+      sh.uniforms.probeStrength.value=.74;
+      sh.fragmentShader=sh.fragmentShader.replace(/lpWorld\+lpNormalW\*\.1(?=[,)])/g,'vec3(lpWorld.x,.34,lpWorld.z)+lpNormalW*.30');
+    };
     m.customProgramCacheKey=()=>key()+'|salon-plinth';}
 
   // ---- Armchairs (B01): seat shell, box seat cushion and curved back roll. ----
@@ -623,7 +697,7 @@ export async function apply(ctx){
   // renders 1 and 2: same mean colour within 2–4 levels and the same weave contrast).
   // The dining chairs (rooms/comedor.mjs) take the same fabric, as in renders 2 and 2a.
   const removedChairs=ctx.removeExported({material:'fabric',region:'salon',box:[[8.2,.2,-7.55],[9.2,1.0,-5.65]]});
-  const weave=await upholstery(ctx,ctx.mats.fabric,{...ARMCHAIR_WEAVE,key:'chairs',pattern:{texture:leafJacquard(T),tile:.14,k:1.25}});
+  const weave=await upholstery(ctx,ctx.mats.fabric,{...ARMCHAIR_WEAVE,key:'chairs',pattern:{texture:leafJacquard(T),tile:.17,k:.57}});
   const chairs=new Builder(T);
   const poly=name=>ctx.data.colliders.find(c=>c.name===name)?.poly;
   const smooth=(p,count)=>new T.CatmullRomCurve3(p.map(([x,z])=>new T.Vector3(x,0,z)),true,'centripetal').getSpacedPoints(count).slice(0,count).map(v=>[v.x,v.z]);
@@ -667,12 +741,11 @@ export async function apply(ctx){
   await coffeeTable(ctx);
 
   // ---- Contact shadows on the rug / floor. ----
-  // Ronda 7: soft occlusion from the set-back plinth outwards (about 0.6 at the plinth,
-  // half that at the upholstery edge, gone 20 cm out), not a black slab.
-  group.add(contactShadow(T,{x0:5.1,z0:-8.55,x1:8.8,z1:-4.25,y:.0125,layers:[[.24,.16,.13],[.09,.22,.06],[.03,.28,.025],[.008,.34,.006]],draw:(g,p,grow)=>{
+  // Narrow penumbra under the rail. The floor lightmap already holds the broad shadow.
+  group.add(contactShadow(T,{x0:5.1,z0:-8.55,x1:8.8,z1:-4.25,y:.0125,layers:[[.18,.10,.085],[.075,.15,.035],[.025,.22,.016],[.008,.32,.005]],draw:(g,p,grow)=>{
     for(const [x0,z0,x1,z1] of plinthBoxes){const [a,b]=p(x0,z0),[c,d]=p(x1,z1);g.fillRect(a-grow,b-grow,c-a+2*grow,d-b+2*grow);}
   }}));
-  group.add(contactShadow(T,{x0:7.8,z0:-7.95,x1:9.6,z1:-5.25,y:.0125,core:.4,halo:.34,draw:(g,p,grow)=>{
+  group.add(contactShadow(T,{x0:7.8,z0:-7.95,x1:9.6,z1:-5.25,y:.0125,core:.14,halo:.21,draw:(g,p,grow)=>{
     for(const side of ['norte','sur']){
       const s=poly(`Butaca salon ${side} asiento tapizado`);if(!s)continue;
       g.beginPath();s.forEach(([x,z],i)=>{const [a,b]=p(x,z);i?g.lineTo(a,b):g.moveTo(a,b);});g.closePath();g.fill();
@@ -683,11 +756,12 @@ export async function apply(ctx){
   // wire along the coves; in render 1 the strip is hidden and only its warm wash shows.
   // This room's lines glow amber, a few times the ceiling, not a burnt line.
   const leds=ctx.splitExported({material:'led',region:'salon',box:[[5.15,2.2,-8.75],[10.1,2.5,-3.66]]});
-  for(const m of leds){m.material.emissive.set('#ffbe86');m.material.emissiveIntensity=1.6;m.material.color.set('#f3d6b0');}
+  for(const m of leds){m.material.emissive.set('#d3b798');m.material.emissiveIntensity=.36;m.material.color.set('#f3d6b0');}
   // ---- Painting (secondary): larger canvas over the plaster/oak junction, dark lines. ----
   const removedArt=ctx.removeExported({material:'art',region:'salon',box:[[5.15,.6,-7.7],[5.3,2.1,-6.7]]})
     +ctx.removeExported({material:'wood',region:'salon',box:[[5.18,.7,-7.6],[5.22,2.0,-6.78]]});
-  group.add(painting(T,ctx));
+  group.add(await painting(T,ctx));
+  chairFrames(ctx);
   console.info(`[rooms/salon] painting replaced (${removedArt})`);
   console.info(`[rooms/salon] plinth ${removedPlinth}, leds ${leds.length}`);
   console.info(`[rooms/salon] sofa rebuilt (${removed} exported triangles), armchairs rebuilt (${removedChairs})`);

@@ -1,18 +1,14 @@
+import {paint,artTexture} from './arte.mjs?v=ea3764a72f';
 // Room module: ninas. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/ninas.json).
-import {construir,valor} from '../motor/construir.mjs?v=567444adc1';
+import {tejido} from '../tejido.mjs?v=325531cedf';
+import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
 import DATOS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
 //
-// Render 7: two 200 × 90 B01 beds dressed like the master bed (bedding.mjs): a
-// fitted sheet on a mattress, a washed-linen duvet with a turned-down head and
-// rolled edges hanging close to the light greige upholstered base (left visible
-// below the hem), soft diagonal folds and vertex occlusion in creases and drops,
-// and two rectangular linen cushions with pinched corners (sage behind, sand lumbar
-// in front). The exported soft mattress cloth, pillow and round cushions are
-// dropped; the exported base and headboards stay with their baked light. Also:
-// greige linen bedside drums on the B01 centres and the glazed, framed watercolour
-// print of the render.
+// Render 7 and B01. Each bed has its own cloth drop, pressure-inflated cushions,
+// edge piping and vertex AO. See scripts/camas-ninas.py. The padded base and the
+// wall are the plan's originals, the arch-shaped headboards aren't in B01.
 
 // Measures and pieces in datos/ninas.json (parametros['rooms/ninas.mjs'], objetos): edit there and
 // reload. Beds (B01 'Cama secundaria 1/2'): head at the east wall (HEAD_X), BED_L long towards -x,
@@ -32,102 +28,6 @@ function pieza(ctx,id,mats,extra={}){
   return construir(o,{THREE:ctx.THREE,mats:all,cloneMaterial:ctx.cloneMaterial,frentes:ctx.data?.fronts,vars:v});
 }
 
-// Seeded value noise, smooth enough for folds (as bedding.mjs).
-function noise2(seed){
-  const h=(x,y)=>{let n=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(seed,2147483647)|0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;};
-  return (x,y)=>{
-    const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
-    const a=h(xi,yi),b=h(xi+1,yi),c=h(xi,yi+1),d=h(xi+1,yi+1);
-    return (a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v-.5;
-  };
-}
-
-// Cloth space: s along the bed from the headboard, t across from its centre (m).
-// The cloth lies on the top rectangle and rolls over its edges with radius r, then
-// hangs, with vertical folds in the hanging part (bedding.mjs drape, mirrored: the
-// head is at +x here). It carries a vertex occlusion term: the probes only light
-// the cloth at room scale, so crease valleys, the inside of the hanging folds and
-// the lower part of the drop (facing the base and the floor) are darkened here.
-function drape(THREE,cz,{s0,s1,t0,t1,top,height,r,fold,flare=[0,0],seed,res=.025,tile=.6,shade=null,ao=[.26,.22],cavity=45}){
-  const n=noise2(seed),ns=Math.ceil((s1-s0)/res),nt=Math.ceil((t1-t0)/res);
-  const pos=[],uv=[],index=[],occ=[];
-  for(let i=0;i<=ns;i++)for(let j=0;j<=nt;j++){
-    const s=s0+(s1-s0)*i/ns,t=t0+(t1-t0)*j/nt;
-    const cs=Math.max(top.s0,Math.min(top.s1,s)),ct=Math.max(-top.w,Math.min(top.w,t));
-    let ds=s-cs,dt=t-ct,d=Math.hypot(ds,dt);
-    const hem=Math.max(Math.abs(ds),Math.abs(dt));if(d>hem)d=hem+(d-hem)*.3;
-    let y=height(cs,ct),off=0,drop=0,o=shade?shade(cs,ct):1;
-    if(d>1e-6){
-      const dl=Math.hypot(ds,dt);ds/=dl;dt/=dl;
-      const ws=ds*ds,wt=dt*dt,rr=r[0]*ws+(typeof r[1]==='function'?r[1](cs):r[1])*wt,th=d/rr;
-      if(th<Math.PI/2){off=rr*Math.sin(th);drop=rr*(1-Math.cos(th));}
-      else{const hanging=d-rr*Math.PI/2;off=rr+hanging*(flare[0]*ws+flare[1]*wt);drop=rr+hanging;}
-      const hanging=Math.max(0,d-rr*Math.PI/2),hang=Math.min(1,hanging/.10);
-      const along=-ds*t+dt*s,wave=.5+.5*Math.sin(along*19+n(along*5,hanging*3)*5);
-      off+=(fold[0]*ws+fold[1]*wt)*hang*wave*(.5+n(along*2.3,1.7));
-      const low=Math.min(1,hanging/.16);
-      o*=(1-ao[0]*low*low*(3-2*low))*(1-ao[1]*hang*(1-wave))*(1-.10*Math.sin(Math.min(th,Math.PI/2)));
-    }else ds=dt=0;
-    const sx=cs+ds*off,tz=ct+dt*off,wob=d>1e-6?0:.003*n(s*9,t*9);
-    pos.push(HEAD_X-sx,y-drop+wob,cz+tz);uv.push(s/tile,t/tile);occ.push(o);
-  }
-  // Mirrored in x: this winding keeps the normals outwards (up on the top).
-  for(let i=0;i<ns;i++)for(let j=0;j<nt;j++){
-    const a=i*(nt+1)+j,b=a+nt+1;index.push(a,b,a+1,b,b+1,a+1);
-  }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  g.setIndex(index);g.computeVertexNormals();
-  // Cavity: how far the ring of neighbours 5 cm away sits above the vertex along
-  // its normal (valleys darken, ridges catch a little more light).
-  const P=g.getAttribute('position').array,Nm=g.getAttribute('normal').array,W=nt+1,K=2,col=new Float32Array(P.length);
-  for(let i=0;i<=ns;i++)for(let j=0;j<=nt;j++){
-    const v=i*W+j;let ax=0,ay=0,az=0;
-    for(const [di,dj] of [[K,0],[-K,0],[0,K],[0,-K]]){
-      const q=(Math.max(0,Math.min(ns,i+di))*W+Math.max(0,Math.min(nt,j+dj)))*3;ax+=P[q];ay+=P[q+1];az+=P[q+2];
-    }
-    const cav=((ax/4-P[v*3])*Nm[v*3]+(ay/4-P[v*3+1])*Nm[v*3+1]+(az/4-P[v*3+2])*Nm[v*3+2])*cavity;
-    const c=occ[v]*(1-Math.max(-.06,Math.min(.36,cav)));
-    col[v*3]=col[v*3+1]=col[v*3+2]=c;
-  }
-  g.setAttribute('color',new THREE.BufferAttribute(col,3));
-  return g;
-}
-
-// Rectangular linen cushion: square-ish outline pinched at the corners, full belly,
-// radial creases gathering at the corners, a flat seam all round.
-function cushion(THREE,W,H,T,seed,mat,seam){
-  const g=new THREE.Group(),n=noise2(seed),nu=36,nv=26;
-  const rim=(u,v)=>[u*W/2*(1-.05*(1-v*v)),v*H/2*(1-.07*(1-u*u))];
-  for(const side of [1,-1]){
-    const pos=[],uv=[],index=[],col=[];
-    for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){
-      const u=-1+2*i/nu,v=-1+2*j/nv,[x,y]=rim(u,v),edge=Math.max(Math.abs(u),Math.abs(v));
-      let t=T/2*Math.pow(Math.max(0,1-Math.abs(u)**4),.40)*Math.pow(Math.max(0,1-Math.abs(v)**4),.40);
-      const ang=Math.atan2(v,u);
-      t*=(1+.08*(-v))*(1-.16*edge**4*(.5+.5*Math.sin(ang*13+seed)))*(1+.06*n(u*3+side*5,v*3))*(1+.03*n(u*9,v*7+side));
-      pos.push(x,y,side*t);uv.push(x/.45+seed*.13,y/.45);
-      // Occlusion where the belly thins to the seam and in the corner gathers.
-      const c=(1-.34*edge**6)*(1-.12*edge**3*(.5+.5*Math.sin(ang*13+seed)));col.push(c,c,c);
-    }
-    for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){
-      const a=i*(nv+1)+j,b=a+nv+1;
-      if(side>0)index.push(a,b,a+1,b,b+1,a+1);else index.push(a,a+1,b,b,a+1,b+1);
-    }
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
-    geo.setIndex(index);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,mat));
-  }
-  const pts=[];
-  for(let k=0;k<=160;k++){
-    const a=k/160*Math.PI*2,c=Math.cos(a),s=Math.sin(a),m=Math.max(Math.abs(c),Math.abs(s));
-    const [x,y]=rim(c/m,s/m);pts.push(new THREE.Vector3(x,y,0));
-  }
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,true),160,.0035,6,true),seam));
-  return g;
-}
-
 // Soft occlusion on the floor (rug) round a rectangular footprint: half-size hx, hz
 // (m), blurred over `soft` m outside it.
 function rectShadow(THREE,x,z,hx,hz,soft,alpha){
@@ -139,60 +39,50 @@ function rectShadow(THREE,x,z,hx,hz,soft,alpha){
   m.rotation.x=-Math.PI/2;m.position.set(x,.0135,z);m.renderOrder=1;return m;
 }
 
-function bed(ctx,{cz,seed},m){
+const models={
+  51: new URL('../assets/rooms/camas/ninas-51.glb?v=ad53c083fc',import.meta.url).href,
+  67: new URL('../assets/rooms/camas/ninas-67.glb?v=287540740b',import.meta.url).href
+};
+
+export const modelURLs=Object.values(models);
+
+// Sew a narrow cord along the turned-down cuff. At each UV row the cloth
+// simulation exported both sides of the filled edge. Follow its upper surface.
+function sewnEdge(T,geo){
+  const {uv,position}=geo.attributes,rows=new Map();
+  let end=-Infinity;
+  for(let i=0;i<uv.count;i++)end=Math.max(end,uv.getX(i));
+  for(let i=0;i<uv.count;i++){
+    if(uv.getX(i)!==end)continue;
+    const v=uv.getY(i),p=new T.Vector3().fromBufferAttribute(position,i);
+    if(!rows.has(v)||p.y>rows.get(v).y)rows.set(v,p);
+  }
+  const path=[...rows.entries()].sort((a,b)=>a[0]-b[0]).map(([,p])=>p);
+  const g=new T.TubeGeometry(new T.CatmullRomCurve3(path),path.length*2,.0014,6,false);
+  return new T.Mesh(g,new T.MeshStandardMaterial({color:'#d6c6b7',roughness:.9}));
+}
+
+async function bed(ctx,{cz,seed},m){
   const {THREE}=ctx,group=new THREE.Group();
-  // Recessed plinth (the upholstered base reads as standing on the floor) and the mattress.
   group.add(pieza(ctx,'ninas-cama-zocalo',m,{cz}));
   group.add(pieza(ctx,'ninas-cama-colchon',m,{cz}));
 
-  // Duvet: lofty in the middle, lower to its edges, a few soft folds running in
-  // from the sides (ridges that ride over the edge roll), rolled over the sides and
-  // hanging close to them down to the top of the upholstered base, which stays
-  // visible below as in render 7.
-  let rs=seed*7919;const rnd=()=>{rs=(Math.imul(rs,1664525)+1013904223)>>>0;return rs/4294967296;};
-  const ridges=[];
-  for(let k=0;k<8;k++){
-    const side=k%2?1:-1,a=(rnd()<.5?-1:1)*(.45+rnd()*.6);   // diagonally in from the side edge
-    ridges.push({s:.85+rnd()*1.05,t:side*WH,ds:Math.sin(a),dt:-side*Math.cos(a),len:.25+rnd()*.45,
-      amp:.012+rnd()*.012,w:.04+rnd()*.035});
-  }
-  const ridge=(s,t)=>{
-    let h=0;
-    for(const q of ridges){
-      const ps=s-q.s,pt=t-q.t,al=ps*q.ds+pt*q.dt,cr=-ps*q.dt+pt*q.ds;
-      if(al<-.15||al>q.len)continue;
-      const tap=al<0?Math.exp(-((al/.06)**2)):Math.pow(1-al/q.len,1.4);
-      h+=q.amp*tap*Math.exp(-(cr*cr)/(q.w*q.w));
-    }
-    return h;
-  };
-  const dn=noise2(seed),dTop={s0:.50,s1:BED_L-.03,w:WH-.035};
-  const duvetH=(s,t)=>{
-    const e=Math.min(s-dTop.s0,dTop.s1-s,dTop.w-Math.abs(t));
-    return TOP+.014+.05*(1-Math.exp(-Math.max(0,e)/.12))+.016*dn(s*1.5+t*.6,t*3.4)+.010*dn(s*3.2+t,t*4.5)+.005*dn(s*9,t*9)+ridge(s,t);
-  };
-  const R=.068,folds=[.010,.011];
-  const cuff={s0:.51,s1:.79,w:WH-.035};
-  // The turned-down band shades the duvet just past its cut edge.
-  const under=s=>s<cuff.s1?.78:1-.24*Math.exp(-(s-cuff.s1)/.03);
-  group.add(new THREE.Mesh(drape(THREE,cz,{s0:dTop.s0,s1:BED_L+.24,t0:-WH-.215,t1:WH+.215,top:dTop,height:duvetH,
-    r:[.065,R],fold:folds,flare:[.05,.03],seed,res:.022,shade:(s,t)=>under(s)}),m.duvet));
-  // Turned-down head of the duvet: a thick band folded back over itself, wrapping
-  // the head edge in a soft roll, its cut hem standing 2 cm proud of the duvet.
-  const settle=s=>Math.min(1,(cuff.s1-s)/.018);
-  const lift=s=>.008+.016*settle(s)+.014*Math.exp(-(s-cuff.s0)/.03);
-  group.add(new THREE.Mesh(drape(THREE,cz,{s0:cuff.s0-.075,s1:cuff.s1,t0:-WH-.225,t1:WH+.225,top:cuff,
-    height:(s,t)=>duvetH(Math.max(s,dTop.s0+.03),t)+lift(s),r:[.06,s=>R+lift(s)],fold:folds,flare:[0,.03],seed,res:.022,
-    shade:s=>1-.08*Math.exp(-(cuff.s1-s)/.012)}),m.duvet));
-
-  // Sage linen pillow against the headboard, sand lumbar cushion in front of it.
-  const k=seed%7;
-  const back=cushion(THREE,.64,.43,.17,3+k,m.sage,m.sageSeam);
-  back.rotation.order='YXZ';back.rotation.set(-.30,-Math.PI/2,.02*(k%2?1:-1));
-  back.position.set(HEAD_X-.19,TOP+.205,cz+.01*(k%2?1:-1));group.add(back);
-  const front=cushion(THREE,.46,.30,.13,9+k,m.sand,m.sandSeam);
-  front.rotation.order='YXZ';front.rotation.set(-.55,-Math.PI/2,-.03*(k%2?1:-1));
-  front.position.set(HEAD_X-.40,TOP+.14,cz-.015*(k%2?1:-1));group.add(front);
+  const {scene}=await ctx.loadModel(models[seed]);
+  scene.name='Textiles · '+seed;
+  // From bed coordinates (head to foot, y upwards) to the east wall.
+  scene.rotation.y=Math.PI;
+  scene.position.set(HEAD_X,TOP-.50,cz);
+  const materials={duvet:m.duvet,cuff:m.cuff,cushion_sage:m.sage,cushion_sand:m.sand,
+    cushion_sage_piping:m.sageSeam,cushion_sand_piping:m.sandSeam};
+  scene.traverse(o=>{
+    if(!o.isMesh)return;
+    o.material=materials[o.name];
+    // Let the lower piping compress into the mattress instead of balancing on
+    // its two low corners. Move both halves and the cord together.
+    if(o.name.startsWith('cushion_'))o.position.y-=o.name.startsWith('cushion_sage')?.018:.009;
+  });
+  scene.add(sewnEdge(THREE,scene.getObjectByName('cuff').geometry));
+  group.add(scene);
   return group;
 }
 
@@ -224,85 +114,14 @@ function contactShadow(THREE,x,z,r){
 
 // Oak-framed print with a cream mount: an elephant on a crescent moon among clouds,
 // drawn on a canvas (render 7). Hung on the east wall (x 18.432).
-function print(ctx){
+let picture;
+const printWidth=.48,printHeight=.68;
+export function preloadArt(){picture??=paint('ninas',printWidth,printHeight);}
+async function print(ctx){
   // Raised 12 cm over the F05 bedside wall light (1,20-1,37).
-  const {THREE}=ctx,W=.48,H=.68,Z=-7.836,Y=1.83,X=18.432,g=new THREE.Group();g.name='ninas:cuadro';
-  // Watercolour on cold-pressed paper: soft-edged washes with pigment pooled at
-  // their rims, granulation, a blotchy background wash, then the paper's tooth and
-  // fibres over everything (mount included) and the bevelled window of the mount.
-  const CW=640,CH=Math.round(CW*(H-.04)/(W-.04)),c=document.createElement('canvas');c.width=CW;c.height=CH;const k=c.getContext('2d');
-  let ps=917;const rnd=()=>{ps=(Math.imul(ps,1664525)+1013904223)>>>0;return ps/4294967296;};
-  k.fillStyle='#ebe2d5';k.fillRect(0,0,CW,CH);                        // mount
-  const ix=88,iy=98,iw=CW-2*ix,ih=CH-2*iy,sx=iw/372,sy=ih/570,X0=ix,Y0=iy;
-  const P=(x,y)=>[X0+(x-70)*sx,Y0+(y-78)*sy];                          // old 512 px layout
-  k.save();k.beginPath();k.rect(ix,iy,iw,ih);k.clip();
-  const bg=k.createLinearGradient(0,iy,0,iy+ih);bg.addColorStop(0,'#e6d6c3');bg.addColorStop(1,'#dcc7ae');
-  k.fillStyle=bg;k.fillRect(ix,iy,iw,ih);
-  for(let i=0;i<60;i++){                                                 // background wash blooms
-    const x=ix+rnd()*iw,y=iy+rnd()*ih,r=20+rnd()*90,g=k.createRadialGradient(x,y,0,x,y,r);
-    const tone=rnd()<.5?'176,140,104':'236,222,204';g.addColorStop(0,`rgba(${tone},${.05+rnd()*.07})`);g.addColorStop(1,`rgba(${tone},0)`);
-    k.fillStyle=g;k.fillRect(x-r,y-r,2*r,2*r);
-  }
-  const wash=(path,fill,rim,grain,rule='nonzero')=>{
-    k.save();k.filter='blur(1.6px)';k.fillStyle=fill;path();k.fill(rule);k.restore();
-    k.save();path();k.clip(rule);
-    if(rim){k.filter='blur(1.5px)';k.strokeStyle=rim;k.lineWidth=5;path();k.stroke();k.filter='none';}
-    for(let i=0;i<1400;i++){const [x,y]=[ix+rnd()*iw,iy+rnd()*ih];k.fillStyle=`rgba(${grain},${.06+rnd()*.10})`;k.beginPath();k.arc(x,y,.6+rnd()*1.8,0,Math.PI*2);k.fill();}
-    k.restore();
-  };
-  // Crescent moon, ochre with a darker inner rim, painted on its own sheet (the
-  // inner circle is cut out, so nothing of it shows beyond the outer one).
-  const [mx,my]=P(270,360),mr=150*sx,[ox,oy]=[mx+62*sx,my-58*sy];
-  {
-    const o=document.createElement('canvas');o.width=CW;o.height=CH;const q=o.getContext('2d');
-    const moon=q.createRadialGradient(mx-60*sx,my+40*sy,10,mx,my,mr);moon.addColorStop(0,'#e7c995');moon.addColorStop(.7,'#d5ad78');moon.addColorStop(1,'#c39563');
-    q.filter='blur(1.6px)';q.fillStyle=moon;q.beginPath();q.arc(mx,my,mr,0,Math.PI*2);q.fill();
-    q.globalCompositeOperation='destination-out';q.beginPath();q.arc(ox,oy,mr*.86,0,Math.PI*2);q.fill();
-    q.globalCompositeOperation='source-atop';q.filter='blur(1.5px)';q.strokeStyle='rgba(160,112,66,.55)';q.lineWidth=6;
-    q.beginPath();q.arc(mx,my,mr-1,0,Math.PI*2);q.stroke();q.beginPath();q.arc(ox,oy,mr*.86+1,0,Math.PI*2);q.stroke();
-    q.filter='none';
-    for(let i=0;i<1400;i++){q.fillStyle=`rgba(150,105,60,${.06+rnd()*.10})`;q.beginPath();q.arc(mx+(rnd()-.5)*2*mr,my+(rnd()-.5)*2*mr,.6+rnd()*1.8,0,Math.PI*2);q.fill();}
-    k.drawImage(o,0,0);
-  }
-  // Clouds: white gouache, warm grey shade underneath.
-  const cloud=(x0,y0,s0)=>{
-    const [x,y]=P(x0,y0),q=s0*sx,lobes=[[-28,6,20],[0,-6,28],[28,4,22],[0,12,22]];
-    const path=()=>{k.beginPath();for(const [dx,dy,r] of lobes){k.moveTo(x+dx*q+r*q,y+dy*q);k.arc(x+dx*q,y+dy*q,r*q,0,Math.PI*2);}};
-    const g=k.createLinearGradient(0,y-30*q,0,y+34*q);g.addColorStop(0,'#fbf7f0');g.addColorStop(.6,'#f1e9de');g.addColorStop(1,'#d9cdbf');
-    wash(path,g,null,'190,175,160');
-  };
-  cloud(190,170,1);cloud(330,535,1.25);cloud(150,560,.8);
-  // Small grey elephant on the moon's lower horn: shaded body, pink-grey ear.
-  const ell=(x0,y0,rx,ry,rot=0)=>()=>{const [x,y]=P(x0,y0);k.beginPath();k.ellipse(x,y,rx*sx,ry*sy,rot,0,Math.PI*2);};
-  const grey=(x0,y0,r)=>{const [x,y]=P(x0,y0),g=k.createRadialGradient(x-r*.4*sx,y-r*.5*sy,2,x,y,r*1.2*sx);g.addColorStop(0,'#aaa59f');g.addColorStop(1,'#77726c');return g;};
-  wash(ell(250,440,46,38),grey(250,440,46),'rgba(80,74,68,.5)','70,66,62');
-  const [tx,ty]=P(272,398),[tcx,tcy]=P(300,420),[tex_,tey]=P(292,446);
-  k.save();k.filter='blur(1.2px)';k.strokeStyle='#86817b';k.lineWidth=13*sx;k.lineCap='round';
-  k.beginPath();k.moveTo(tx,ty);k.quadraticCurveTo(tcx,tcy,tex_,tey);k.stroke();
-  k.lineWidth=16*sx;for(const lx of [232,268]){const [a1,b1]=P(lx,462),[a2,b2]=P(lx+4,486);k.beginPath();k.moveTo(a1,b1);k.lineTo(a2,b2);k.stroke();}
-  k.restore();
-  wash(ell(250,385,32,32),grey(250,385,32),'rgba(80,74,68,.5)','70,66,62');
-  wash(ell(220,392,24,31,-.25),'#a3958f','rgba(110,86,80,.5)','110,90,86');
-  {const [x,y]=P(262,380);k.fillStyle='#3d3a36';k.beginPath();k.arc(x,y,3.5*sx,0,Math.PI*2);k.fill();}
-  k.restore();
-  // Paper tooth and fibres over the whole sheet.
-  const id=k.getImageData(0,0,CW,CH),dd=id.data,t1=noise2(41),t2=noise2(43);
-  for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){
-    const f=1+.06*t1(x/4,y/4)+.04*t2(x/14,y/14),i=(y*CW+x)*4;
-    dd[i]=Math.min(255,dd[i]*f);dd[i+1]=Math.min(255,dd[i+1]*f);dd[i+2]=Math.min(255,dd[i+2]*f);
-  }
-  k.putImageData(id,0,0);
-  k.lineCap='round';
-  for(let i=0;i<500;i++){
-    const x=rnd()*CW,y=rnd()*CH,a=rnd()*Math.PI,l=3+rnd()*9;
-    k.strokeStyle=rnd()<.5?'rgba(120,96,70,.07)':'rgba(255,252,246,.10)';k.lineWidth=.7;
-    k.beginPath();k.moveTo(x,y);k.quadraticCurveTo(x+Math.cos(a)*l/2+rnd()*2,y+Math.sin(a)*l/2+rnd()*2,x+Math.cos(a)*l,y+Math.sin(a)*l);k.stroke();
-  }
-  // Bevelled mount window: a bright cut edge, shaded on its top and left sides.
-  k.lineWidth=4;k.strokeStyle='#f7f2ea';k.strokeRect(ix-2,iy-2,iw+4,ih+4);
-  k.strokeStyle='rgba(90,70,50,.18)';k.lineWidth=2;
-  k.beginPath();k.moveTo(ix-4,iy+ih+4);k.lineTo(ix-4,iy-4);k.lineTo(ix+iw+4,iy-4);k.stroke();
-  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  const {THREE}=ctx,W=printWidth,H=printHeight,Z=-7.836,Y=1.83,X=18.432,g=new THREE.Group();g.name='ninas:cuadro';
+  preloadArt();
+  const tex=await artTexture(THREE,picture);
   const paper=new THREE.Mesh(new THREE.PlaneGeometry(W-.04,H-.04),new THREE.MeshStandardMaterial({map:tex,roughness:.9}));
   paper.rotation.y=-Math.PI/2;paper.position.set(X-.012,Y,Z);g.add(paper);
   const oak=ctx.cloneMaterial(ctx.mats.wood),f=.02,d=.025;
@@ -362,21 +181,22 @@ export async function apply(ctx){
   ctx.removeExported({material:['linen','sage'],box:ZONE});
   ctx.removeExported({material:'fabric',box:[[17.70,.40,-9.1],[18.25,1.0,-6.5]]});
 
-  // Washed-linen colour + normal maps, tile 0.6 m (cloth-maps.mjs, computed in a worker).
-  const {map,normalMap}=ctx.clothMaps('ninas-linen');
-  const cloth=(color,{normal=.75,roughness=.92,sheen=.55,ao=false}={})=>new THREE.MeshPhysicalMaterial({color,map,normalMap,
-    normalScale:new THREE.Vector2(normal,normal),roughness,sheen,sheenRoughness:.62,vertexColors:ao,
-    sheenColor:new THREE.Color(color).lerp(new THREE.Color('#ffffff'),.30),side:THREE.DoubleSide});
-  // Oatmeal-white washed linen (render 7), a little greyer and pinker than cream.
-  const m={
-    duvet:cloth('#e6dccf',{normal:1.25,sheen:.30,ao:true}),sheet:cloth('#ebe3d8',{normal:.6,sheen:.3}),
-    sage:cloth('#bdbfa6',{normal:.8,roughness:1,sheen:.2,ao:true}),sand:cloth('#d0b398',{normal:.8,roughness:1,sheen:.2,ao:true}),
-    sageSeam:new THREE.MeshPhysicalMaterial({color:'#9fa088',roughness:1,sheen:.2}),
-    sandSeam:new THREE.MeshPhysicalMaterial({color:'#b39478',roughness:1,sheen:.2}),
+  // Unrolled cloth UVs are in 60 cm lengths, consistent across the two beds.
+  const cloth=(color,tipo='sabana',ao=true)=>tejido(ctx,new THREE.MeshPhysicalMaterial({
+    color,roughness:.92,sheen:.32,sheenRoughness:.65,vertexColors:ao,
+    sheenColor:new THREE.Color(color).lerp(new THREE.Color('#ffffff'),.3),side:THREE.DoubleSide
+  }),tipo,.6);
+  const [duvet,cuff,sheet,sage,sand]=await Promise.all([
+    cloth('#eee5db'),cloth('#f6f0e5'),cloth('#ebe3d8','sabana',false),
+    cloth('#bec4a8','tapiz'),cloth('#dfbe99','tapiz')
+  ]);
+  const m={duvet,cuff,sheet,sage,sand,
+    sageSeam:new THREE.MeshPhysicalMaterial({color:'#adb294',roughness:1,sheen:.2,vertexColors:true}),
+    sandSeam:new THREE.MeshPhysicalMaterial({color:'#bd9e82',roughness:1,sheen:.2,vertexColors:true}),
     plinth:new THREE.MeshStandardMaterial({color:'#4a4239',roughness:.95})
   };
   const beds=new THREE.Group();beds.name='ninas:camas';
-  for(const b of BEDS)beds.add(bed(ctx,b,m));
+  beds.add(...await Promise.all(BEDS.map(b=>bed(ctx,b,m))));
   beds.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   ctx.group.add(beds);ctx.lightRuntimeObject(beds);
   beds.traverse(o=>{if(o.isMesh)ctx.staticMeshes.push(o);});
@@ -391,7 +211,7 @@ export async function apply(ctx){
   ctx.removeExported({material:'wood',box:[[17.85,0,-8.10],[18.43,.6,-7.55]]});
   ctx.removeExported({material:'wood',box:[[17.85,0,-6.6],[18.43,.6,-6.05]]});
   const drums=new THREE.Group();drums.name='ninas:mesillas';
-  const drumMat=new THREE.MeshPhysicalMaterial({color:'#c9b9a6',map,normalMap,normalScale:new THREE.Vector2(.6,.6),roughness:.95,sheen:.25,sheenRoughness:.7,sheenColor:'#efe4d6'});
+  const drumMat=await tejido(ctx,new THREE.MeshPhysicalMaterial({color:'#c9b9a6',roughness:.95,sheen:.25,sheenRoughness:.7,sheenColor:'#efe4d6'}),'tapiz',.32);
   for(const [x,z,r] of NIGHTSTANDS)drums.add(drum(THREE,x,z,r,drumMat));
   ctx.group.add(drums);ctx.lightRuntimeObject(drums);
   const shadows=new THREE.Group();shadows.name='ninas:sombras';
@@ -400,10 +220,12 @@ export async function apply(ctx){
 
   // Upholstered bed bases in the light greige linen of render 7, a step darker
   // than the duvet so the drop reads against them.
-  for(const piece of ctx.splitExported({material:'fabric',box:[[16.3,.05,-9.1],[18.45,.32,-6.55]]}))piece.material.color.set('#b5a796');
+  for(const piece of ctx.splitExported({material:'fabric',box:[[16.3,.05,-9.1],[18.45,.32,-6.55]]})){
+    piece.material=await tejido(ctx,piece.material,'tapiz',1);
+    piece.material.color.set('#b5a796');
+  }
 
-  // F05 has no wall light here (the render 7 globe sconce is gone): the room's light
-  // is its two ceiling points. Framed nursery print centred between the headboards.
-  const art=print(ctx);ctx.group.add(art);ctx.lightRuntimeObject(art);
+  // Framed nursery print centred between the two beds, clear of the F05 fixtures.
+  const art=await print(ctx);ctx.group.add(art);ctx.lightRuntimeObject(art);
 
 }

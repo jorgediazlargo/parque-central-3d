@@ -1,3 +1,5 @@
+import {alloyShader} from './acabados.mjs?v=42b27ab1ee';
+import {bouncePars,bounceLight,diskFilter} from './sol.mjs?v=dba9f56aa2';
 import * as THREE from './assets/three.module.js';
 
 // Shared lighting for every surface of the house, baked or not.
@@ -22,7 +24,7 @@ export const ROOM_HEIGHT=2.5;
 export const liveHooks={on:false,pars:''};
 const LIVE_RUNTIME=`
       #ifdef LIVE_LIGHT
-      {vec3 lpE0=lpE;lpE*=mix(1.0,liveBakedGain(lpWorld,lpNormalW),lpCover);float liveW=liveWeight(lpWorld)*lpCover;if(liveW>0.0){
+      {vec3 lpE0=lpE;lpE*=mix(1.0,liveBakedGain(lpWorld,lpNormalW),lpCover);float liveW=liveWeight(lpWorld+lpNormalW*.1)*lpCover;if(liveW>0.0){
       #ifdef VERTEX_LIT
       // Cycles' per-vertex light (sofa, armchairs, table) keeps its shading, scaled by the live light
       // over the baked probes around it (hour, month, lamps).
@@ -31,6 +33,10 @@ const LIVE_RUNTIME=`
       #else
       vec4 liveE4=liveObjectE(lpWorld,lpNormalW);lpE=mix(lpE,liveE4.rgb*probeStrength,liveW*liveE4.a);
       #endif
+      // As for baked surfaces, occlude the environment in deep shade.
+      float envY=dot(iblIrradiance,vec3(.2126,.7152,.0722));
+      float localY=dot(lpE,vec3(.2126,.7152,.0722));
+      radiance*=mix(1.0,min(1.0,1.5*localY/max(envY,1e-4)),liveW);
       }}
       #endif`;
 // Sheers (translucent) keep the baked probes, scaled with the live sky: lit through from
@@ -60,9 +66,12 @@ export function probeVolume(info,data=null){
   }};
 }
 
+// Separate captures for the two halls so the back of a closed door never
+// reflects the adjacent bedroom just because its box is nearest.
+export const EXTRA_ROOMS=[{name:'Recibidor',box:[[13.36,-3.66],[15.05,0]]},{name:'Distribuidor dormitorios',box:[[15.05,-5.70],[16.84,-3.66]]}];
 // Room boxes for the reflection probes: the plan rooms of house.json (minus the terrace).
 export function probeRooms(data){
-  return data.rooms.filter(r=>r.name!=='Terraza').map(r=>{
+  return [...EXTRA_ROOMS,...data.rooms].filter(r=>r.name!=='Terraza').map(r=>{
     const [[x0,z0],[x1,z1]]=r.box;
     return {name:r.name,min:new THREE.Vector3(x0,0,z0),max:new THREE.Vector3(x1,ROOM_HEIGHT,z1),center:new THREE.Vector3((x0+x1)/2,1.35,(z0+z1)/2)};
   });
@@ -86,7 +95,7 @@ export function pocketUniforms(data){
 }
 
 const MAX_ROOMS=16,CAPTURE_SIZE=128;
-// Capture size per room: 256 px on a desktop GPU that holds the wider atlas (13 rooms ×
+// Capture size per room: 256 px on a desktop GPU that holds the wider atlas (15 rooms ×
 // 768 px), so satin oak, bronze, glass and the honed floor reflect the room crisply;
 // 128 px on phones and small GPUs (a quarter of the memory and of the capture time).
 export function captureSize(renderer,mobile){
@@ -96,7 +105,20 @@ export class ReflectionProbes{
   constructor(rooms,size=CAPTURE_SIZE){
     this.rooms=rooms.slice(0,MAX_ROOMS);this.size=size;
     const pad=(list,v)=>[...list,...Array(MAX_ROOMS-list.length).fill(v)];
+    // On desktop, reserve two full-height tiles for polished stone and
+    // brass. The remaining captures share two rows at their original size.
+    const sharp=r=>size>=256&&['Cocina','Vestidor y baño'].includes(r.name);
+    const big=this.rooms.filter(sharp).length,rows=big?2:1;
+    const cols=big*2+Math.ceil((this.rooms.length-big)/rows);
+    this.width=cols*3*size;this.height=rows*4*size;
+    let a=0,b=0;
+    this.tiles=this.rooms.map(r=>{
+      const scale=sharp(r)?2:1;
+      const col=scale===2?2*a++:big*2+Math.floor(b/rows),row=scale===2?0:(b++%rows);
+      return new THREE.Vector4(col/cols,row/rows,scale/cols,scale/rows);
+    });
     this.uniforms={
+      reflArea:{value:pad(this.tiles,new THREE.Vector4(0,0,1,1))},
       reflCount:{value:this.rooms.length},
       reflMin:{value:pad(this.rooms.map(r=>r.min.clone()),new THREE.Vector3(1e5,1e5,1e5))},
       reflMax:{value:pad(this.rooms.map(r=>r.max.clone()),new THREE.Vector3(1e5,1e5,1e5))},
@@ -108,7 +130,7 @@ export class ReflectionProbes{
     // part of the atlas that enters a program). The captures see it, with reflEnabled 0:
     // no reflection reaches them, as without an environment, but every material compiles
     // to the very program the tour draws with.
-    const height=4*size;
+    const height=this.height;
     this.blank=new THREE.DataTexture(new Uint16Array(4*height),1,height,THREE.RGBAFormat,THREE.HalfFloatType);
     this.blank.mapping=THREE.CubeUVReflectionMapping;this.blank.needsUpdate=true;
   }
@@ -123,13 +145,20 @@ export class ReflectionProbes{
     renderer.setRenderTarget(prior);scene.environment=environment;
     return ready;
   }
-  // Captures every room (6 x size² HDR) and builds the atlas used as scene.environment.
-  capture(renderer,scene,size=this.size){
-    const cubeRT=new THREE.WebGLCubeRenderTarget(size,{type:THREE.HalfFloatType,generateMipmaps:false});
-    const cam=new THREE.CubeCamera(.05,60,cubeRT);scene.add(cam);
-    const pmrem=new THREE.PMREMGenerator(renderer);
+  // Refresh a single tile in place during the tour. Full captures also build
+  // the atlas used as scene.environment at startup and on mode changes.
+  capture(renderer,scene,size=this.size,tile=null){
+    // A set requests a fresh, partially populated atlas at startup.
+    const initial=tile instanceof Set?tile:null;
+    if(initial||!this.atlas||this.atlas.height!==this.height)tile=null;
+    let cam,cubeRT,pmrem;
+    function release(){
+      if(!cam)return;
+      scene.remove(cam);cubeRT.dispose();pmrem.dispose();
+    }
     const tone=renderer.toneMapping,environment=scene.environment,background=scene.background;
-    let atlas=null,tileW=0,tileH=0;
+    let atlas=tile===null?null:this.atlas;
+
     const copy=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
       uniforms:{src:{value:null}},depthTest:false,depthWrite:false,
       vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
@@ -137,23 +166,34 @@ export class ReflectionProbes{
     }));
     const copyScene=new THREE.Scene();copyScene.add(copy);const copyCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     this.uniforms.reflEnabled.value=0;scene.environment=this.blank;
-    this.rooms.forEach((room,i)=>{
+    this.rooms.map((_,i)=>i).sort((a,b)=>this.tiles[a].w-this.tiles[b].w).forEach(i=>{
+      const room=this.rooms[i];
+      if(initial&&!initial.has(i))return;
+      if(tile!==null&&tile!==i)return;
+      const area=this.tiles[i],s=Math.round(area.w*this.height/4);
+      if(cubeRT?.width!==s){
+        release();
+        cubeRT=new THREE.WebGLCubeRenderTarget(s,{type:THREE.HalfFloatType,generateMipmaps:false});
+        cam=new THREE.CubeCamera(.05,580,cubeRT);scene.add(cam);
+        pmrem=new THREE.PMREMGenerator(renderer);
+      }
       cam.position.copy(room.center);cam.update(renderer,scene);
       const rt=pmrem.fromCubemap(cubeRT.texture);
       if(!atlas){
-        tileW=rt.width;tileH=rt.height;
-        atlas=new THREE.WebGLRenderTarget(tileW*this.rooms.length,tileH,{type:THREE.HalfFloatType,depthBuffer:false,generateMipmaps:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+        atlas=new THREE.WebGLRenderTarget(this.width,this.height,{type:THREE.HalfFloatType,depthBuffer:false,generateMipmaps:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
         atlas.texture.mapping=THREE.CubeUVReflectionMapping;
       }
       copy.material.uniforms.src.value=rt.texture;
-      atlas.viewport.set(i*tileW,0,tileW,tileH);
+      // WebGL clear ignores the viewport. Restrict it to this room's tile.
+      atlas.viewport.set(Math.round(area.x*this.width),Math.round(area.y*this.height),rt.width,rt.height);
+      atlas.scissor.copy(atlas.viewport);atlas.scissorTest=true;
       renderer.setRenderTarget(atlas);renderer.render(copyScene,copyCam);renderer.setRenderTarget(null);
       rt.dispose();
     });
-    atlas.viewport.set(0,0,atlas.width,atlas.height);
-    scene.remove(cam);cubeRT.dispose();pmrem.dispose();copy.geometry.dispose();copy.material.dispose();
+    atlas.scissorTest=false;atlas.viewport.set(0,0,atlas.width,atlas.height);
+    release();copy.geometry.dispose();copy.material.dispose();
     renderer.toneMapping=tone;scene.background=background;
-    if(this.atlas)this.atlas.dispose();
+    if(this.atlas&&this.atlas!==atlas)this.atlas.dispose();
     this.atlas=atlas;scene.environment=atlas.texture;scene.environmentIntensity=1;
     this.uniforms.reflEnabled.value=1;
     return atlas;
@@ -163,8 +203,26 @@ export class ReflectionProbes{
 // GLSL shared by all patched materials. Needs the varying lpWorld (world position).
 export const LIGHTING_PARS=`
 varying vec3 lpWorld;
+uniform vec3 stoneTint,alloyTint;
+uniform float alloyMix,stoneSheen;
+uniform highp sampler3D circuitField;
+uniform float circuitNight,rollerLift[8];
+uniform vec4 blindDay;
+float rollerDay(vec3 p){
+  if(p.z> -3.7||p.z< -9.75)return 1.;
+  float t=p.x<1.86?rollerLift[0]:p.x<3.12?rollerLift[1]:p.x<5.13?rollerLift[2]:
+    p.x<7.45?rollerLift[3]:p.x<10.36?rollerLift[4]:p.x<13.08?rollerLift[5]:p.x<15.8?rollerLift[6]:rollerLift[7];
+  // Blend across the glazed partition between the study and the bedroom.
+  float west=mix(blindDay.x,blindDay.y,smoothstep(2.61,3.55,p.x));
+  float east=mix(blindDay.z,blindDay.w,smoothstep(15.68,16.05,p.x));
+  float screen=mix(west,1.,smoothstep(4.41,5.4,p.x));
+  screen=mix(screen,east,smoothstep(13.02,13.66,p.x));
+  return mix(1.,smoothstep(0.,1.,t)*screen,smoothstep(3.7,7.8,-p.z));
+}
 uniform highp sampler3D probeVolume;uniform vec3 probeOrigin,probeStep,probeDims;
 uniform vec3 reflMin[${MAX_ROOMS}],reflMax[${MAX_ROOMS}],reflCenter[${MAX_ROOMS}];uniform int reflCount;uniform float reflEnabled;
+uniform vec4 reflArea[${MAX_ROOMS}];
+vec4 tileRect=vec4(0.,0.,1.,1.);
 float reflTile=0.0;vec3 reflBoxMin=vec3(-1e5),reflBoxMax=vec3(1e5),reflBoxCenter=vec3(0.0);
 vec4 probeFetch(vec3 f,float dir){
   vec3 c=vec3((f.x+.5)/probeDims.x,(f.z+.5)/probeDims.z,(dir*probeDims.y+clamp(f.y,0.0,probeDims.y-1.0)+.5)/(6.0*probeDims.y));
@@ -204,6 +262,7 @@ void selectReflection(vec3 p,vec3 n){
     vec3 d=max(max(reflMin[i]-q,q-reflMax[i]),vec3(0.0));float dist=dot(d,d);
     if(dist<best){best=dist;reflTile=float(i);reflBoxMin=reflMin[i];reflBoxMax=reflMax[i];reflBoxCenter=reflCenter[i];}
   }
+  tileRect=reflArea[int(reflTile)];
 }
 vec3 boxProject(vec3 p,vec3 r){
   p=clamp(p,reflBoxMin+.02,reflBoxMax-.02);
@@ -245,10 +304,12 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={
     lpw=batchingMatrix*lpw;
     #endif
     lpWorld=(modelMatrix*lpw).xyz;}`);
-  let fs=shader.fragmentShader;
+  let fs=shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+alloyShader);
   // CubeUV atlas: one tile per room, side by side.
-  fs=fs.replace('#include <cube_uv_reflection_fragment>',THREE.ShaderChunk.cube_uv_reflection_fragment.replace('uv.y *= CUBEUV_TEXEL_HEIGHT;',`uv.y *= CUBEUV_TEXEL_HEIGHT;
-      uv.x = ( uv.x + reflTile ) / float( reflCount );`));
+  fs=fs.replace('#include <cube_uv_reflection_fragment>',THREE.ShaderChunk.cube_uv_reflection_fragment
+    .replaceAll('CUBEUV_MAX_MIP','(CUBEUV_MAX_MIP+log2(tileRect.w))')
+    .replace('uv.y *= CUBEUV_TEXEL_HEIGHT;',`uv.y *= CUBEUV_TEXEL_HEIGHT;
+      uv=tileRect.xy+uv*vec2(tileRect.z/tileRect.w,1.);`));
   fs=fs.replace('#include <envmap_physical_pars_fragment>',THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/vec3 getIBLRadiance\([\s\S]*?\n\t}\n/,IBL_RADIANCE+'\n'));
   fs=fs.replace('#include <common>','#include <common>\n'+LIGHTING_PARS+'\nuniform float probeStrength;\n'+(liveHooks.on?liveHooks.pars:''));
   fs=fs.replace('#include <lights_fragment_begin>',`
@@ -270,7 +331,25 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*(pocketWash(lpWorld,lpN)+pocketWash(lpWorld,-lpN)*.35)*RECIPROCAL_PI*lpCover*probeStrength;}`:''}}
       #include <lights_fragment_end>`);
   }
-  shader.fragmentShader=fs;
+  fs=fs.replace('#include <common>','#include <common>\n'+bouncePars)
+    .replace(/(reflectedLight\.direct(?:Diffuse|Specular)\*=)1\.0-(inside|lpCover);/g,'$1mix(1.0-$2,1.0,max(golden,seasonSun));')
+    .replace('#include <lights_fragment_end>',bounceLight+`
+      // Only indirect room light is scaled. The actual sun and its shadows
+      // are evaluated separately, and the sky still reaches an unlit room.
+      vec3 zone=lpWorld+.085*lpNormalW;
+      vec4 fieldLight=texture(circuitField,vec3(zone.x*6./112.,(zone.z+11.)/11.,zone.y*.3333333));
+      float lamps=fieldLight.r;
+      float warmShare=mix(fieldLight.b*lampsOn,.964,circuitNight);
+      float natural=mix(.18,1.,rollerDay(zone));
+      float gain=(1.-warmShare)*natural+warmShare*lamps;
+      iblIrradiance*=gain;
+      reflectedLight.indirectDiffuse*=gain;
+      vec3 glow=vec3(1.,.664,.391);
+      iblIrradiance+=glow*(fieldLight.a*fieldLight.a*PI*lamps*(1.-lampsOn)
+        +fieldLight.g*.125*max(0.,lpNormalW.y));
+      #include <lights_fragment_end>`);
+  shader.fragmentShader=fs.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n'+diskFilter)
+    .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap','solarDisk( directionalShadowMap'));
   return shader;
 }
 
@@ -280,6 +359,12 @@ export function runtimeLit(source,lighting,strength=1){
   if(!source||source.userData?.runtimeLit||source.userData?.bakedLit||!/MeshStandardMaterial|MeshPhysicalMaterial/.test(source.type))return source;
   const key=source.uuid+'@'+strength;if(runtimeCache.has(key))return runtimeCache.get(key);
   const m=source.clone();m.defines={...(source.defines||{}),...(m.defines||{})};
+  // A tap first opened during the solar study missed setLiveDefine's scene
+  // traversal. A populated volume means the desktop cached shader is ready.
+  if(liveHooks.on){
+    m.defines.LIVE_LIGHT='';
+    if(lighting.uniforms.liveVol?.value)m.defines.LIVE_CACHE='';
+  }
   const prior=source.onBeforeCompile,priorKey=Object.prototype.hasOwnProperty.call(source,'customProgramCacheKey')?source.customProgramCacheKey.bind(source):()=>'';
   m.userData={...source.userData,runtimeLit:true};
   m.onBeforeCompile=(shader,r)=>{

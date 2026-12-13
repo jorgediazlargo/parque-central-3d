@@ -30,32 +30,29 @@
 // QUÉ SE PUEDE EDITAR
 //   Los objetos de datos que construye motor/construir.mjs (box, panel, extrusion, lampara, grupo, frente,
 //   glb...), incluidas las piezas sin id dentro de objetos de código (las de la hornacina del salón: ruta
-//   'salon-hornacina-baldas.piezas.libros.0'), y los grupos de código con nombre en los datos (la chimenea:
-//   'Salón con chimenea <variante>'; la hornacina entera: 'salon:baldas'). Para reconocerlos, este módulo
+//   'salon-hornacina-baldas.piezas.libros.0'), y los grupos de código con nombre en los datos (p. ej. la hornacina
+//   completa del salón, `salon:baldas`). Para reconocerlos, este módulo
 //   marca cada objeto de datos con userData.dato (la clave del override) en los mismos módulos JSON que
 //   importan las estancias (mismas URL con ?v=, una sola instancia), antes de que se construyan; construir()
 //   lo copia a lo construido (acabar: userData). Lo horneado (house.bin) y lo hecho solo en código no se
 //   puede editar: el panel lo dice. Un dato construido varias veces (p. ej. el zócalo de cada cama) admite
 //   material, no posición.
 import * as THREE from '../assets/three.module.js';
-import CASA from '../datos/casa.json?v=c7004cc599' with {type:'json'};
-import SALON from '../datos/salon.json?v=4a5386b1ad' with {type:'json'};
-import COMEDOR from '../datos/salon-comedor.json?v=bdc9f8bebb' with {type:'json'};
-import CHIMENEA from '../datos/salon-chimenea.json?v=67b17469a9' with {type:'json'};
+import CASA from '../datos/casa.json?v=a93ca4223d' with {type:'json'};
+import SALON from '../datos/salon.json?v=bdfeb7609f' with {type:'json'};
+import COMEDOR from '../datos/salon-comedor.json?v=dd6b2cc5ea' with {type:'json'};
 import SUITE from '../datos/suite.json?v=2bb47f579f' with {type:'json'};
-import BANO from '../datos/suite-bano.json?v=2fd20aeeae' with {type:'json'};
-import VESTIDOR from '../datos/suite-vestidor.json?v=bacd0f80b9' with {type:'json'};
-import ABIERTA from '../datos/suite-abierta.json?v=1e65740e90' with {type:'json'};
+import BANO from '../datos/suite-bano.json?v=119c3c1a79' with {type:'json'};
+import VESTIDOR from '../datos/suite-vestidor.json?v=380c0f3a80' with {type:'json'};
 import ESTUDIO from '../datos/estudio.json?v=24054b49e2' with {type:'json'};
 import JUEGOS from '../datos/estudio-juegos.json?v=327a141844' with {type:'json'};
-import ARCO from '../datos/estudio-arco.json?v=e6c97736a1' with {type:'json'};
 import NINAS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
 import COCINA from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};
 import INSTALACIONES from '../datos/instalaciones.json?v=98d27a0500' with {type:'json'};
-import VARIANTES from '../datos/variantes.json?v=b0b05b3203' with {type:'json'};
+import VARIANTES from '../datos/variantes.json?v=816a45bef3' with {type:'json'};
 
-const ARCHIVOS={casa:CASA,salon:SALON,'salon-comedor':COMEDOR,'salon-chimenea':CHIMENEA,suite:SUITE,'suite-bano':BANO,
-  'suite-vestidor':VESTIDOR,'suite-abierta':ABIERTA,estudio:ESTUDIO,'estudio-juegos':JUEGOS,'estudio-arco':ARCO,ninas:NINAS,
+const ARCHIVOS={casa:CASA,salon:SALON,'salon-comedor':COMEDOR,suite:SUITE,'suite-bano':BANO,
+  'suite-vestidor':VESTIDOR,estudio:ESTUDIO,'estudio-juegos':JUEGOS,ninas:NINAS,
   cocina:COCINA,instalaciones:INSTALACIONES};
 const CONSTRUIBLES=new Set(['box','panel','extrusion','lampara','grupo','frente','puerta','glb']);
 const ALMACEN='parque-ediciones';
@@ -87,8 +84,7 @@ for(const [archivo,d] of Object.entries(ARCHIVOS))for(const o of d.objetos||[]){
 // Grupos hechos en código que los datos nombran: se marcan en la escena al terminar la carga.
 const NOMBRADOS=[];
 for(const [archivo,d] of Object.entries(ARCHIVOS))for(const o of d.objetos||[]){
-  if(o.tipo==='chimenea')NOMBRADOS.push({archivo,o,nombre:'Salón con chimenea '+o.variante});
-  else if(o.tipo==='codigo'&&o.nombre)NOMBRADOS.push({archivo,o,nombre:o.nombre});
+  if(o.tipo==='codigo'&&o.nombre)NOMBRADOS.push({archivo,o,nombre:o.nombre});
 }
 
 // Ediciones guardadas en este navegador y las de variantes.json.
@@ -262,7 +258,6 @@ function panel(api,{canvas,mats,estado,edicion,tarde}){
         `<input data-f="${campo}" data-i="${i}" value="${f(v)}"${dis}><button class="s" data-a="${campo}" data-i="${i}" data-d="${paso}"${dis}>+</button></div>`;
       h+=`<div class="bloque"><p><b>${esc(sel.clave)}</b><br><small>${esc(sel.archivo)}.json · ${esc(sel.tipo)}${sel.codigo?' (grupo de código)':''}</small></p>`;
       if(varias)h+=`<p class="aviso">Se construye ${sel.objetos.length} veces desde este dato: solo material.</p>`;
-      if(sel.codigo&&sel.tipo==='chimenea')h+=`<p><small>La colisión de la chimenea se mueve al aplicar la edición al cargar, no aquí.</small></p>`;
       ['x','y','z'].forEach((a,i)=>{h+=fila('pos '+a,'pos',i,s.pos[i],.01,v=>v.toFixed(3));});
       ['x','y','z'].forEach((a,i)=>{h+=fila('giro '+a+'°','rot',i,s.rot[i]*180/Math.PI,5,v=>v.toFixed(1));});
       ['x','y','z'].forEach((a,i)=>{h+=fila('escala '+a,'escala',i,s.escala[i],.05,v=>v.toFixed(3));});

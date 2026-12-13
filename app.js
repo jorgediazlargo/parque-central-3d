@@ -1,62 +1,84 @@
+import {lavadero} from './lavadero.mjs?v=65130d6e7b';
+import {potFootprint} from './olivo.mjs?v=3acefffeba';
+import {installCulling} from './descarte.mjs?v=add71eec42';
+import {parkShadows} from './parc-shadow.mjs?v=67f0efc45a';
+import {parc} from './parc.mjs?v=27d183bc30';
+import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
+import {crearVentanas} from './ventanas.mjs?v=18e80eee1b';
+import {vida,portOpenings} from './vida.mjs?v=30beb6061a';
+import {attach,field,wireLamp} from './circuitos.mjs?v=7e42876a62';
+let ventanas,grifos,cotidianos,circuitos,localLight;
+import {preparePicking} from './picking.mjs?v=52f02c971b';
+import {joinery} from './rooms/remates.mjs?v=23f026151f';
+import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=a0ef53849c';
+import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
+import {detallesObjetos} from './detalles-objetos.mjs?v=528782989a';
+import {seasons,bearing,clock} from './soleamiento.mjs?v=9f0661e338';
+import {entorno} from './entorno.mjs?v=92999b29f3';
+import {initSolar} from './panel-sol.mjs?v=d632bdf3f5';
+import {styling} from './styling.mjs?v=ae570abd1e';
+import {previewYaw,menu,startIndex} from './visita.mjs?v=296428a3e4';
+import {solar, atmosphere, motes, sunCamera, prepareCasters, indirect} from './sol.mjs?v=dba9f56aa2';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=17574da0a4';
-import {Post} from './post.mjs?v=577c654fca';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=6de65fd2a3';
+import {Post} from './post.mjs?v=34bc1d10ce';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=0e81ca88bc';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=89c4eac090';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
-import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=2f3f9752c9';
-import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=f20c1d700a';
-import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=eb3fb85d6a';
-import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=2c947ebe47';
-import {loadImageTexture} from './images.mjs?v=3b580fe40e';
-import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=e7049251b3';
+import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=014b392987';
+import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=c1eb7eeb98';
+import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
+import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=4074d43fb3';
+import {loadImageTexture,imagesReady} from './images.mjs?v=db405bdb4b';
+import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
-import {createFronts} from './fronts.mjs?v=98fd675c87';
-import {createVitrinas} from './vitrinas.mjs?v=471f1f9ce9';
-import {createChimeneas} from './chimenea.mjs?v=b63993461a';
-import {createSuiteAbierta,fitChart,inBlock} from './suite-abierta.mjs?v=9380e69edc';
-import {createEstudioArco} from './estudio-arco.mjs?v=b5462808c1';
-import {createMirrors} from './mirrors.mjs?v=c517e7a7e7';
-import {applyVertexLight} from './vertex-light.mjs?v=57113830db';
+import {createFronts} from './fronts.mjs?v=90ec2c566f';
+import {createVitrinas} from './vitrinas.mjs?v=ded16fb544';
+import {createMirrors} from './mirrors.mjs?v=802aa62062';
+import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=3db492119b';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
-import {crearVariantes} from './motor/variantes.mjs?v=ddb0da4cd9';
-import {recortarEstudio} from './motor/muros.mjs?v=350237fc13';
+import {crearVariantes} from './motor/variantes.mjs?v=a7e4063ffd';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 let scene,camera,renderer,composer,quality,data,physics,player,doors=[],curtains=[],staticMeshes=[],target=null,fronts={list:[],at:()=>null,step:()=>false};
-let lightmap,roomStatus={},reflections,mirrorSpan=()=>{},wallMirrors=null,avatar=null;const runtimeObjects=[];
+let lightmap,roomStatus={},reflections,mirrorSpan=()=>{},wallMirrors=null,avatar=null;const runtimeObjects=[],toiletLids=[];
 // Día / Noche: the night bake (artificial light only, same UVs) swapped into the same
 // lightmap and probe textures, the outdoor lights and backdrop, and the room modules'
 // daylight effects (ctx.onTimeOfDay). Reflections are captured again after each switch.
 const timeOfDay={night:false,listeners:new Set()},outdoor={};
 // Probe and reflection uniforms shared by every lit material (filled in initScene).
 const lighting={uniforms:{}};
+let visit,preview=false,lift=0;
 let playing=false,ready=false,yaw=.05,pitch=0,velocity=[0,0],keys=new Set(),last=0,walkPhase=0,bobAmount=0,stepDistance=0;
 let touchVector=[0,0],touchLook=null,dragLook=null,audioCtx,noticeTimer,roomTimer,rayTime=0,roomTime=0;
 const mobile=matchMedia('(pointer:coarse)').matches;
 let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
-// Menu variants (motor/variantes.mjs, datos/variantes.json): saved preferences ('parque-preferences'), then the URL
-// (?chimenea, ?abierto, ?vestidor, ?arco, ?tabique, ?puertacocina, ?tiempoReal, ?noche, ?luces, ?altura: how each is read is
-// in the JSON), the menu kept as the JSON says, and each change saved and applied by the actions below (variants.conectar).
-// Salón: '' (the plan), 'baja' (the current one) or one of the earlier ones (chimeneas-antiguas.mjs). Dormitorio: '', 'a3' or
-// 'tabique' (suite-abierta.mjs LINES). Vestidor: '' stone and glass (vitrinas.mjs), 'madera', 'maderaTodo'. Altura de vista:
-// eyes at 1.69 m (an adult 1.80 m tall), 1.20 m or 0.95 m; only the camera moves: collisions are 2D, the floor is flat.
-// Footstep sound and the gentle bob are always on (no menu option since 19/11/2026); the bob still stays off when the
-// system asks for reduced motion. Both are saved with the rest, as before.
-const variants=crearVariantes(await fetch('./datos/variantes.json?v=b0b05b3203').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
-const settings=variants.ajustes;eye=settings.eye;
-const SUITE_BAKE={a3:'abierto',tabique:'abiertoTabique'};   // house-light.json entries (bake_abierto.py)
-// Luz en tiempo real: ?hora=HH:MM and ?mes=1..12 set its clock (the 15th of the month, local time in Valencia); by default
-// this month at the present hour.
-const liveClock={month:new Date().getMonth()+1,minutes:new Date().getHours()*60+new Date().getMinutes()};
+// Las preferencias solo afectan a la visita y la iluminación.
+// Respect reduced motion for head bob. The audio control also covers the exterior and shutter motors.
+const variants=crearVariantes(await fetch('./datos/variantes.json?v=816a45bef3').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
+const settings=variants.ajustes;
+try{settings.sound=JSON.parse(localStorage.getItem('parque-atardecer')||'{}').sound!==false;}catch{}
+$('ambience').checked=settings.sound;
+$('ambience').onchange=()=>{settings.sound=$('ambience').checked;variants.guardar();if(!settings.sound)ventanas?.mute();};
+let warm=new URLSearchParams(location.search).get('sol')!=='0';
+eye=settings.eye;
+const seasonKey=new URLSearchParams(location.search).get('estacion');
+const initialSeason=Object.hasOwn(seasons,seasonKey)?seasons[seasonKey]:null;
+const liveClock={month:new Date().getMonth()+1,day:15,minutes:new Date().getHours()*60+new Date().getMinutes(),orientation:bearing,mode:'attic'};
+let solarPanel,wing;
+if(initialSeason){
+  [liveClock.month,liveClock.day,liveClock.minutes]=initialSeason;
+  settings.night=false;settings.tiempoReal=true;
+}
 {const q=new URLSearchParams(location.search),h=q.get('hora')?.match(/^(\d{1,2}):?(\d{2})?$/),m=+q.get('mes');
-  if(h)liveClock.minutes=+h[1]*60+(+h[2]||0);if(m>=1&&m<=12)liveClock.month=m;}
+  if(h)liveClock.minutes=+h[1]*60+(+h[2]||0);
+  if(Number.isInteger(m)&&m>=1&&m<=12){liveClock.month=m;liveClock.day=15}}
 variants.conectar({noche:()=>setLight(),luces:()=>setLight(),tiempoReal:on=>setLiveLight(on),pantallaCompleta:on=>{if(!on)screenMode.exit();},
-  dormitorio:setSuiteOpen,vestidor:setVestidor,arco:setStudyArch,tabique:setStudyWall,cocinaSinPuerta:off=>setKitchenDoor(!off),salon:setFireplace,
   altura:h=>{eye=h;if(camera)camera.position.y=eye;$('eyeMeta').textContent=eyeMeta();}});
 $('eyeMeta').textContent=eyeMeta();
+if(initialSeason){$('night').checked=false;$('tiempoReal').checked=true;}
 function eyeMeta(){return 'Ojos a '+eye.toFixed(2).replace('.',',')+' m';}
 // Pantalla completa: Entrar fills the screen with the whole page (menu and prompts stay on
 // top) when the option is on, and F switches it while walking. Walking full screen hides the
@@ -78,19 +100,16 @@ if(!screenMode.supported)$('fullscreen').closest('label').hidden=true;
 for(const type of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(type,()=>{
   screenMode.sync();
   // Switching screens can drop the capture (or it was refused): full screen lets it back without a click.
-  if(playing&&!mobile&&!document.pointerLockElement)Promise.resolve(canvas.requestPointerLock()).catch(()=>{});
+  if(playing&&!mobile&&!document.pointerLockElement)Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{});
 });
-$('night').disabled=$('lamps').disabled=$('fireplace').disabled=$('suiteOpen').disabled=$('studyArch').disabled=$('noKitchenDoor').disabled=$('tiempoReal').disabled=true;  // until the house is lit (load)
+$('night').disabled=$('lamps').disabled=$('tiempoReal').disabled=true;  // until the house is lit (load)
 // Luces encendidas: by day only (at night they are all on), once there is a bake without them.
 const syncLampsOption=()=>{$('lamps').closest('label').hidden=!variants.cumple('luces')||!lightmap?.data.dayOff;};syncLampsOption();
 function notice(text){$('notice').textContent=text;$('notice').classList.add('visible');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').classList.remove('visible'),2600);}
 
 // Terrace soffit (wall shader): pale by day only.
 const terraceDay={value:1};
-// Dormitorio abierto al baño (suite-abierta.mjs): oak to the palillería, and the floor's baked
-// light where the central block stood taken from charts fitted at load (floorBakedFix).
-const vestidorOak={value:0},studyWallOn={value:0},suiteOpen={value:0},suiteLine={value:-4.75},suiteBaked={value:0},studyArch={value:0},floorFix={value:0},floorFixA={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixB={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixC={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixL={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixR={value:[new THREE.Vector3(),new THREE.Vector3()]},floorFixD={value:[new THREE.Vector3(),new THREE.Vector3()]};
-const porcelainMap={value:null},porcelainRough={value:null},vestidorStone={value:0},recibidorCal={value:0},crosscutNormal={value:null},plasterMap={value:null},plasterNormal={value:null},limeMask={value:null},limeBox={value:new THREE.Vector4(0,0,1,1)};
+const porcelainMap={value:null},porcelainRough={value:null},recibidorCal={value:0},crosscutNormal={value:null},plasterMap={value:null},plasterNormal={value:null},limeMask={value:null},limeBox={value:new THREE.Vector4(0,0,1,1)};
 const PLASTER_TILE=.75;  // metres per plaster.webp tile (style_textures.py)
 // Clear glass: a faint tinted body, reflections (box-projected room probes) at full
 // strength and the background let through by what neither takes (Schlick Fresnel),
@@ -111,54 +130,6 @@ function glassMaterial(){
   m.customProgramCacheKey=()=>'glass';
   return m;
 }
-// Called by the lightmap shader (lightmap.mjs) on the floor's baked texel. With the bedroom open to
-// the bath, the old block's footprint (x 1,523-3,684, z -5,91/-5,06) and the bedroom floor 19 cm
-// past it read dark (the wall stood there in the bake): they take the vestidor floor in front of
-// the palillería, mirrored about it (A), blending into the bedroom floor at z -6,12 (B). The tub's old
-// place (x 1,80-3,40, z -4,05/-3,25) kept its baked shadow: there the floor takes the light of the rows
-// 30 cm clear of it, north and south (C), faded in at the edges. Where the bedroom/study partition stood
-// (x 3,091-3,192: its stubs and lintel are gone in both versions, the M3 screen runs pillar to block)
-// the floor takes the bedroom's light 9 cm west of it (L) and the study's 9 cm east (R), blended across.
-// With the open bedroom's own bake loaded (suiteBaked, scripts/bake_abierto.py) none of the suite's fixes apply.
-const FLOOR_FIX=`uniform float vestidorOak,suiteOpen,suiteLine,suiteBaked,studyArch,studyWallOn,floorFix;uniform vec3 floorFixA[2],floorFixB[2],floorFixC[2],floorFixL[2],floorFixR[2],floorFixD[2];
-vec4 floorBakedSample(sampler2D page0,sampler2D page1,vec3 c[2],vec2 p){
-  vec2 uv=vec2(dot(c[0],vec3(p,1.0)),dot(c[1],vec3(p,1.0)));
-  vec4 s=uv.x<1.0?texture2D(page0,uv):texture2D(page1,uv-vec2(1.0,0.0));return vec4(s.rgb*s.a,1.0);
-}
-vec4 floorAcross(sampler2D page0,sampler2D page1,vec2 p){
-  vec4 l=floorBakedSample(page0,page1,floorFixL,vec2(3.0,p.y)),r=floorBakedSample(page0,page1,floorFixR,vec2(3.283,min(p.y,-6.25)));   // the study's chart ends by the old stub
-  return mix(l,r,smoothstep(3.0,3.283,p.x));
-}
-vec4 floorBakedFix(vec4 rgbm,sampler2D page0,sampler2D page1,vec2 p){
-  if(floorFix<.5)return rgbm;
-  if(p.x>3.0&&p.x<3.283&&p.y>-9.51&&p.y<-5.91&&(max(suiteOpen,studyArch)>.5||p.y<-9.06||p.y>-6.36)&&!(suiteBaked>.5&&studyArch<.5)&&studyWallOn<.5){
-    // Without the open bedroom only the stubs' footprint (and 15 cm round it) changes.
-    float w=smoothstep(3.0,3.06,p.x)*(1.0-smoothstep(3.223,3.283,p.x))*smoothstep(-9.51,-9.48,p.y)
-      *max(max(suiteOpen,studyArch),1.0-smoothstep(-9.21,-9.06,p.y)+smoothstep(-6.36,-6.21,p.y));
-    return mix(vec4(rgbm.rgb*rgbm.a,1.0),floorAcross(page0,page1,p),w);
-  }
-  // Estudio en arco: under the two C9 wardrobes (x 4,484-5,084; z -9,523/-8,823 and -6,823/-6,123) the
-  // bake left the floor bright; it takes the light under the old desk (D) at the same x, darker under
-  // the wall-hung drawer units.
-  if(studyArch>.5&&dot(floorFixD[0],floorFixD[0])>0.0&&p.x>4.484&&p.x<5.09&&p.y>-9.53&&p.y<-6.10&&(p.y<-8.80||p.y>-6.85)){
-    vec4 s=floorBakedSample(page0,page1,floorFixD,vec2(clamp(p.x,4.50,5.06),p.y<-7.8?-8.70:-6.95));
-    float under=(p.y>-9.41&&p.y<-8.95)||(p.y>-6.60&&p.y<-6.13)?.72:1.0;   // estudio-arco.mjs OPEN, UNIT
-    return vec4(s.rgb*under,1.0);
-  }
-  if(suiteOpen<.5||suiteBaked>.5)return rgbm;
-  if(p.x>1.45&&p.x<3.75&&p.y>-4.35&&p.y<-2.95){
-    vec4 n=floorBakedSample(page0,page1,floorFixC,vec2(p.x,-4.35)),s=floorBakedSample(page0,page1,floorFixC,vec2(p.x,-2.95));
-    float w=smoothstep(1.45,1.65,p.x)*(1.0-smoothstep(3.55,3.75,p.x))*smoothstep(-4.35,-4.2,p.y)*(1.0-smoothstep(-3.1,-2.95,p.y));
-    return mix(vec4(rgbm.rgb*rgbm.a,1.0),mix(n,s,(p.y+4.35)/1.4),w);
-  }
-  // The block's end faces shaded the floor of the two doorways too: 12 cm either side, faded out.
-  if(p.x<1.40||p.x>3.81||p.y<-6.10||p.y>-5.06)return rgbm;
-  vec4 a=floorBakedSample(page0,page1,floorFixA,vec2(p.x,-10.12-p.y));
-  vec4 b=p.x>3.0&&p.x<3.283?floorAcross(page0,page1,vec2(p.x,-6.12)):floorBakedSample(page0,page1,floorFixB,vec2(p.x,-6.12));
-  float w=smoothstep(1.40,1.523,p.x)*(1.0-smoothstep(3.684,3.81,p.x));
-  return mix(vec4(rgbm.rgb*rgbm.a,1.0),mix(a,b,smoothstep(-5.45,-6.08,p.y)),w);
-}
-`;
 function material(color,kind,roughness=.7){
   const m=kind==='fabric'||kind==='linen'||kind==='rug'?new THREE.MeshPhysicalMaterial({color,roughness,sheen:.38,sheenRoughness:.85,sheenColor:'#e8dfd0',side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color,roughness,side:THREE.DoubleSide});
   m.onBeforeCompile=shader=>{
@@ -168,7 +139,7 @@ function material(color,kind,roughness=.7){
       // Rugs are flat: a world-space projection gives every rug a knotted surface,
       // including the round ones whose exported UVs collapse.
       if(kind==='rug')shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
-        {vec2 rugUv=(modelMatrix*vec4(position,1.0)).xz*4.0;
+        {vec2 rugUv=(modelMatrix*vec4(position,1.0)).xz;
         #ifdef USE_MAP
         vMapUv=rugUv;
         #endif
@@ -253,9 +224,10 @@ function material(color,kind,roughness=.7){
         shader.uniforms.limeMask=limeMask;shader.uniforms.limeBox=limeBox;
         shader.fragmentShader='uniform sampler2D plasterMap,plasterNormal,limeMask;\nuniform vec4 limeBox;\n'+shader.fragmentShader.replace('void main() {',`
           #define PLASTER_TILE ${PLASTER_TILE.toFixed(2)}
-          #define PLASTER_RELIEF 1.6
+          #define PLASTER_RELIEF 1.9
           const mat2 plasterTurn=mat2(.8387,.5446,-.5446,.8387),plasterBack=mat2(.8387,-.5446,.5446,.8387);
           void main() {`).replace('#include <map_fragment>',`
+          ${portOpenings(data)}
           float limeCeiling=smoothstep(-.45,-.85,houseNormal.y);
           vec2 limeN=houseNormal.xz;limeN=length(limeN)>.001?normalize(limeN):vec2(0.0);
           float limeF=texture2D(limeMask,(houseWorld.xz+limeN*.01-limeBox.xy)/(limeBox.zw-limeBox.xy)).r*step(abs(houseNormal.y),.5);
@@ -263,11 +235,15 @@ function material(color,kind,roughness=.7){
           if(plasterAxis.y>max(plasterAxis.x,plasterAxis.z)){plasterAt=vec2(houseWorld.x,-houseWorld.z);plasterB=vec3(0.0,0.0,-1.0);}
           else if(plasterAxis.x>plasterAxis.z){plasterAt=vec2(-houseWorld.z,houseWorld.y);plasterT=vec3(0.0,0.0,-1.0);}
           vec2 plasterUvA=plasterAt/PLASTER_TILE,plasterUvB=plasterTurn*plasterAt/(PLASTER_TILE*1.29)+vec2(.37,.61);
-          float plasterAmount=mix(.12,1.0,limeF);
+          float plasterAmount=mix(.23,1.26,limeF);
+          // Broad overlapping passes of limewash. Keep the white ceilings clean.
+          vec2 sweep=plasterAt*vec2(4.6,6.1);
+          float trowel=sin(sweep.x+.68*sin(sweep.y*.82))*cos(sweep.y*.44+sin(sweep.x*.42));
+          diffuseColor.rgb*=1.+limeF*trowel*vec3(.018,.021,.023);
           diffuseColor.rgb*=1.0+((texture2D(plasterMap,plasterUvA).rgb*1.9922-1.0)+(texture2D(plasterMap,plasterUvB).rgb*1.9922-1.0)*.7)*plasterAmount;
           #ifdef USE_MAP
           float lime=(texture2D(map,vMapUv).r-.5)*.5+(texture2D(map,vMapUv*.37+vec2(.31,.17)).r-.5)*.4;
-          diffuseColor.rgb*=1.0+lime*mix(.30,.25,limeCeiling)*limeF*vec3(.92,1.0,1.15);
+          diffuseColor.rgb*=1.0+lime*mix(.44,.28,limeCeiling)*limeF*vec3(.92,1.0,1.15);
           #endif
           // White plastic paint (#f2efea) where there is no lime (#e0d3c8).
           diffuseColor.rgb*=mix(vec3(1.19,1.326,1.424),vec3(1.0),limeF);`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -275,12 +251,15 @@ function material(color,kind,roughness=.7){
           vec3 plasterN=inverseTransformDirection(normal,viewMatrix);
           normal=normalize((viewMatrix*vec4(normalize(plasterN+plasterT*plasterTilt.x+plasterB*plasterTilt.y),0.0)).xyz);}`);
       }
+      if(kind==='floor'||kind==='wood'){
+        shader.uniforms.oakTint=finishes.oakTint;
+        shader.fragmentShader='uniform vec3 oakTint;\n'+shader.fragmentShader;
+      }
       if(kind==='floor'){
         // H01 pavements: oak planks (no herringbone) in bedrooms, the play room, their
         // hall and the closet beside the kitchen; 120 cm porcelain at 45° elsewhere.
-        shader.uniforms.porcelainMap=porcelainMap;shader.uniforms.vestidorStone=vestidorStone;shader.uniforms.porcelainRough=porcelainRough;
-        Object.assign(shader.uniforms,{vestidorOak,suiteOpen,suiteLine,suiteBaked,studyArch,studyWallOn,floorFix,floorFixA,floorFixB,floorFixC,floorFixL,floorFixR,floorFixD});
-        shader.fragmentShader='uniform sampler2D porcelainMap,porcelainRough;\nuniform float vestidorStone;\nfloat floorRect(vec2 p,vec4 r){return step(r.x,p.x)*step(p.x,r.z)*step(r.y,p.y)*step(p.y,r.w);}\n'+FLOOR_FIX+shader.fragmentShader;
+        shader.uniforms.porcelainMap=porcelainMap;shader.uniforms.porcelainRough=porcelainRough;
+        shader.fragmentShader='uniform sampler2D porcelainMap,porcelainRough;\nfloat floorRect(vec2 p,vec4 r){return step(r.x,p.x)*step(p.x,r.z)*step(r.y,p.y)*step(p.y,r.w);}\n'+shader.fragmentShader;
         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
           vec2 floorAt=houseWorld.xz;
           float porcelainMask=(1.0-clamp(floorRect(floorAt,vec4(-2.0,-12.0,5.113,-5.896))+floorRect(floorAt,vec4(13.019,-12.0,20.0,-4.799))
@@ -305,9 +284,9 @@ function material(color,kind,roughness=.7){
           vec3 porcelainFloor=textureGrad(porcelainMap,porcelainF,dFdx(porcelainUv),dFdy(porcelainUv)).rgb*.96;
           // Each piece a touch lighter or darker, as fired stone is (±3.5 %).
           porcelainFloor*=1.0+.07*(porcelainB-.5);
-          // Vestidor en piedra y vitrinas (vitrinas.mjs, menu option): the vestidor interior
+          // Vestidor en piedra y vitrinas (vitrinas.mjs): the vestidor interior
           // and its passage take the porcelain of the rest of the house instead of oak.
-          porcelainMask=max(porcelainMask,vestidorStone*clamp(floorRect(floorAt,vec4(5.084,-3.674,7.295,1.0))+floorRect(floorAt,vec4(4.783,-2.791,5.113,1.0)),0.0,1.0));
+          porcelainMask=max(porcelainMask,clamp(floorRect(floorAt,vec4(5.084,-3.674,7.295,1.0))+floorRect(floorAt,vec4(4.783,-2.791,5.113,1.0)),0.0,1.0));
           // H01 joints (replanteo from the set-out point): 2 mm grout lines on every piece edge, the
           // 1.20 m squares and the band strips alike, filtered by their screen footprint.
           vec2 jointAt=fract(porcelainUv)*1.20,jointW=max(fwidth(porcelainUv)*1.20,vec2(1e-4));
@@ -315,23 +294,25 @@ function material(color,kind,roughness=.7){
           vec2 jointLine=1.0-smoothstep(vec2(.001),.001+jointW*1.2,jointD);
           float porcelainJoint=max(jointLine.x,jointLine.y)*(1.0-smoothstep(.004,.012,max(jointW.x,jointW.y)));
           porcelainFloor=mix(porcelainFloor,porcelainFloor*vec3(.70,.68,.66),porcelainJoint);
-          // Dormitorio abierto al baño (suite-abierta.mjs): the bedroom's oak runs on to the palillería.
-          // The bedroom's oak runs on to the palillería's line (suiteLine: z -4,75 or -5,87), wall to wall through both
-          // doorways; the vestidor y baño keeps its stone. With «Vestidor: madera también…» (vestidorOak, as in v2 of
-          // 16/11) the oak runs over the whole dry vestidor y baño to the vanity's front (z -2,46): stone stays in the
-          // shower, the WC, under the vanity and in the two strips before their doors.
-          porcelainMask*=1.0-suiteOpen*floorRect(floorAt,vec4(0.0,-5.92,5.113,mix(suiteLine,-2.46,vestidorOak)));
+          // The planks run north to south. Use a slow streak across each
+          // strip rather than stamping disconnected noise on individual triangles.
+          float rayOak=sin(28.*floorAt.x+.72*sin(2.4*floorAt.y));
+          oakFloor*=oakTint*(1.+.025*rayOak);
           diffuseColor.rgb=mix(oakFloor,porcelainFloor,porcelainMask);
         `);
         // Honed porcelain: satin (0.62, was 0.82 until 18/11/2026: dead matte read as a
         // print), so the room's reflection probe gives it a soft sheen towards the windows.
         // Its own pores and joints (darker is lower) give the relief the plank normals would fake.
-        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,clamp(.62+(texture2D(porcelainRough,floorAt*.42).g-.5)*.16+porcelainJoint*.1,0.0,1.0),porcelainMask);')
+        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,clamp(.445+(texture2D(porcelainRough,floorAt*.42).g-.5)*.16+porcelainJoint*.1,0.0,1.0),porcelainMask);')
           .replace('#include <normal_fragment_maps>',THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;','mapN.xy *= normalScale*(1.0-porcelainMask);')+`
           if(porcelainMask>0.0){
             // The darker band is a tone, not a step down: as relief it read as a wide joint.
             float porcelainBandM=1.0-step(porcelainBand,porcelainF.x)*step(porcelainBand,porcelainF.y);
-            float porcelainH=(dot(porcelainFloor,vec3(.3333))+porcelainBandM*.17)*.0009-porcelainJoint*.0012;
+            // Rounded arris, 1.1 mm either side of the recessed grout.
+            float rimWidth=max(.0011,.64*max(jointW.x,jointW.y));
+            float lip=1.-smoothstep(.001,.001+rimWidth,min(jointD.x,jointD.y));
+            float porcelainH=(dot(porcelainFloor,vec3(.3333))+porcelainBandM*.17)*.0009
+              -porcelainJoint*.00084-lip*.00046*(1.-smoothstep(.002,.007,rimWidth));
             vec3 porcelainDx=dFdx(-vViewPosition),porcelainDy=dFdy(-vViewPosition);
             vec3 porcelainR1=cross(porcelainDy,normal),porcelainR2=cross(normal,porcelainDx);
             float porcelainDet=dot(porcelainDx,porcelainR1)*faceDirection;
@@ -355,10 +336,16 @@ function material(color,kind,roughness=.7){
         // Natural oak veneer of the renders (photographed white oak): sandy, muted, never orange.
         float veneerValue=dot(diffuseColor.rgb,vec3(.28,.59,.13));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(veneerValue),.12)*vec3(1.0,.975,.95);
-        {vec2 calAt=vec2(-calW.z,calW.y)/${PLASTER_TILE.toFixed(2)};
+        vec2 calAt=vec2(-calW.z,calW.y)/${PLASTER_TILE.toFixed(2)};
         vec3 calColour=vec3(${[lime.r,lime.g,lime.b].map(v=>v.toFixed(4))})*(1.0+(texture2D(plasterMap,calAt).rgb*1.9922-1.0));
-        diffuseColor.rgb=mix(diffuseColor.rgb,calColour,cal);}
-      `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.92,cal);')
+        float fibre=0.;
+        #ifdef USE_MAP
+        vec2 fibreUv=vec2(vMapUv.x*310.,vMapUv.y*8.);
+        float footprint=length(fwidth(fibreUv));
+        fibre=sin(fibreUv.x*6.283+sin(fibreUv.y+fibreUv.x*.24)*1.3)*(1.-smoothstep(.24,1.52,footprint));
+        #endif
+        diffuseColor.rgb=mix(diffuseColor.rgb*oakTint*(1.+.034*fibre),calColour,cal);
+      `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor+.045*fibre,.92,cal);')
         .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,cal));');
       }
       if(kind==='wallTile'){
@@ -416,6 +403,24 @@ const mats={wall:material('#e0d3c8','wall',.92),stone:material('#ebe5dc','kitche
   led:new THREE.MeshStandardMaterial({color:'#ffe1a3',emissive:'#ffc98a',emissiveIntensity:9}),
   sage:material('#797e59','fabric'),lacquer:material('#d8ccba','lacquer',.58),rug:material('#b8aa95','rug',.96),
   blackstone:material('#39362d','stone',.35),clay:material('#a9613f',null,.65),curtain:material('#e9e0cf','fabric')};
+// F05 opal globes. Fresnel rolloff and the shadow from the brass socket
+// are restricted to the three glass spheres, even when fixtures share a mesh.
+mats.led.onBeforeCompile=sh=>{
+  wireLamp(sh);
+  sh.vertexShader='varying vec3 fixture;\n'+sh.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\nfixture=(modelMatrix*vec4(transformed,1.)).xyz;');
+  sh.fragmentShader='varying vec3 fixture;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 hub=fixture.x>5.?vec3(11.818,1.72,-6.44):vec3(.74,1.24,fixture.z< -7.7?-8.999:-6.422);
+    vec3 opal=(fixture-hub)/(fixture.x>5.?.17:.09);
+    if(dot(opal,opal)<1.1 && totalEmissiveRadiance.r>.1){
+      float cosine=max(0.,dot(normalize(opal),normalize(cameraPosition-fixture)));
+      float socket=1.-.75*smoothstep(.71,1.,opal.y);
+      vec3 bulb=totalEmissiveRadiance*(.26+.92*pow(cosine,.73))*socket;
+      outgoingLight=bulb+min(vec3(.33),totalDiffuse)*.37+totalSpecular;
+    }
+    #include <opaque_fragment>`);
+};
+mats.led.customProgramCacheKey=()=>'opal';
 Object.assign(mats,{
   kitchenFabric:material('#a69a89','fabric',.94),shirt:material('#8ea7c6','linen',.9),
   kitchenBronze:material('#66513a',null,.38),kitchenDark:material('#262622',null,.42),
@@ -433,6 +438,7 @@ mats.bronze.metalness=.65;
 // glow when a front opens).
 Object.assign(mats,{melamine:material('#ded8cd',null,.75),anthracite:material('#3b3a37',null,.6),wallTile:material('#ffffff','wallTile',.72),
   ledStrip:new THREE.MeshStandardMaterial({color:'#ffe1a3',emissive:'#ffcf96',emissiveIntensity:4})});
+mats.ledStrip.onBeforeCompile=wireLamp;
 // E01-E03 bicolour aluminium; M2 mirror leaves (probe reflections, no second pass).
 mats.ral9001=material('#e9e2d0',null,.45);mats.facadeGold=material('#a88a52',null,.4);mats.facadeGold.metalness=.6;
 mats.mirrorLeaf=new THREE.MeshStandardMaterial({color:'#e4e4de',metalness:1,roughness:.18});
@@ -443,8 +449,6 @@ mats.mirrorLeaf=new THREE.MeshStandardMaterial({color:'#e4e4de',metalness:1,roug
 mats.mirror=new THREE.MeshStandardMaterial({color:'#b9bcba',metalness:.35,roughness:.12});
 Object.assign(mats,{glossWhite:material('#f3f1ec',null,.14),nickel:material('#bdb8ae',null,.3),rawMetal:material('#93897b',null,.4),copper:material('#b39280',null,.36)});
 mats.nickel.metalness=.9;mats.rawMetal.metalness=.85;mats.copper.metalness=.9;
-// M1 (G04): «Acabado Metálico Color Cobre».
-mats.screenCopper=material('#955d4a',null,.38);mats.screenCopper.metalness=.85;
 // Wet-zone slabs share the floor: porcelain of the H01 plan.
 mats.tile=mats.floor;
 mats.curtain.transparent=true;mats.curtain.opacity=.62;mats.curtain.depthWrite=false;mats.curtain.userData.translucency=.75;
@@ -514,26 +518,18 @@ function box(group,w,h,d,x,y,z,mat){
 // Studio screen after render 4: warm bronze-oak profiles, paired stiles at every joint,
 // rails at hand and transom height and arched side lites with an inner concentric arc.
 // M3 (G06): oak frame 3.00 x 2.20, rails at 0.78 and 1.87, arcs of 0.30 at the top corners.
-// Jorge, 18/11/2026: no plaster round it. The stubs (30 cm each side) and the lintel over 2,20
-// go, and the screen runs from the façade pillar to the central block (3,60 m, data.fixedStudy
-// at load) and from floor to ceiling (2,55). The two leaves go full height (to the head) and as
-// wide as their 180° swing allows: each folds back onto its fixed pane and stops at the outer
-// jamb, so leaf = fixed pane = (3,60 - 2 x 0,035) / 4 -> 0,88 (a 1,76 m opening).
-const STUDY={frame:.035,stile:.026,depth:.045,rails:[.78,1.87],height:2.55,leafWidth:.88,side:.11,radius:.30};
-const STUDY_SPAN=[-9.51008,-5.90989];
-const STUDY_WALL_HEIGHT=2.20;           // the arched M3 between the stubs (?tabique=1), under the lintel   // z of the pillar's face and the block's (house.json colliders)
+const STUDY={frame:.035,stile:.026,depth:.045,rails:[.78,1.87],height:2.20,side:.11,radius:.30};
 const studyFrame=material('#ffffff','wood',.55);
 function studyPanel(group,width,height){
   const {stile,depth,rails}=STUDY;
   box(group,width-.02,height-.02,.010,width/2,height/2,0,mats.glass);
   for(const x of [stile/2,width-stile/2])box(group,stile,height,depth,x,height/2,0,studyFrame);
-  // The fixed panes' top rail (STUDY.height - side) runs on across the leaves.
-  for(const y of [.015,...rails,STUDY.height-STUDY.side,height-.015].filter(y=>y<=height-.015))box(group,width,.032,depth,width/2,y,0,studyFrame);
+  for(const y of [.015,...rails,height-.015])box(group,width,.032,depth,width/2,y,0,studyFrame);
   // G06 draws no pull on the M3 leaves.
 }
 function leaf(width,height,glass,door){
   const group=new THREE.Group();
-  if(glass&&(door?.name==='Estudio'||door?.name==='Estudio arco'))studyPanel(group,width,height);
+  if(glass&&door?.name==='Estudio')studyPanel(group,width,height);
   else if(door?.finish==='mirror'){
     // M2 (G05): mirror leaf in a slim Rimex bronze frame, the same on both faces.
     box(group,width-.03,height-.03,.012,width/2,height/2,0,mats.mirrorLeaf);
@@ -543,7 +539,7 @@ function leaf(width,height,glass,door){
   }
   else if(glass){
     box(group,width-.035,height-.035,.014,width/2,height/2,0,mats.glass);
-    const terrace=door?.name?.startsWith('Terraza'),kitchen=door?.name==='Cocina';
+    const terrace=door?.name?.startsWith('Terraza');
     // E01-E03: bicolour aluminium, RAL 9001 on the room side and gold outside. The
     // room is +Z in the world; a leaf drawn westwards (E3) has its local +Z outside.
     const room=terrace&&door.b[0]<door.a[0]?-1:1;
@@ -552,38 +548,16 @@ function leaf(width,height,glass,door){
       box(group,w,h,depth/2,x,y,room*depth/4,mats.ral9001);box(group,w,h,depth/2,x,y,-room*depth/4,mats.facadeGold);
     };
     for(const x of [.012,width-.012])profile(terrace?.05:.024,height,x,height/2);
-    // M1 (G04): rails at 1,00-1,02 and 1,12-1,14 and two 2 cm bars at 0,12 and 0,24 in
-    // from each edge.
-    for(const y of terrace?[.025,height-.025]:kitchen?[.012,height-.012,1.01,1.13]:[.012,height-.012,.73,height-.40])profile(width,terrace?.05:.020,width/2,y,.034);
-    if(kitchen)for(const x of [.13,.25,width-.25,width-.13])box(group,.02,height,.024,x,height/2,0,mats.bronze);
-    // G04 draws no pull on the M1 leaves: the bars are the grip.
-    if(door&&!kitchen){
-      for(const side of [-1,1]){
-        // Suite leaves park inside the 10 cm wall skin: a flush pull stays within it instead of poking through the plaster.
-        if(door.type==='slide'){box(group,.014,.29,.012,Math.max(.06,width-.075),1.02,side*.022,mats.bronze);continue;}
-        if(terrace){box(group,.022,.16,.02,width-.03,1.05,side*.04,side*room>0?mats.ral9001:mats.facadeGold);continue;}
-        box(group,.014,.29,.018,Math.max(.06,width-.075),1.02,side*.06,mats.bronze);
-        for(const y of [.90,1.14])box(group,.014,.014,.055,Math.max(.06,width-.075),y,side*.036,mats.bronze);
-      }
-    }
+    for(const y of terrace?[.025,height-.025]:[.012,height-.012,.73,height-.40])profile(width,terrace?.05:.020,width/2,y,.034);
   }else{
     // Floor-to-ceiling oak leaf with fine shadow gaps.
     box(group,width-.008,height-.012,.046,width/2,height/2,0,mats.wood);
     for(const x of [.003,width-.003])box(group,.003,height,.048,x,height/2,0,mats.dark);
-    // P8 and P9 slide inside the wall skin: a flush recessed pull, no lever.
-    if(door?.type==='slide'){for(const z of [-.024,.024])box(group,.016,.30,.004,width-.06,1.03,z,mats.bronze);}
-    // G02: concealed hinges and a magnetic catch, both black: the catch on the lock edge.
-    else{box(group,.003,.12,.02,width-.0015,1.03,0,mats.dark);for(const y of [.25,1.10,1.95])box(group,.003,.10,.016,.0015,y,0,mats.dark);}
-    if(door?.type!=='slide')for(const z of [-.048,.048]) {
-      box(group,.11,.018,.025,width-.10,1.03,z,mats.bronze);
-      const rose=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.010,24),mats.bronze);
-      rose.rotation.x=Math.PI/2;rose.position.set(width-.065,1.03,z*.58);group.add(rose);
-    }
   }
+  mejorarHoja(THREE,group,door,width,height,mats);
   // An invisible full panel makes even thin glass easy to select.
   const hit=box(group,width,height,.055,width/2,height/2,0,new THREE.MeshBasicMaterial({visible:false}));
   hit.userData.door=door;group.traverse(o=>{if(o.isMesh)o.userData.door=door;});
-  if(door?.name==='Cocina')group.traverse(o=>{if(o.material===mats.bronze)o.material=mats.screenCopper;});
   return group;
 }
 function placeDoor(d,t){
@@ -593,7 +567,6 @@ function placeDoor(d,t){
 }
 function setupDoors(){
   doors=data.doors.map(spec=>{
-    // spec.open: a door that starts open (M1, the kitchen screen, parks on the wall).
     const t=spec.open||0,d={...spec,t,goal:t,groups:[],polys:[]};
     const n=d.panels||1,w=Math.hypot(d.b[0]-d.a[0],d.b[1]-d.a[1])/n;
     for(let i=0;i<n;i++){const g=leaf(w,d.height,d.glass,d);d.groups.push(g);scene.add(g);runtimeObjects.push(g);}
@@ -610,8 +583,6 @@ function setupDoors(){
     scene.add(g);runtimeObjects.push(g);
   }
   studyScreenGroup('Mampara estudio',data.fixedStudy,'Estudio',STUDY.height);
-  // ?tabique=1 (menu «Arco del despacho con tabique»): M3 as before 18/11/2026, 3,00 x 2,20 between the stubs; hidden until chosen.
-  if(data.fixedStudyArco)studyScreenGroup('Mampara estudio en arco',data.fixedStudyArco,'Estudio arco',STUDY_WALL_HEIGHT).visible=false;
 }
 function studyScreenGroup(name,span,doorName,h){
   const [a,b]=span,g=new THREE.Group(),length=Math.hypot(b[0]-a[0],b[1]-a[1]);g.name=name;
@@ -659,12 +630,15 @@ function uploadTextures(){
     }
   });
 }
-function activeDoorPolys(){let polys=doors.filter(d=>d.active!==false).flatMap(d=>d.polys);if(fireplace?.on)polys=polys.concat(fireplace.polys);if(arco?.on)polys=polys.concat(arco.polys);return suite?.on?polys.concat(suite.polys):polys;}
+function activeDoorPolys(){
+  return doors.flatMap(d=>d.polys).concat(ventanas?.polys()||[],cotidianos?.obstacles||[],fronts.polys());
+}
 // Glass doors (the shower's) do not hide the mirror.
 function opaqueDoorPolys(){return doors.filter(d=>d.active!==false&&!d.glass).flatMap(d=>d.polys);}
 function shown(o){for(let n=o;n;n=n.parent)if(!n.visible)return false;return true;}
 async function initScene(buffer,bake){
-  renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  // Only a full-screen quad reaches the canvas. The HDR scene has its own MSAA.
+  renderer=new THREE.WebGLRenderer({canvas,antialias:false,depth:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.5:2));renderer.setSize(innerWidth,innerHeight);
   renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.AgXToneMapping;renderer.toneMappingExposure=1;
   renderer.info.autoReset=false;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -672,16 +646,16 @@ async function initScene(buffer,bake){
   // GPU process: reportShaderErrors does it once the tour is ready.
   renderer.debug.checkShaderErrors=false;
   scene=new THREE.Scene();scene.background=new THREE.Color('#c4d7de');
-  camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.035,180);camera.rotation.order='YXZ';
-  // Sky and sun light only what is outdoors (terrace, facade): indoors every surface
-  // takes the baked light or the probes baked with it (lighting.mjs).
+  camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.035,580);camera.rotation.order='YXZ';
+  // A single solar projection feeds both surface shadows and participating media.
   const sky=new THREE.HemisphereLight('#dfe9f2','#8a7a64',.9);scene.add(sky);
-  const sun=new THREE.DirectionalLight('#ffe2bd',2.1);Object.assign(outdoor,{sky,sun});sun.position.set(9,17,-25);sun.target.position.set(9,0,-3);
-  sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-16,right:16,top:13,bottom:-13,near:1,far:65});sun.shadow.normalBias=.024;sun.shadow.bias=-.0001;scene.add(sun,sun.target);
+  const sun=new THREE.DirectionalLight('#ffe2bd',2.1);Object.assign(outdoor,{sky,sun});sun.castShadow=true;sunCamera(sun,mobile);scene.add(sun,sun.target);
   const hash=crypto.subtle.digest('SHA-256',buffer).then(h=>Array.from(new Uint8Array(h),v=>v.toString(16).padStart(2,'0')).join(''));
   lightmap=await loadLightmap(renderer,hash,lighting,{upCoves:(data.litCoves||[]).map(i=>data.coves[i]),prefetched:bake});
   reflections=new ReflectionProbes(probeRooms(data),captureSize(renderer,mobile));
-  lighting.uniforms={...lightmap.probes.uniforms,...reflections.uniforms,...pocketUniforms(data)};
+  const grid=async file=>new Uint16Array(await (await fetch('./assets/'+file+'?v='+lightmap.data.contextSha256)).arrayBuffer());
+  localLight=field(data,lightmap.data.probes,...await Promise.all([grid(lightmap.data.dayOff.probes),grid(lightmap.data.night.probes)]));
+  lighting.uniforms={...finishes,circuitField:{value:localLight.tex},circuitNight:{value:0},rollerLift:{value:new Float32Array(8).fill(1)},blindDay:{value:new THREE.Vector4(1,1,1,1)},...solar,...lightmap.probes.uniforms,...reflections.uniforms,...pocketUniforms(data)};
   mats.art=artwork();const sheer=curtainMaterial(mats.curtain);sheer.userData.translucency=.75;
   for(const [sourceIndex,spec] of data.meshes.entries()){
     if(spec.layer==='alternative')continue;
@@ -709,16 +683,15 @@ async function initScene(buffer,bake){
   fronts=createFronts(THREE,{data,staticMeshes,scene});
   // The master bed dressing replaces the exported duvet, pillows and blanket.
   const bedding=await masterBedding();scene.add(bedding);runtimeObjects.push(bedding);bedding.traverse(o=>{if(o.isMesh)staticMeshes.push(o);});
-  physics=new WorldPhysics(kitchenColliders(data),data.floors);player=[...data.spawn];setupDoors();
+  physics=new WorldPhysics([...kitchenColliders(data),{name:"Olivo comedor",poly:potFootprint}],data.floors);player=[...data.spawn];setupDoors();
   const m=data.vanityMirror;
   if(m){
     const mirror=new Reflector(new THREE.PlaneGeometry(m.width,m.top-m.bottom),{color:0xc9c9c9,textureWidth:512,textureHeight:512,clipBias:.003,multisample:0});
     mirror.position.set(m.center[0],(m.top+m.bottom)/2,m.center[1]);mirror.rotation.y=Math.PI;
     scene.add(mirror);staticMeshes.push(mirror);
     // The mirror draws the house a second time (rooms/bano.mjs): only while a line of sight reaches it.
-    // With the bedroom open to the bath (suite-abierta.mjs) the central block is not in the way.
-    const walls=kitchenColliders(data).filter(c=>WALL_NAMES.test(c.name)&&!c.studyWall),sight=mirrorSight(m,walls.map(c=>c.poly)),openSight=mirrorSight(m,walls.filter(c=>!inBlock(c)).map(c=>c.poly));
-    mirror.userData.inSight=cam=>{const e=cam.matrixWorld.elements;return (suite?.on?openSight:sight).visible([e[12],e[14]],opaqueDoorPolys());};
+    const walls=kitchenColliders(data).filter(c=>WALL_NAMES.test(c.name)),sight=mirrorSight(m,walls.map(c=>c.poly));
+    mirror.userData.inSight=cam=>{const e=cam.matrixWorld.elements;return sight.visible([e[12],e[14]],opaqueDoorPolys());};
     // M2: the mirror leaves on either side of the vanity are coplanar with its mirror. A
     // closed leaf joins the reflection (the probes alone left them a dark grey); an
     // opening one leaves it and keeps its own probe reflection.
@@ -740,86 +713,74 @@ async function initScene(buffer,bake){
   if(physics.blocked(player,activeDoorPolys()))throw Error('El punto de entrada no está libre.');
   camera.position.set(player[0],eye,player[1]);
   // HDR scene, contact occlusion, auto exposure, bloom, tone mapping and grain (post.mjs).
-  composer=new Post(renderer,scene,camera);
+  composer=new Post(renderer,scene,camera,{grain:.015,aoIntensity:4.15,aoRadius:.39});composer.sun=sun;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  composer.settings.stillGrain=reduced.matches;
+  reduced.addEventListener('change',e=>{composer.settings.stillGrain=e.matches;});
   // Night exposure: a lower key and floor so the auto exposure keeps it an evening (pools
   // of lamplight, dark corners) instead of lifting it back to daylight brightness.
   const {key,minExposure,contrast,vignette,white}=composer.settings;
   outdoor.post=[{key,minExposure,contrast,vignette,white},{key:.11,minExposure:.2,contrast:.5,vignette:.38,white:[1.06,1,.9]}];
   const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer.setSize(size.x,size.y);
-  // Resolution and multisampling follow the machine's speed (quality.mjs). ?calidad=N pins a level
+  // Resolution follows the machine's speed (quality.mjs). ?calidad=N pins a level
   // (0 = best); otherwise the last level this browser settled on is the starting point.
-  const levels=qualityLevels(renderer.getPixelRatio()),pinned=new URLSearchParams(location.search).get('calidad');
+  const pinned=new URLSearchParams(location.search).get('calidad');
+  const levels=qualityLevels(renderer.getPixelRatio(),pinned!==null);
   let saved=0;try{saved=+localStorage.getItem('parque-quality')||0;}catch{}
   quality=new AdaptiveQuality(levels,{start:pinned!==null?+pinned:saved,fixed:pinned!==null,apply:applyQuality,
     save:i=>{try{localStorage.setItem('parque-quality',i);}catch{}}});
   applyQuality(quality.level);
 }
 function applyQuality({ratio,samples,ao}){
-  composer.settings.ao=ao?1:0;live?.quality(quality?.index??0);
+  composer.settings.ao=ao?1:0;tune();live?.quality(quality?.index??0);
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
   if(composer.sceneRT.samples!==samples){composer.sceneRT.samples=samples;composer.sceneRT.dispose();}
   const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer.setSize(size.x,size.y);
 }
-// The terrace photograph and its estimated depth (scripts/terraza_view.py), plus the same
-// photograph graded for night, with lit windows (scripts/night_views.py).
-const loadViews=()=>Promise.all([loadImageTexture('./assets/vista-terraza.webp?v=4caf839e65'),loadImageTexture('./assets/vista-terraza-noche.webp?v=3392a2d48d'),
-  fetch('./assets/vista-terraza.bin?v=0b2ae12633').then(r=>{if(!r.ok)throw Error(`HTTP ${r.status}: vista-terraza.bin`);return r.arrayBuffer();})]);
-// The photograph was taken from the terrace edge: a grid of vertices on the camera rays at the
-// estimated depth, so walking indoors shifts the near things (pool, trees, the side wing) against
-// the far city. Beyond TERRACE_RANGE the surface is pulled radially onto a sphere (the sky is at
-// 5000 m in the data, past the far plane): the view from the origin does not change.
-// The photo looks ~6.4° down: TERRACE_PITCH levels it so the far horizon sits at eye height.
-// The panorama was taken at an adult eye height: its origin stays at 1.60 m (where its horizon
-// was levelled) whatever the Altura de vista.
-const TERRACE_ORIGIN=[9.4,1.6,-10.7],TERRACE_YAW=-.03,TERRACE_PITCH=-.112,TERRACE_RANGE=145;
-function terraceGeometry(buffer){
-  const head=new DataView(buffer),[tanHalf,aspect,minDepth,maxDepth]=[0,4,8,12].map(o=>head.getFloat32(o,true)),cols=head.getUint16(16,true),rows=head.getUint16(18,true);
-  const depth=new Uint16Array(buffer,20,cols*rows),lo=Math.log(minDepth),span=Math.log(maxDepth)-lo;
-  const position=new Float32Array(cols*rows*3),uv=new Float32Array(cols*rows*2),color=new Float32Array(cols*rows*4),index=new Uint16Array((cols-1)*(rows-1)*6);
-  // The photo ends in a hard edge: its border fades into the sky dome (vertex alpha).
-  const edge=(t,w)=>{const a=Math.min(t,1-t)/w;return a>=1?1:a*a*(3-2*a);};
-  for(let r=0,i=0,k=0;r<rows;r++)for(let c=0;c<cols;c++,i++){
-    const u=c/(cols-1),v=r/(rows-1),d=Math.exp(lo+depth[i]/65535*span),x=(2*u-1)*tanHalf*d,y=(1-2*v)*tanHalf/aspect*d;
-    const pull=Math.min(1,TERRACE_RANGE/Math.hypot(x,y,d));
-    position.set([x*pull,y*pull,-d*pull],i*3);uv[i*2]=u;uv[i*2+1]=1-v;
-    color.set([1,1,1,edge(u,.04)*edge(v,.06)],i*4);
-    if(c<cols-1&&r<rows-1){index.set([i,i+cols,i+1,i+1,i+cols,i+cols+1],k);k+=6;}
-  }
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.BufferAttribute(position,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.setAttribute('color',new THREE.BufferAttribute(color,4));geometry.setIndex(new THREE.BufferAttribute(index,1));
-  return geometry;
-}
+// Project the real skyline at infinity. The park and streets use metric
+// geometry and their own depth buffer all the way down to the pavement.
+const loadViews=()=>Promise.all([
+  loadImageTexture('./assets/vista-terraza.webp?v=4caf839e65'),
+  loadImageTexture('./assets/vista-terraza-noche.webp?v=3392a2d48d'),
+  loadImageTexture('./assets/parc-pnoa.jpg?v=8caa546f69')
+]);
 async function exterior(loading){
-  const [tex,night,buffer]=await loading;
-  for(const t of [tex,night]){t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),4);}
-  const view=new THREE.Mesh(terraceGeometry(buffer),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide,toneMapped:false,vertexColors:true,transparent:true}));
-  view.position.set(...TERRACE_ORIGIN);view.rotation.order='YXZ';view.rotation.set(TERRACE_PITCH,TERRACE_YAW,0);view.frustumCulled=false;view.renderOrder=-1;scene.add(view);  // transparent (edge fade): drawn before the glass, which is transparent too
-  outdoor.views=[[view.material,tex,night]];
-  const ground=new THREE.Mesh(new THREE.PlaneGeometry(260,260),material('#73826a'));ground.rotation.x=-Math.PI/2;ground.position.set(8,-58,-20);scene.add(ground);
-  outdoor.ground=ground.material;
-  // Sky around the photograph: where it ends, views read the flat background as an
-  // overexposed card. A vertical gradient (blue zenith, hazy horizon at eye level, hazy
-  // ground) at display brightness like the photo; its colours continue the photo's edges.
-  // At night: deep blue zenith, the city's warm glow on the horizon, dark ground.
+  const [tex,night,ground]=await loading;
+  for(const t of [tex,night,ground]){
+    t.colorSpace=THREE.SRGBColorSpace;
+    t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),4);
+  }
+  outdoor.ground=ground;
   const gradient=stops=>{const c=document.createElement('canvas');c.width=4;c.height=512;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,512);
     for(const [t,col] of stops)gr.addColorStop(t,col);
     g.fillStyle=gr;g.fillRect(0,0,4,512);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;return tex;};
   outdoor.skies=[gradient([[0,'#3469bd'],[.33,'#477dc6'],[.42,'#74a6db'],[.47,'#99bad5'],[.5,'#a7b4bf'],[.515,'#8d9588'],[.6,'#7e8873'],[1,'#6e7663']]),
     gradient([[0,'#05070f'],[.33,'#0f1423'],[.42,'#1d1f2c'],[.47,'#40353a'],[.5,'#57443a'],[.515,'#15141a'],[.6,'#0c0c0f'],[1,'#08080a']])];
   const dome=new THREE.Mesh(new THREE.SphereGeometry(150,32,24),new THREE.MeshBasicMaterial({map:outdoor.skies[0],side:THREE.BackSide,toneMapped:false,depthWrite:false}));
-  dome.position.set(...TERRACE_ORIGIN);dome.renderOrder=-1;scene.add(dome);outdoor.dome=dome.material;
+  dome.frustumCulled=false;dome.renderOrder=10;scene.add(dome);outdoor.dome=dome.material;outdoor.city={value:tex};outdoor.horizon=[tex,night];atmosphere(dome.material,outdoor.city);
   outdoorLight(timeOfDay.night);
 }
-// Terrace and facade (not baked): by day the sky alone (the sun never reaches this facade,
-// owner 23/11/2026; it was 2.1 with the sky at .9); by night a faint cool moonlight
+// Base daylight, with optional solar study or artistic sunset. At night a faint cool moonlight
 // and sky, the backdrop graded for night. Indoors everything takes the bake or probes.
 function outdoorLight(night){
-  const {sky,sun}=outdoor;terraceDay.value=night?0:1;
+  const {sky,sun}=outdoor;terraceDay.value=night?0:1;solar.skyScale.value=night?0:1;
+  composer.settings.maxExposure=2.6;composer.settings.shadowAdapt=0;
   sky.color.set(night?'#3a4866':'#e4ecf3');sky.groundColor.set(night?'#1a1712':'#8a7f70');sky.intensity=night?.22:1.9;
-  sun.color.set(night?'#a9bde0':'#ffe2bd');sun.intensity=night?.18:0;
+  const sunset=warm&&!night&&!settings.tiempoReal;
+  outdoor.parkSun?.(sunset);solar.golden.value=sunset?1:0;solar.seasonSun.value=0;
+  sunCamera(sun,mobile);wing?.('attic',false,night);
+  sun.color.setRGB(1,.58,.29);sun.intensity=sunset?23.75:0;
+  if(night){sun.color.set('#a9bde0');sun.intensity=.18;}
+  renderer.shadowMap.needsUpdate=true;
   scene.background.set(night?'#06080f':'#c4d7de');
-  Object.assign(composer.settings,outdoor.post[night?1:0]);
-  if(outdoor.dome){outdoor.dome.map=outdoor.skies[night?1:0];for(const [m,day,dark] of outdoor.views)m.map=night?dark:day;outdoor.ground.color.set(night?'#141712':'#73826a');}
+  Object.assign(composer.settings,outdoor.post[night?1:0],{haze:sunset?1.5:0,bloom:sunset?.25:.14,base:sunset?.52:.5,saturation:sunset?1.08:1});
+  if(sunset)Object.assign(composer.settings,{key:.32,contrast:.62,vignette:.31,white:[1.035,1.016,.986]});
+  tune();
+  if(outdoor.dome){
+    outdoor.dome.color.setRGB(...(sunset?[9.5,7.3,5.25]:night?[1,1,1]:[3.4,3.4,3.4]));
+    outdoor.city.value=outdoor.horizon[Number(night)];
+    outdoor.dome.map=outdoor.skies[Number(night)];
+  }
 }
 // The bake for the settings: night (every light on), day with the lights (as baked) or
 // the daylight alone (Luces encendidas unticked).
@@ -827,17 +788,13 @@ const lightMode=()=>settings.night?'night':settings.lamps||!lightmap.data.dayOff
 // Unlit, the LED strips stop glowing and the curtain pockets stop washing the sheers.
 const pocketPower=[];
 function lampGlow(on){
-  scene.traverse(o=>{
-    const m=o.isMesh&&['led','ledStrip'].includes(o.userData.exported?.material)?o.material:null;if(!m)return;
-    // Switched off, globes, diffusers and strips read as their white opal, not warm and lit.
-    m.userData.lampGlow??=m.emissiveIntensity;m.emissiveIntensity=on?m.userData.lampGlow:0;
-    m.userData.lampColor??=m.color.clone();if(on)m.color.copy(m.userData.lampColor);else m.color.set('#e4e0d8');
-  });
+  solar.lampsOn.value=on?1:0;
+  circuitos?.reset(lightmap.mode);
   lighting.uniforms.pocketB.value.forEach((v,i)=>{pocketPower[i]??=v.y;v.y=on?pocketPower[i]:0;});
-  arco?.lamps(on);
 }
 let timeSwitch=Promise.resolve();
 function setLight(){
+  visit?.sync();
   timeSwitch=timeSwitch.then(async()=>{
     const mode=lightMode(),night=mode==='night';
     if(!ready||mode===lightmap.mode)return;
@@ -848,8 +805,9 @@ function setLight(){
       timeOfDay.night=night;outdoorLight(night);
       await Promise.all([...timeOfDay.listeners].map(fn=>fn(night)));
     }
-    reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     liveSky();
+    if(live)liveRecapture();else reflections.capture(renderer,scene);
+    renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
     notice(night?'Noche · todas las luces encendidas':mode==='day'?'Día':'Día · luces apagadas');
   }).catch(e=>{
     console.error(e);notice('No se ha podido cambiar la luz.');
@@ -864,171 +822,103 @@ function setLight(){
 // Luces encendidas (the house's own options) switch it to night and its fixtures on or off.
 let live=null,liveModule=null,liveLight=null;  // live: the controller while the option is on
 const liveUI={hour:$('rtHour'),text:$('rtHourText'),month:$('rtMonth')};
-const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(Math.round(m%60)).padStart(2,'0');
-function liveSky(){
+function liveSky(refreshPanel=true){
   if(!live)return;
-  const {sun,sky}=live.set({month:liveClock.month,minutes:liveClock.minutes,night:settings.night,lamps:settings.lamps});
-  liveUI.text.textContent=settings.night?'Noche: cielo apagado, luces del plano encendidas':
-    `${clock(liveClock.minutes)} · sol a ${Math.round(sun.alt)}° de altura, azimut ${Math.round(sun.az)}° · `+(sky.sunInFront?'el sol podría entrar rasante (sol directo desactivado)':'sin sol directo en la fachada');
+  const {sun,sky}=live.set({...liveClock,night:settings.night,lamps:settings.lamps});
+  // Allow the eye to adapt when looking into an interior lit only by
+  // reflected daylight. The metering curve stays unchanged in bright rooms.
+  composer.settings.maxExposure=settings.night?2.6:12;
+  composer.settings.shadowAdapt=settings.night?0:.32;
+  const direct=!settings.night&&sun.front;
+  solar.seasonSun.value=direct?1:0;
+  wing(liveClock.mode,true,settings.night,sky.scale);
+  const light=outdoor.sun;
+  if(!settings.night){
+    const t=Math.max(0,Math.sin(sun.alt*Math.PI/180));
+    light.position.copy(light.target.position).addScaledVector(new THREE.Vector3(...sun.dir),55);
+    Object.assign(light.shadow.camera,{left:-11.6,right:11.6,bottom:-11.6,top:11.6,near:1,far:75});
+    light.shadow.camera.updateProjectionMatrix();
+    light.color.setRGB(1,.53+.4*Math.min(1,t*2),.27+.54*Math.min(1,t*2));
+    light.intensity=direct?43*Math.exp(-.145/Math.max(.001,t)):0;
+    outdoor.parkSun(false,sun.dir);
+    outdoor.sky.intensity=1.9*sky.scale;solar.skyScale.value=sky.scale;
+    outdoor.dome.color.setRGB(...sky.color.map(c=>c*(.14+3.26*sky.scale)));
+  }
+  renderer.shadowMap.needsUpdate=true;
+  liveUI.text.textContent=settings.night?'Noche · luces interiores encendidas':
+    clock(liveClock.minutes)+' · '+liveClock.day+'/'+liveClock.month+' · altura '+sun.alt.toFixed(1)+'° · azimut '+sun.az.toFixed(1)+'°';
+  if(refreshPanel&&solarPanel&&!$('estudioSol').hidden)solarPanel.refresh();
 }
 function syncLiveClock(){
   if(!liveModule)return;
-  const {rise,set}=liveModule.daylight(liveClock.month),a=rise-25,b=set+25;
+  const {rise,set}=liveModule.daylight(liveClock.month,liveClock.day),a=rise-25,b=set+25;
   liveClock.minutes=Math.min(b,Math.max(a,liveClock.minutes));
   liveUI.hour.value=String(Math.round((liveClock.minutes-a)/(b-a)*1000));liveUI.month.value=String(liveClock.month);
 }
-liveUI.hour.oninput=()=>{if(!liveModule)return;const {rise,set}=liveModule.daylight(liveClock.month),a=rise-25,b=set+25;liveClock.minutes=a+(b-a)*(+liveUI.hour.value/1000);liveSky();};
-// Reflections follow the new light once the slider rests.
-let liveCapture=0,liveDoors=0;
-const liveRecapture=()=>{clearTimeout(liveCapture);liveCapture=setTimeout(()=>{timeSwitch=timeSwitch.then(()=>live&&reflections.capture(renderer,scene));},600);};
-liveUI.month.onchange=()=>{liveClock.month=+liveUI.month.value;syncLiveClock();liveSky();liveRecapture();};
+liveUI.hour.oninput=()=>{if(!liveModule)return;const {rise,set}=liveModule.daylight(liveClock.month,liveClock.day),a=rise-25,b=set+25;liveClock.minutes=a+(b-a)*(+liveUI.hour.value/1000);liveSky();};
+// Do not photograph the previous lighting while a door or the slider is moving.
+let captureAfter=Infinity,liveDoors=0;
+const pendingRooms=new Set();
+let reflectedActive='';
+function liveRecapture(){
+  captureAfter=performance.now()+600;
+  reflections.rooms.forEach((room,i)=>pendingRooms.add(i));
+}
+function refreshLiveReflections(time){
+  if(live&&!live.ready)return;
+  // A room entering the active set now has its own live light. Replace the
+  // reflection taken while it was still using the fallback illumination.
+  if(live&&reflectedActive!==live.active){
+    const was=new Set(reflectedActive.split('|')),now=new Set(live.active.split('|'));
+    reflections.rooms.forEach(({name},i)=>{if(now.has(name)&&!was.has(name))pendingRooms.add(i);});
+    reflectedActive=live.active;
+    if(captureAfter===Infinity&&pendingRooms.size)captureAfter=time;
+  }
+  // A probe costs six scene draws and a PMREM. Keep it out of active turns.
+  if(time<captureAfter||(playing&&time<movingUntil))return;
+  // One cube per frame, closest room first, instead of 90 scene draws at once.
+  const distance=i=>reflections.rooms[i].center.distanceToSquared(camera.position);
+  let nearest;
+  for(const i of pendingRooms)if(nearest===undefined||distance(i)<distance(nearest))nearest=i;
+  if(nearest!==undefined){
+    pendingRooms.delete(nearest);
+    reflections.capture(renderer,scene,reflections.size,nearest);
+  }
+  if(!pendingRooms.size)captureAfter=Infinity;
+}
+liveUI.month.onchange=()=>{liveClock.month=+liveUI.month.value;liveClock.day=15;syncLiveClock();liveSky();liveRecapture();};
 liveUI.hour.onchange=liveRecapture;
+async function enableLive(initial){
+  scene.updateMatrixWorld(true);
+  liveModule??=await import('./tiempo-real.mjs?v=b963e9ec66');
+  if(liveLight){liveLight.wake?.();await liveLight.rebuild();}else liveLight=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile,refreshPicking,initial,mode:lightmap.mode});
+  live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
+  live.quality(quality.index);syncLiveClock();liveSky();
+  liveModule.setLiveDefine(scene,true);
+  for(let i=0;i<8;i++)live.frame(camera.position);
+}
 function setLiveLight(on){
+  visit?.sync();
   $('rtPanel').hidden=!on;
+  if(!on)solarPanel?.show(false);
   timeSwitch=timeSwitch.then(async()=>{
     if(!ready||!!live===on)return;
+    outdoorLight(timeOfDay.night);
     notice(on?'Calculando la luz en tiempo real…':'Volviendo a la luz horneada…');
     await new Promise(r=>setTimeout(r,30));
     if(on){
-      liveModule??=await import('./tiempo-real.mjs?v=628b8543d3');
-      if(liveLight){liveLight.wake?.();await liveLight.rebuild();}else liveLight=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile});
-      live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
-      live.quality(quality.index);syncLiveClock();liveSky();
-      liveModule.setLiveDefine(scene,true);
-      for(let i=0;i<8;i++)live.frame(camera.position);
+      await enableLive();
     }else{
       liveModule.setLiveDefine(scene,false);liveLight?.sleep?.();
     }
     await reflections.compile(renderer,scene,camera,composer.sceneRT);
-    if(!on)live=null;
-    reflections.capture(renderer,scene);idle(reportShaderErrors);
+    if(on)liveRecapture();
+    else{live=null;captureAfter=Infinity;pendingRooms.clear();reflectedActive='';clearTimeout(liveDoors);reflections.capture(renderer,scene);}
+    idle(reportShaderErrors);
     notice(on?'Luz en tiempo real en toda la casa':'Luz horneada');
   }).catch(e=>{console.error(e);notice('No se ha podido cambiar la luz en tiempo real.');});
   return timeSwitch;
 }
-// Vestidor en piedra y vitrinas (vitrinas.mjs), the owner's choice of 19/11/2026: porcelain
-// floor and glass doors in the vestidor interior instead of the plan's oak, always on.
-let closet=null;
-// Vestidor de madera (menu «Vestidor», 1/12/2026): the plan's oak vestidor back (closet off) and, for 'maderaTodo', the oak
-// floor over the open bedroom's vestidor y baño (vestidorOak).
-function setVestidor(v){
-  timeSwitch=timeSwitch.then(()=>{
-    if(!ready||!closet)return;
-    closet.set(!v);vestidorOak.value=v==='maderaTodo'?1:0;
-    live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
-    notice(v?'Vestidor de madera'+(v==='maderaTodo'?' (también en el vestidor y baño abierto)':''):'Vestidor en piedra y vitrinas');
-  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el vestidor.');});
-  return timeSwitch;
-}
-
-// Salón con chimenea (chimenea.mjs): the salón column grown into a plaster block with a
-// low open fireplace against the column's north face (chimenea.mjs).
-let fireplace=null;
-function setFireplace(variant){
-  timeSwitch=timeSwitch.then(()=>{
-    if(!ready||!fireplace||variant===fireplace.variant)return;
-    // Never close the block round the visitor: step them out to the salón side first.
-    if(fireplace.polysOf(variant).some(p=>overlaps(player,physics.radius,p))){player=[9.3,-6.9];camera.position.set(player[0],eye,player[1]);}
-    fireplace.set(variant);live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
-    notice(variant?'Salón · '+($('fireplace').selectedOptions[0]?.textContent||'con chimenea'):'Salón según el plano');
-  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el salón.');variants.fijar('salon',fireplace?.variant||'');});
-  return timeSwitch;
-}
-
-// Dormitorio abierto al baño (suite-abierta.mjs): no central block between the master bedroom and
-// the vestidor y baño, an oak palillería on its line, P9 gone and the tub against the laths.
-let suite=null;
-function setSuiteOpen(on){
-  timeSwitch=timeSwitch.then(async()=>{
-    if(!ready||!suite||on===suite.on)return;
-    // Never close the new pieces (or the block, back) round the visitor: step them clear first.
-    if(suite.blockedBy(on).some(p=>overlaps(player,physics.radius,p))){player=player[1]>-5.08?[2.6,on?-3.55:-4.55]:[2.6,-6.35];camera.position.set(player[0],eye,player[1]);}
-    suite.set(on);studyScreen();await suiteLight();live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
-    notice(on==='tabique'?'Dormitorio abierto al baño · palillería en la pared':on?'Dormitorio abierto al baño · palillería hasta A3':'Dormitorio según el plano');
-  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el dormitorio.');variants.fijar('dormitorio',suite?.on||'');});
-  return timeSwitch;
-}
-
-// Its own light (scripts/bake_abierto.py: the house bake with that layout, same UVs) when the
-// house bake has one; otherwise the plan's bake with the fixes of floorBakedFix.
-async function suiteLight(){
-  const want=SUITE_BAKE[suite.on]||null;
-  await lightmap.setVariant(want&&lightmap.hasVariant(want)?want:null).catch(e=>console.warn('Sin la luz propia del dormitorio abierto:',e));
-  suiteBaked.value=want&&lightmap.variant===want?1:0;suite.baked(suiteBaked.value>.5);
-}
-
-// Estudio en arco (estudio-arco.mjs): no glass screen M3, the bench back at the foot of the bed and,
-// instead of the C9 joinery, a plaster arch with the desk, two drawer units and two iMacs.
-let arco=null;
-// M3 goes with either option (the open bedroom or the arch): its fixed panes, its leaves and their colliders.
-// «Arco del despacho con tabique» (?tabique=1, only with neither of those): the arched M3 of 3,00 x 2,20 between the
-// two 30 cm stubs under the lintel, as until 18/11/2026. The stubs and the lintel are the bake's own (suite-abierta.mjs
-// carves them out at load, `partition`): shown again, with their colliders; the pillar's and block's skins go.
-function studyScreen(){
-  const off=!!(suite?.on||arco?.on),wall=!off&&!!settings.studyWall&&!!suite?.partition;
-  const screen=scene.getObjectByName('Mampara estudio'),old=scene.getObjectByName('Mampara estudio en arco');
-  if(screen)screen.visible=!off&&!wall;
-  if(old)old.visible=wall;
-  for(const d of doors)if(d.name==='Estudio'||d.name==='Estudio arco'){
-    const on=d.name==='Estudio'?!off&&!wall:wall;
-    const was=d.active!==false;d.active=on;for(const g of d.groups)g.visible=on;
-    if(on!==was){d.t=d.goal=0;placeDoor(d,0);}
-  }
-  for(const c of kitchenColliders(data)){
-    if(c.name==='Vidrio fijo estudio')c.off=off||wall;
-    else if(c.name==='Vidrio fijo estudio arco'||c.studyWall)c.off=!wall;
-  }
-  for(const m of suite?.partition||[])m.visible=wall;
-  if(suite?.ends)suite.ends.visible=!wall;
-  studyWallOn.value=wall?1:0;
-  return wall;
-}
-// The pieces that close round the visitor when the partition comes back: stubs, old panes, old leaves (closed).
-function studyWallPolys(){
-  const d=doors.find(d=>d.name==='Estudio arco');
-  return kitchenColliders(data).filter(c=>c.studyWall||c.name==='Vidrio fijo estudio arco').map(c=>c.poly).concat(d?doorSegments(d,0).map(([a,b])=>footprint(a,b)):[]);
-}
-function setStudyWall(on){
-  timeSwitch=timeSwitch.then(()=>{
-    if(!ready||!suite)return;
-    if(on&&!suite.on&&!arco?.on&&studyWallPolys().some(p=>overlaps(player,physics.radius,p))){player=[2.55,-7.71];camera.position.set(player[0],eye,player[1]);}
-    const wall=studyScreen();live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
-    notice(on&&!wall?'El arco con tabique solo se ve con el dormitorio y el estudio según el plano':wall?'Despacho: arco con tabique':'Despacho según el plano');
-  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el despacho.');});
-  return timeSwitch;
-}
-function setStudyArch(on){
-  timeSwitch=timeSwitch.then(()=>{
-    if(!ready||!arco||on===arco.on)return;
-    // Never close the new pieces (or M3 and the old joinery, back) round the visitor: step them clear first.
-    if(arco.blockedBy(on).some(p=>overlaps(player,physics.radius,p))){player=[3.75,-7.71];camera.position.set(player[0],eye,player[1]);}
-    arco.set(on);studyScreen();live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
-    notice(on?'Estudio en arco':'Estudio según el plano');
-  }).catch(e=>{console.error(e);notice('No se ha podido cambiar el estudio.');variants.fijar('arco',!!arco?.on);});
-  return timeSwitch;
-}
-
-// Cocina sin puerta (menu option): the glass sliding screen M1 between the kitchen and the
-// salón-comedor taken away, leaves and all; nothing else changes (no track is modelled and the
-// bake does not see the leaves). Back with the option off, parked open on the wall as at load.
-function applyKitchenDoor(on){
-  const d=doors.find(d=>d.name==='Cocina');if(!d)return false;
-  if(on===(d.active!==false))return false;
-  d.active=on;d.blocked=false;d.t=d.goal=d.open||0;placeDoor(d,d.t);
-  for(const g of d.groups)g.visible=on;
-  return true;
-}
-function setKitchenDoor(on){
-  timeSwitch=timeSwitch.then(()=>{
-    if(!ready||!applyKitchenDoor(on))return;
-    const d=doors.find(d=>d.name==='Cocina');
-    if(on&&d.polys.some(p=>overlaps(player,physics.radius,p))){player=[player[0],d.a[1]+(player[1]>d.a[1]?1:-1)*(physics.radius+.12)];camera.position.set(player[0],eye,player[1]);}
-    live?.refresh();reflections.capture(renderer,scene);renderer.shadowMap.needsUpdate=true;
-    notice(on?'Cocina con puerta':'Cocina sin puerta');
-  });
-  return timeSwitch;
-}
-
 // Link errors, reported as three would at first draw (renderer.debug.checkShaderErrors).
 const checkedPrograms=new Set();
 const idle=fn=>(window.requestIdleCallback||setTimeout)(fn);
@@ -1044,22 +934,34 @@ function reportShaderErrors(){
 }
 
 function pause(){
-  if(!ready)return;playing=false;quality.reset();keys.clear();velocity=[0,0];touchVector=[0,0];$('joystick').firstElementChild.style.transform='';
+  if(!ready||!playing)return;playing=false;target=null;ventanas?.mute();$('dimmer').hidden=true;visit.position(...player);quality.reset();keys.clear();velocity=[0,0];touchVector=[0,0];dragLook=null;touchLook=null;joyId=null;$('joystick').firstElementChild.style.transform='';
   $('menu').hidden=false;$('crosshair').hidden=true;$('interaction').hidden=true;$('touch').hidden=true;$('enter').textContent='Continuar recorrido';screenMode.sync();
   if(document.pointerLockElement)document.exitPointerLock();$('enter').focus();
 }
 async function enter(){
   if(!ready)return;
-  playing=true;quality.reset();$('menu').hidden=true;$('reset').hidden=false;$('crosshair').hidden=false;$('touch').hidden=!mobile;
+  lift=camera.position.y-eye;
+  if(preview){preview=false;pitch=-.095;camera.clearViewOffset();camera.fov=camera.aspect<1?72:57;camera.updateProjectionMatrix();}
+  playing=true;roomTime=rayTime=1;quality.reset();$('menu').hidden=true;$('reset').hidden=false;$('crosshair').hidden=false;$('touch').hidden=!mobile;
   // Mouse capture and full screen both need the click: ask for them before any await.
-  if(!mobile)Promise.resolve(canvas.requestPointerLock()).catch(()=>notice('Arrastra el ratón para mirar. W A S D para caminar.'));
+  if(!mobile)Promise.resolve(canvas.requestPointerLock?.()).catch(()=>notice('Arrastra el ratón para mirar. W A S D para caminar.'));
   if(settings.fullscreen)screenMode.enter();screenMode.sync();
   if(settings.sound){try{audioCtx??=new (window.AudioContext||window.webkitAudioContext)();await audioCtx.resume();}catch{settings.sound=false;}}
 }
+function toggleProjection(screen){
+  if(!screen)return notice('Acércate al salón o al dormitorio principal');
+  if(!screen.goal&&screen.t<.24&&screen.blocked())return notice('Da un paso atrás para bajar la pantalla');
+  screen.goal=1-screen.goal;
+  notice((screen.goal?'Desplegando pantalla · ':'Recogiendo pantalla · ')+screen.name.split(' · ')[1]);
+  rayTime=1;
+}
 function interact(){
-  if(!playing||!target)return;
+  if(!playing)return;
+  updateTarget();if(!target)return;
+  if(cotidianos.screens.includes(target))return toggleProjection(target);
+  if(ventanas.toggle(target)||circuitos.change(target)){rayTime=1;return;}
   if(fronts.list.includes(target))fronts.toggle(target);else target.goal=target.goal>.5?0:1;
-  notice((target.goal?'Abriendo · ':'Cerrando · ')+label(target.name));rayTime=1;
+  notice((target.media?(target.goal?'Encendiendo · ':'Apagando · '):(target.goal?'Abriendo · ':'Cerrando · '))+label(target.name));rayTime=1;
 }
 function label(s){return ({'Terraza salon':'Terraza · salón','Terraza comedor':'Terraza · comedor','Terraza izquierda':'Terraza','Bano secundario':'Baño','WC suite':'WC suite','Ducha suite':'Ducha suite','Suite izquierda':'Suite · vestidor','Suite derecha':'Suite · baño','Suite principal':'Dormitorio principal','Distribuidor dormitorios':'Distribuidor','Paso despensa bano':'Paso al baño','Dormitorio secundario':'Dormitorio niñas','Cortinas salón':'Cortinas · salón','Cortinas dormitorio':'Cortinas · dormitorio'})[s]||s;}
 function step(){
@@ -1073,20 +975,52 @@ function step(){
   noise.onended=()=>{noise.disconnect();filter.disconnect();gain.disconnect();};
 }
 function updateTarget(){
-  scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
-  const hits=raycaster.intersectObjects([...staticMeshes.filter(shown),...doors.filter(d=>d.active!==false).flatMap(d=>d.groups)],true);
-  // The closest surface must be an actual door or curtain, preventing interaction through walls.
-  target=hits[0]?.object.userData.door||hits[0]?.object.userData.curtain||hits[0]?.object.userData.leafAt?.(hits[0].point)||fronts.at(hits[0])||null;
+  raycaster.setFromCamera({x:0,y:0},camera);
+  const hits=raycaster.intersectObjects([...staticMeshes.filter(shown),...grifos.hits.filter(shown),...circuitos.hits.filter(shown),...toiletLids,...doors.filter(d=>d.active!==false).flatMap(d=>d.groups)],true);
+  // The closest surface must be an movable part, preventing interaction through walls.
+  target=circuitos.at(hits[0])||ventanas.at(hits[0])||hits[0]?.object.userData.grifo||hits[0]?.object.userData.media||hits[0]?.object.userData.lid||hits[0]?.object.userData.door||hits[0]?.object.userData.curtain||hits[0]?.object.userData.leafAt?.(hits[0].point)||fronts.at(hits[0])||null;
   $('interaction').hidden=!target||!playing;
-  if(target)$('interaction').querySelector('span').textContent=(target.goal>.5?'Cerrar · ':'Abrir · ')+label(target.name);
+  const dim=target?.percent!==undefined,opening=ventanas.opening(target);
+  const control=dim||opening!==undefined;
+  const panel=$('dimmer');
+  panel.hidden=!playing||!control;
+  if(control){
+    const type=dim?'intensidad':'apertura';
+    if(panel.dataset.type!==type){
+      panel.dataset.type=type;
+      $('lessLight').setAttribute('aria-label','Reducir '+type);
+      $('moreLight').setAttribute('aria-label','Aumentar '+type);
+    }
+    const caption=(dim?'Intensidad':'Apertura')+' · '+(dim?target.percent:opening)+' %';
+    const value=panel.querySelector('span');
+    if(value.textContent!==caption)value.textContent=caption;
+  }
+  if(target){
+    const verbs=dim||target.media?['Encender','Apagar']:target.tipo==='persiana'||target.name.startsWith('Estor')?['Subir','Bajar']:['Abrir','Cerrar'];
+    $('interaction').querySelector('span').textContent=verbs[+(target.goal>.5)]+' · '+label(target.name);
+    $('touchDoor').textContent=verbs[+(target.goal>.5)];
+  }else $('touchDoor').textContent='Interactuar';
   $('touchDoor').disabled=!target;
 }
+let movingUntil=0,refreshPicking;
 function frame(time){
   requestAnimationFrame(frame);const raw=(time-last)/1000,dt=Math.min(raw||0,.045);last=time;
   if(!ready)return;
+  const cambiaVentana=ventanas.tick({dt,playing,player,radius:physics.radius,audioCtx,sound:settings.sound});
+  if(cambiaVentana){
+    ventanas.persianas.forEach((v,i)=>lighting.uniforms.rollerLift.value[i]=v.t);
+    renderer.shadowMap.needsUpdate=true;composer.first=true;
+  }
+  const mediaChanged=cotidianos.step(dt);
+  for(const s of cotidianos.screens)s.wash.value=settings.night?.023:solar.golden.value?.11:.078;
+  // Do not blend the retracting roller or a dark monitor with 32 older
+  // exposures. Camera adaptation remains independent of object motion.
+  if(mediaChanged)composer.lens.count=0;
   if(playing){
-    quality.frame(raw);
-    let doorChanged=false;
+    grifos.step(dt);
+
+    quality.frame(raw,!composer.moving);
+    let doorChanged=cambiaVentana;
     for(const d of doors){
       if(d.active===false||Math.abs(d.goal-d.t)<.00001)continue;
       const next=d.t+Math.sign(d.goal-d.t)*Math.min(dt*.85,Math.abs(d.goal-d.t));
@@ -1097,7 +1031,7 @@ function frame(time){
       d.blocked=false;d.t=next;placeDoor(d,next);doorChanged=true;
     }
     // Luz en tiempo real: once a door has stopped, its leaf back in the distance field.
-    if(doorChanged&&live){clearTimeout(liveDoors);liveDoors=setTimeout(()=>live?.doorsMoved(),150);}
+    if(doorChanged&&live){clearTimeout(liveDoors);liveDoors=setTimeout(()=>{if(live){live.doorsMoved();liveRecapture();}},150);}
     let x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)+touchVector[0];
     let forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-touchVector[1];
     const mag=Math.hypot(x,forward);if(mag>1){x/=mag;forward/=mag;}
@@ -1109,36 +1043,74 @@ function frame(time){
     stepDistance+=dist;walkPhase+=dist*Math.PI/.62;
     if(stepDistance>.62){stepDistance%=.62;step();}
     bobAmount+=(Math.min(1,dist/(dt*1.1||1))*(settings.bob?1:0)-bobAmount)*(1-Math.exp(-dt*10));
-    camera.position.set(player[0],eye+Math.sin(walkPhase*2)*.012*bobAmount,player[1]);
+    lift*=Math.exp(-dt*7);
+    camera.position.set(player[0],eye+lift+Math.sin(walkPhase*2)*.012*bobAmount,player[1]);
+    // Bridge small gaps between mouse/touch events. Keep explicit quality pins exact.
+    if(dist>.0005||Math.abs(camera.rotation.y-yaw)>.0001||Math.abs(camera.rotation.x-pitch)>.0001)
+      movingUntil=time+120;
     camera.rotation.set(pitch,yaw,Math.sin(walkPhase)*.002*bobAmount,'YXZ');
     for(const c of curtains){
       if(Math.abs(c.goal-c.t)<.00001)continue;
+
       c.set(c.t+Math.sign(c.goal-c.t)*Math.min(dt*.5,Math.abs(c.goal-c.t)));
+      if(c.name.startsWith('Cortina'))solar.shadeDrawn.value=1-c.t;
+      else renderer.shadowMap.needsUpdate=true;
     }
     if(doorChanged){renderer.shadowMap.needsUpdate=true;mirrorSpan();}
-    fronts.step(dt);
-    rayTime+=dt;roomTime+=dt;if(rayTime>.12){updateTarget();rayTime=0;}
+    for(const lid of toiletLids){
+      const state=lid.userData.lid;
+      if(state.goal===state.t)continue;
+      state.t+=Math.sign(state.goal-state.t)*Math.min(dt*1.35,Math.abs(state.goal-state.t));
+      lid.rotation.x=-1.674*state.t**2*(3-2*state.t);
+      composer.first=true;
+    }
+    if(fronts.step(dt,player,physics.radius,()=>notice('Deja espacio para que se mueva el frente.')))renderer.shadowMap.needsUpdate=true;
+    rayTime+=dt;roomTime+=dt;
     if(roomTime>.4){
       let name='Recibidor';
       if(inside(player,data.floors[3]))name='Terraza';
       else for(const r of data.rooms.slice(1)){const [a,b]=r.box;if(player[0]>=a[0]&&player[0]<=b[0]&&player[1]>=a[1]&&player[1]<=b[1]){name=r.name;break;}}
+      if(name==='Despensa')name='Vestidor interior';
+      if(name==='Distribuidor'&&player[0]<13.05&&player[0]>5.2)name=player[0]<10.6?'Salón':'Comedor';
       if($('room').textContent!==name){$('room').textContent=name;$('room').classList.add('fresh');clearTimeout(roomTimer);roomTimer=setTimeout(()=>$('room').classList.remove('fresh'),2600);}roomTime=0;
     }
   }
   wallMirrors?.update(camera);
-  avatar?.update(dt||1/60,{x:player[0],z:player[1],yaw,pitch,eye});
-  if(fireplace?.on)fireplace.tick(time/1000);
+  if(avatar){avatar.root.visible=playing;if(playing)avatar.update(dt||1/60,{x:player[0],z:player[1],yaw,pitch,eye});}
+  outdoor.dust?.(time/1000);wing?.tick?.(time/1000);outdoor.traffic?.(solar.cloudTime.value);
   renderer.info.reset();
-  live?.frame(camera.position);
-  composer.render(dt||1/60);
+  const moving=playing&&!quality.fixed&&time<movingUntil;
+  live?.frame(camera.position,moving);
+  refreshLiveReflections(time);
+  const flow=playing&&grifos.near(camera.position);
+  if(composer.settings.flow&&!flow)composer.lens.count=0;
+  composer.settings.flow=flow;
+  composer.settings.optics=!mobile&&!live;
+  camera.userData.turning=moving&&!mediaChanged&&!avatar&&!renderer.shadowMap.needsUpdate&&!composer.first;
+  composer.render(dt||1/60,moving);
+  // Use the matrices just rendered, after the lens restores the central ray.
+  if(playing&&rayTime>.12){updateTarget();rayTime=0;}
 }
 function look(dx,dy){yaw-=dx*.0021;pitch=THREE.MathUtils.clamp(pitch-dy*.0021,-1.3,1.3);}
+function adjustTarget(amount){
+  if(!playing||!target)return;
+  if(ventanas.adjust(target,amount)||circuitos.change(target,amount))rayTime=1;
+}
+$('lessLight').onclick=()=>adjustTarget(-.1);
+$('moreLight').onclick=()=>adjustTarget(.1);
+canvas.addEventListener('wheel',e=>{if(e.deltaY)adjustTarget(e.deltaY>0?-.1:.1);});
 $('enter').onclick=enter;$('pause').onclick=pause;$('interaction').onclick=interact;$('touchDoor').onclick=interact;
-$('reset').onclick=()=>{player=[...data.spawn];velocity=[0,0];yaw=.05;pitch=0;camera.position.set(player[0],eye,player[1]);camera.rotation.set(0,yaw,0);notice('Has vuelto a la entrada.');};
+$('reset').onclick=()=>{$('options').close();visit.choose(10);};
 addEventListener('keydown',e=>{
-  if(e.code==='Escape'){pause();return;}if(!playing)return;
+  if(e.code==='Escape'){if(playing)pause();else if(!document.querySelector('dialog[open]'))solarPanel?.show(false);return;}
+  if(e.metaKey||e.ctrlKey||e.altKey||(!playing&&e.target.matches?.('input,select,textarea')))return;
+  if(!playing&&ready&&!document.querySelector('dialog[open]')&&['KeyW','KeyA','KeyS','KeyD'].includes(e.code))enter();
+  if(!playing)return;
   if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','KeyN','KeyF'].includes(e.code))e.preventDefault();
+  if(e.key==='+'||e.key==='=')adjustTarget(.1);
+  if(e.key==='-')adjustTarget(-.1);
   keys.add(e.code);if(e.code==='KeyE'&&!e.repeat)interact();
+  if(e.code==='KeyP'&&!e.repeat)toggleProjection(cotidianos.screenHere(player));
   if(e.code==='KeyN'&&!e.repeat)variants.poner('noche',!timeOfDay.night);
   if(e.code==='KeyL'&&!e.repeat&&variants.cumple('luces')&&lightmap.data.dayOff)variants.poner('luces',!settings.lamps);
   if(e.code==='KeyF'&&!e.repeat&&screenMode.supported){variants.fijar('pantallaCompleta',!screenMode.on);if(settings.fullscreen)screenMode.enter();else screenMode.exit();}
@@ -1149,7 +1121,7 @@ document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockEleme
 canvas.addEventListener('mousemove',e=>{if(playing&&document.pointerLockElement===canvas)look(e.movementX,e.movementY);});
 canvas.addEventListener('pointerdown',e=>{
   if(!playing)return;
-  if(e.pointerType==='touch'){touchLook={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}
+  if(e.pointerType==='touch'){if(touchLook)return;touchLook={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}
   else if(document.pointerLockElement===canvas)interact();
   else{dragLook={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0};canvas.setPointerCapture(e.pointerId);}
 });
@@ -1157,90 +1129,129 @@ canvas.addEventListener('pointermove',e=>{
   const state=e.pointerType==='touch'?touchLook:dragLook;if(!playing||!state||state.id!==e.pointerId)return;
   const dx=e.clientX-state.x,dy=e.clientY-state.y;look(dx,dy);state.x=e.clientX;state.y=e.clientY;state.moved=(state.moved||0)+Math.abs(dx)+Math.abs(dy);
 });
-function releaseLook(e){if(dragLook?.id===e.pointerId){if(dragLook.moved<5)interact();dragLook=null;}if(touchLook?.id===e.pointerId)touchLook=null;}
+function releaseLook(e){if(dragLook?.id===e.pointerId){if(e.type==='pointerup'&&dragLook.moved<5)interact();dragLook=null;}if(touchLook?.id===e.pointerId)touchLook=null;}
 canvas.addEventListener('pointerup',releaseLook);canvas.addEventListener('pointercancel',releaseLook);
 let joyId=null;
 function joystick(e){const r=$('joystick').getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/40,y=(e.clientY-r.top-r.height/2)/40;const len=Math.hypot(x,y);if(len>1){x/=len;y/=len;}touchVector=[x,y];$('joystick').firstElementChild.style.transform=`translate(${x*30}px,${y*30}px)`;}
-$('joystick').onpointerdown=e=>{joyId=e.pointerId;$('joystick').setPointerCapture(e.pointerId);joystick(e);};
+$('joystick').onpointerdown=e=>{if(joyId!==null)return;joyId=e.pointerId;$('joystick').setPointerCapture(e.pointerId);joystick(e);};
 $('joystick').onpointermove=e=>{if(e.pointerId===joyId)joystick(e);};
-function stopJoy(){joyId=null;touchVector=[0,0];$('joystick').firstElementChild.style.transform='';}
+function stopJoy(e){if(e.pointerId!==joyId)return;joyId=null;touchVector=[0,0];$('joystick').firstElementChild.style.transform='';}
 $('joystick').onpointerup=stopJoy;$('joystick').onpointercancel=stopJoy;
-addEventListener('resize',()=>{if(!renderer)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer?.setSize(size.x,size.y);});
+addEventListener('resize',()=>{if(!renderer)return;camera.aspect=innerWidth/innerHeight;if(preview)framePreview();camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer?.setSize(size.x,size.y);});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('error').hidden=false;$('error').textContent='Se ha interrumpido la vista 3D. Recarga la página para recuperarla.';$('enter').disabled=true;});
-async function load(){
+async function load(){performance.mark('casa:inicio');
   try{
-    // Downloads in the order the build needs them, all at once within each step: the
-    // geometry, the UVs of its bake, the surface maps and the backdrop first (with the
-    // room modules and the cloth maps' workers); then the bake's pages and probes, which
-    // only the last room module and the captures read. Shared bandwidth would otherwise
-    // deliver the geometry last.
+    // On loopback, start decoding in parallel with the model and geometry.
+    const solarStart=settings.tiempoReal?import('./tiempo-real.mjs?v=b963e9ec66').then(m=>{
+      liveModule=m;
+      return mobile||/[?&](editar|edicion|avatar)(=|&|$)/.test(location.search)?null:m.preloadField();
+    }):null;
+    solarStart?.catch(()=>{}); // handled when the scene is complete
     const get=(url,read)=>fetch(url,{priority:'high'}).then(r=>{if(!r.ok)throw Error('No se ha podido descargar el modelo.');return read(r);});
-    const house=Promise.all([get('./assets/house.json?v=e8473866b4',r=>r.json()),get('./assets/house.bin?v=3d5f678295',r=>r.arrayBuffer())]);
-    const surfaceMaps=loadSurfaceMaps(),views=loadViews();
+    const house=Promise.all([get('./assets/house.json?v=57d95f35b7',r=>r.json()),get('./assets/house.bin?v=3d5f678295',r=>r.arrayBuffer())]);
+    const surfaceMaps=loadSurfaceMaps(),views=loadViews(),sunVolume=indirect();
+    const vertexLight=fetchVertexLight();
+    const plans=get('./datos/casa.json?v=a93ca4223d',r=>r.json());
     for(const kind of ['fabric','linen','rug']){textile(kind);textileNormal(kind);}
     preloadRooms();prepareBedding();
-    for(const p of [surfaceMaps,views])p.catch(()=>{});  // reported where awaited
-    const bake=fetchLightmap(settings.night?'night':settings.lamps?'day':'dayoff',{after:Promise.allSettled([house,surfaceMaps,views]),variant:SUITE_BAKE[settings.suiteOpen]||null});
+    for(const p of [surfaceMaps,views,sunVolume,plans,vertexLight])p.catch(()=>{});  // reported where awaited
+    const bake=fetchLightmap(settings.night?'night':settings.lamps?'day':'dayoff');
     const [json,buffer]=await house;
     const progress=window.loadProgress;progress?.stage(.1);
-    data=json;
-    // M3 without the partition round it, and the plan's M3 kept for ?tabique=1 (motor/muros.mjs).
-    recortarEstudio(data,STUDY,STUDY_SPAN);timeOfDay.night=settings.night;await initScene(buffer,bake);progress?.stage(.35);await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);progress?.stage(.5);
+    data=json;performance.mark('casa:modelo');
+    timeOfDay.night=settings.night;await Promise.all([initScene(buffer,bake),sunVolume]);progress?.stage(.35);await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);progress?.stage(.5);performance.mark('casa:escena');
     lightmap.syncTextures();
     // Per-room refinements (rooms/<id>.mjs); a failing module is logged and skipped.
-    const rooms=applyRooms({scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,curtains,lighting,timeOfDay});
-    // The house's programs compile in the GPU process while the room modules run; those
-    // the modules change or add are compiled after them. Issued once the modules' first
-    // synchronous part has run: their canvas read-backs would wait behind the compiles.
-    setTimeout(()=>reflections.compile(renderer,scene,camera,composer.sceneRT,{wait:false}));
-    roomStatus=await rooms;progress?.stage(.7);
+    roomStatus=await applyRooms({scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,curtains,lighting,timeOfDay,fronts});
+    performance.mark('casa:estancias');
+    scene.traverse(o=>{if(o.userData.lid)toiletLids.push(o);});
+    solar.shadeDrawn.value=1-(curtains.find(c=>c.name.startsWith('Cortina'))?.t??1);progress?.stage(.7);
     // The salon's furniture: light baked per vertex instead of the probes (vertex-light.mjs).
-    await applyVertexLight(THREE,{scene,lightmap}).catch(e=>console.warn('Sin luz por vértice en el salón:',e));
-    // Vestidor en piedra y vitrinas (menu option): built now, shown or hidden on demand.
-    closet=createVitrinas(THREE,{data,staticMeshes,scene,mats,cloneMaterial,lightObject,lighting,floor:vestidorStone});
-    closet.set(!settings.vestidor);vestidorOak.value=settings.vestidor==='maderaTodo'?1:0;   // menu «Vestidor»: stone unless chosen in oak
+    await applyVertexLight(THREE,{scene,lightmap,prefetched:vertexLight}).catch(e=>console.warn('Sin luz por vértice en el salón:',e));
+    const casa=await plans;
+    const lightRuntimeObject=g=>lightObject(g,lighting);
+    joinery({group:scene,data,staticMeshes,lightRuntimeObject});
+    mejorarFachada(THREE,scene,data,mats,lightRuntimeObject,casa);
+    ventanas=crearVentanas(THREE,{scene,data,casa,staticMeshes,mats,lightRuntimeObject,curtains,doors,notice});
+    detallesTextiles(THREE,scene,lightObject,lighting);
+    styling(scene);
+    grifos=detallesObjetos(THREE,scene,data,mats,lightRuntimeObject,staticMeshes,lighting,fronts);
+    lavadero({scene,data,staticMeshes,fronts,lightRuntimeObject});
+    createVitrinas(THREE,{data,staticMeshes,scene,mats,cloneMaterial,lightObject,lighting});
     recibidorCal.value=1;   // Recibidor en cal: the panelling between its doors in lime plaster, always
-    // Salón con chimenea (menu option): built now, shown or hidden on demand.
-    fireplace=createChimeneas(THREE,{scene,staticMeshes,lightObject,lighting,plaster:plasterMap.value,plasterNormal:plasterNormal.value});
-    fireplace.set(settings.fireplace);
-    // Dormitorio abierto al baño (menu option): built now, shown or hidden on demand.
-    suite=createSuiteAbierta(THREE,{scene,staticMeshes,data,doors,fronts,colliders:kitchenColliders(data),lightObject,lighting,mats,cloneMaterial,floor:suiteOpen,floorLine:suiteLine});
-    {const ground=staticMeshes.find(m=>m.userData.exported?.material==='floor'&&m.userData.exported.region==='shared'&&!m.userData.exported.split);
-      const a=ground&&fitChart(THREE,ground,[1.55,-5.04,3.66,-4.0]),b=ground&&fitChart(THREE,ground,[1.55,-6.3,3.66,-5.94]),c=ground&&fitChart(THREE,ground,[1.45,-4.4,3.75,-2.9]),l=ground&&fitChart(THREE,ground,[2.6,-9.4,2.98,-6.3]),r=ground&&fitChart(THREE,ground,[3.3,-9.4,3.7,-6.3]);
-      if(a&&b&&c&&l&&r){for(const [u,f] of [[floorFixA,a],[floorFixB,b],[floorFixC,c],[floorFixL,l],[floorFixR,r]]){u.value[0].set(...f.u);u.value[1].set(...f.v);}floorFix.value=1;}
-      else console.warn('[suite-abierta] the floor bake is not one chart here: its old shade stays');
-      const d=ground&&fitChart(THREE,ground,[4.50,-8.80,5.06,-6.85]);
-      if(d){floorFixD.value[0].set(...d.u);floorFixD.value[1].set(...d.v);}else console.warn('[estudio-arco] the floor under the old desk is not one chart: the wardrobes\' floor keeps its bake');}
-    suite.set(settings.suiteOpen);await suiteLight();
-    // Estudio en arco (menu option): built now, shown or hidden on demand.
-    arco=createEstudioArco(THREE,{scene,staticMeshes,doors,fronts,colliders:kitchenColliders(data),lightObject,lighting,mats,cloneMaterial,floor:studyArch});
-    arco.set(settings.studyArch);studyScreen();
-    applyKitchenDoor(!settings.noKitchenDoor);
+    cotidianos=vida({THREE,scene,data,lighting,lightObject,staticMeshes,getPlayer:()=>player});
     // K01-K02 mirrors C01-C03 reflect the room for real at the two best quality levels on a
     // computer; on phones and lower levels they keep the probe-lit silvered pane.
     wallMirrors=createMirrors(THREE,Reflector,{scene,walls:kitchenColliders(data).filter(c=>WALL_NAMES.test(c.name)).map(c=>c.poly),
       doors:opaqueDoorPolys,mirrorSight,enabled:()=>!mobile&&quality.index<=1});
     // The visitor's body in those mirrors (avatar.mjs): computer only, loaded in the background.
-    if(!mobile)createAvatar(THREE,{scene,lightObject,lighting}).then(a=>{avatar=a;}).catch(e=>console.warn('[avatar]',e));
+    if(!mobile&&new URLSearchParams(location.search).has('avatar'))createAvatar(THREE,{scene,lightObject,lighting}).then(a=>{avatar=a;}).catch(e=>console.warn('[avatar]',e));
     // Doors, the study screen, the master bedding and the mirror frame are not baked:
     // they take the probes. Then each room is captured for its reflections, props included.
     for(const o of runtimeObjects)lightObject(o,lighting);
     for(const o of staticMeshes)if(o.userData.exported&&!o.material.userData?.bakedLit)lightObject(o,lighting);
-    const compiled=reflections.compile(renderer,scene,camera,composer.sceneRT);composer.compile();
-    await Promise.all([beddingReady(),lightmap.loaded]);progress?.stage(.85);uploadTextures();await compiled;
-    // The sun's shadow map depends on the geometry and the doors only: drawn once (by the
-    // first capture) and again when a door moves, not for every face of every capture.
-    renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
-    reflections.capture(renderer,scene);
-    ready=true;progress?.done();$('night').disabled=$('lamps').disabled=$('fireplace').disabled=$('suiteOpen').disabled=$('studyArch').disabled=$('noKitchenDoor').disabled=$('tiempoReal').disabled=false;syncLampsOption();lampGlow(lightmap.mode!=='dayoff');
-    if(settings.tiempoReal)await setLiveLight(true);
-    // The tour starts on the reduced lightmaps: reflections again once the full pages are in.
-    lightmap.sharp.then(()=>{timeSwitch=timeSwitch.then(()=>reflections.capture(renderer,scene));});
-    const params=new URLSearchParams(location.search);
-    if(params.get('start')==='kitchen'){
-      const start=[(738-106.5)/51.53901216893343,(389-619.85)/51.53901216893343];
-      if(!physics.blocked(start,activeDoorPolys())){player=start;yaw=Math.PI;pitch=0;camera.position.set(player[0],eye,player[1]);camera.rotation.set(0,yaw,0);}
+    circuitos=attach({scene,data,lighting,curtains,ventanas,refresh:localLight.refresh,notice,changed:()=>{
+      composer.first=true;
+      reflections.rooms.forEach((room,i)=>{if(room.center.distanceToSquared(camera.position)<32)pendingRooms.add(i);});
+      captureAfter=performance.now()+400;
+    }});
+    lampGlow(lightmap.mode!=='dayoff');
+    finishOptions(()=>{composer.first=true;liveRecapture();});
+    prepareCasters(scene);
+    refreshPicking=preparePicking(scene);
+    const park=parc(scene,outdoor.ground,outdoor.dome.color,solar,outdoor.city);
+    outdoor.traffic=park.userData.update;
+    outdoor.parkSun=parkShadows(renderer,park,mobile);
+    outdoor.parkSun(solar.golden.value);
+    wing=entorno(scene);wing("attic",false,settings.night);
+    for(const c of curtains)if(c.name.startsWith('Estor'))for(const mesh of c.meshes)mesh.castShadow=true;
+    if(!mobile&&!matchMedia('(prefers-reduced-motion: reduce)').matches)outdoor.dust=motes(scene,outdoor.sun,camera);
+    const maps=Promise.all([beddingReady(),imagesReady(),lightmap.loaded,lightmap.sharp]);
+    if(solarStart){
+      // A direct solar visit never renders the other set of materials.
+      // Set up the field before compiling, using the final model transforms.
+      await maps;
+      await enableLive(await solarStart);
+      $('rtPanel').hidden=false;
     }
+    const compiled=reflections.compile(renderer,scene,camera,composer.sceneRT);
+    composer.compile();performance.mark('casa:materiales');
+    await maps;progress?.stage(.85);uploadTextures();await compiled;
+    performance.mark('casa:texturas');
+    renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+    visit=menu({data,go:showRoom,mode:()=>settings.night?'noche':settings.tiempoReal?'hora':warm?'tarde':'dia',setMode:changeSky});
+    const params=new URLSearchParams(location.search);
+    solarPanel=initSolar({state:liveClock,casa,data,choose:visit.choose,onChange:()=>{
+      if(settings.night)variants.poner('noche',false);
+      syncLiveClock();liveSky(false);liveRecapture();
+    }});
+    if(initialSeason)solarPanel.show(true);
+    const start=params.get('start');
+    visit.choose(startIndex(start),params.get('cerca')==='1');
+    // Close views of the return without changing the route or its room markers.
+    if(start==='patio')showRoom({x:16.21,y:1.66,z:-9.05,angle:-35,fov:40,shift:-.09});
+    if(start==='ala-j')showRoom({x:7.55,y:1.66,z:-10.42,angle:-41,fov:50,shift:-.085});
+    // Capture the opening room and its neighbours at full resolution now.
+    // Finish the distant tiles with the same per-frame queue used by the
+    // lighting controls. Pinned reference shots always get the entire atlas.
+    const near=new Set();
+    reflections.rooms.forEach(({min,max},i)=>{
+      const p=camera.position;
+      const d=Math.hypot(Math.max(min.x-p.x,0,p.x-max.x),Math.max(min.z-p.z,0,p.z-max.z));
+      if(quality.fixed||d<3.2)near.add(i);
+      else pendingRooms.add(i);
+    });
+    reflections.capture(renderer,scene,reflections.size,near.size?near:null);
+    if(live)liveRecapture();
+    performance.mark('casa:reflejos');
+    // Exercise the movement targets once behind the cover, including the
+    // first MSAA resolve. The first still must start its own exposure/history.
+    await composer.warmup(!quality.fixed);performance.mark('casa:primer-render');
+    installCulling(scene,camera,kitchenColliders(data));
+    if(!live&&pendingRooms.size)captureAfter=performance.now()+80;
+    ready=true;progress?.done();
+    $('night').disabled=$('lamps').disabled=$('tiempoReal').disabled=false;syncLampsOption();
+    requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.remove('loading')));
     $('enter').disabled=false;$('enter').textContent='Entrar en casa';requestAnimationFrame(frame);
     idle(reportShaderErrors);
   }catch(e){
@@ -1248,5 +1259,56 @@ async function load(){
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }
 }
-if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=ad0876723c').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
+if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=9d09f0022d').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
 load();
+
+function changeSky(name){
+  if(name==='hora'){
+    if(settings.night)variants.poner('noche',false);
+    if(!settings.tiempoReal){
+      [liveClock.month,liveClock.day,liveClock.minutes]=seasons.verano;
+      variants.poner('tiempoReal',true);
+    }
+    solarPanel.show(true);
+    return;
+  }
+  solarPanel.show(false);
+  const wasWarm=warm;
+  if(name!=='noche')warm=name==='tarde';
+  if(settings.tiempoReal)variants.poner('tiempoReal',false);
+  if(settings.night!==(name==='noche'))variants.poner('noche',name==='noche');
+  else if(warm!==wasWarm){
+    timeSwitch=timeSwitch.then(()=>{
+      outdoorLight(settings.night);reflections.capture(renderer,scene);composer.first=true;
+    });
+  }
+}
+function framePreview(){
+  const {fov,shift}=preview;
+  camera.rotation.x=(preview.tilt||0)*Math.PI/180;
+  yaw=previewYaw(preview,camera.aspect);camera.rotation.y=yaw;
+  camera.fov=Math.min(86,Math.max(fov,fov*Math.sqrt(1.34/camera.aspect)));
+  camera.setViewOffset(innerWidth,innerHeight,0,-shift*innerHeight,innerWidth,innerHeight);
+}
+function showRoom(pose){
+  const {x,y,z}=pose,dynamic=activeDoorPolys();
+  // Already open doors change the free area. Resolve to the
+  // nearest clear patch before enabling locomotion.
+  const free=physics.nearest([x,z],dynamic);
+  if(!free){notice('Esta posición está ocupada.');return;}
+  preview=pose;player=free;velocity=[0,0];pitch=0;
+  camera.position.set(player[0],y,player[1]);camera.rotation.set(0,0,0,'YXZ');
+  framePreview();composer.first=true;roomTime=1;rayTime=1;
+}
+
+function tune(){
+  const ev=+$('ev').value,power=+$('shafts').value;
+  $('evText').textContent=(ev>0?'+':'')+ev.toFixed(1).replace('.',',')+' EV';
+  $('shaftText').textContent=power+' %';
+  $('shafts').disabled=!solar.golden.value||!composer?.settings.ao;
+  if(composer){
+    composer.settings.base=(solar.golden.value?.52:.5)*Math.pow(2,ev);
+    composer.settings.haze=solar.golden.value*.015*power;
+  }
+}
+$('ev').oninput=$('shafts').oninput=tune;

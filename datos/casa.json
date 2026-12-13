@@ -16,12 +16,12 @@
  },
  "estado":{
   "id":"estado",
-  "uniformes":{"vestidorOak":0,"vestidorStone":1,"suiteOpen":0,"suiteLine":-4.75,"suiteBaked":0,"studyArch":0,"studyWallOn":0,"recibidorCal":1},
+  "uniformes":{"recibidorCal":1},
   "luz":{"bake":null,"noche":false,"lamparas":true,"tiempoReal":false},
   "vista":{"ojos":1.69,"pantallaCompleta":true}
  },
  "parametros":{
-  "app.js":{"STUDY":{"frame":0.035,"stile":0.026,"depth":0.045,"rails":[0.78,1.87],"height":2.55,"leafWidth":0.88,"side":0.11,"radius":0.3}}
+  "app.js":{"STUDY":{"frame":0.035,"stile":0.026,"depth":0.045,"rails":[0.78,1.87],"height":2.2,"side":0.11,"radius":0.3}}
  },
  "estancias":[
   {"id":"estancia-terraza","nombre":"Terraza","caja":[[4.39473,-10.88205],[14.32895,-8.74774]],"archivo":"casa"},
@@ -281,8 +281,8 @@
   {"id":"muro-239","tipo":"Tabique","pt":[[329.88,517.28],[358.23,517.28],[358.23,523.46],[329.88,523.46]],"fuente":"Proyecto de ejecucion G01"},
   {"id":"muro-240","tipo":"Tabique","pt":[[351.51,523.46],[358.23,523.46],[358.23,539.81],[351.51,539.81]],"fuente":"Proyecto de ejecucion G01"},
   {"id":"muro-241","tipo":"Tabique","pt":[[226.23,581.21],[242.07,581.21],[242.07,584.3],[226.23,584.3]],"fuente":"Proyecto de ejecucion G01"},
-  {"id":"muro-242","tipo":"Tabique","pt":[[265.8,129.71],[271,129.71],[271,145.16],[265.8,145.16]],"fuente":"Proyecto de ejecucion G01","activo":false,"grupo":"machones-estudio"},
-  {"id":"muro-243","tipo":"Tabique","pt":[[265.8,299.8],[271,299.8],[271,315.26],[265.8,315.26]],"fuente":"Proyecto de ejecucion G01","activo":false,"grupo":"machones-estudio"},
+  {"id":"muro-242","tipo":"Tabique","pt":[[265.8,129.71],[271,129.71],[271,145.16],[265.8,145.16]],"fuente":"Proyecto de ejecucion G01","activo":true,"grupo":"machones-estudio"},
+  {"id":"muro-243","tipo":"Tabique","pt":[[265.8,299.8],[271,299.8],[271,315.26],[265.8,315.26]],"fuente":"Proyecto de ejecucion G01","activo":true,"grupo":"machones-estudio"},
   {"id":"muro-244","tipo":"Tabique","pt":[[879.69,579.17],[900.33,579.17],[900.33,608.51],[879.69,608.51]],"fuente":"Proyecto de ejecucion G01"},
   {"id":"muro-alternativa-019","tipo":"Alternativa cocina tabique existente 019","pt":[[620.97,575.54],[795.18,575.54],[795.18,579.14],[620.97,579.14]],"capa":"alternative"},
   {"id":"muro-alternativa-020","tipo":"Alternativa cocina tabique existente 020","pt":[[620.97,579.14],[636.27,579.14],[636.27,587.39],[620.97,587.39]],"capa":"alternative"}
@@ -356,11 +356,9 @@
   {"id":"puerta-estudio","nombre":"Estudio","tipo":"doubleHinge","tramo":[[267.5,145.16],[267.5,299.8]],"desde":0.9,"hasta":2.1,"panels":2,"delta":3.141592653589793,"pivot":0.032,"height":2.2,"glass":true},
   {"id":"puerta-suite-izquierda","nombre":"Suite izquierda","tipo":"slide","a":[143.76,321.7],"b":[184.98,321.7],"slide":[0.83,0],"height":2.2,"glass":false,"panel":[[143.76,317],[184.98,317]]},
   {"id":"puerta-suite-derecha","nombre":"Suite derecha","tipo":"slide","a":[296.37,321.7],"b":[337.59,321.7],"slide":[-0.83,0],"height":2.2,"glass":false,"panel":[[296.37,317],[337.59,317]]},
-  {"id":"puerta-cocina","nombre":"Cocina","tipo":"multiSlide","a":[514.44,429],"b":[764.25,429],"panels":2,"height":2.2,"glass":true,"stackIndex":-1,"trackOffset":-0.08,"open":1},
   {"id":"puerta-terraza-izquierda","nombre":"Terraza izquierda","tipo":"hinge","marco":{"a":[421.35,178],"b":[471.24,178],"base":0.1,"top":2.3,"width":0.1},"anchoHoja":0.768,"delta":1.5707963267948966,"height":2,"base":0.2,"glass":true},
   {"id":"puerta-terraza-salon","nombre":"Terraza salon","tipo":"multiSlide","marco":{"a":[508.35,178],"b":[624.3,178],"base":0.1,"top":2.3,"width":0.1},"panels":2,"height":2,"base":0.2,"glass":true},
-  {"id":"puerta-terraza-comedor","nombre":"Terraza comedor","tipo":"multiSlide","marco":{"a":[661.95,178],"b":[774.81,178],"base":0.1,"top":2.3,"width":0.1},"panels":2,"height":2,"base":0.2,"glass":true},
-  {"id":"puerta-estudio-arco","nombre":"Estudio arco","de":"puerta-estudio","activa":false,"nota":"M3 sin recortar: el visor la crea al cargar (motor/muros.mjs recortarEstudio) para ?tabique=1; no se exporta"}
+  {"id":"puerta-terraza-comedor","nombre":"Terraza comedor","tipo":"multiSlide","marco":{"a":[661.95,178],"b":[774.81,178],"base":0.1,"top":2.3,"width":0.1},"panels":2,"height":2,"base":0.2,"glass":true}
  ],
  "materiales":[
   {"id":"mat-wall","def":"app.js material()","color":"#e0d3c8","clase":"wall","rugosidad":0.92,"houseBin":true},
@@ -445,8 +443,7 @@
   "terraza":{"sconces":[{"at":[4.83,-9.7301],"normal":[0,-1],"y":2.05},{"at":[7.44,-8.74],"normal":[0,-1],"y":2.05},{"at":[10.4,-8.9501],"normal":[0,-1],"y":2.05},{"at":[13.8,-9.7604],"normal":[0,-1],"y":2.05}],"points":[[6.06,-9.75,2.47],[8.859,-9.721,2.47],[11.659,-9.75,2.47]]}
  },
  "objetos":[
-  {"id":"mampara-estudio","tipo":"codigo","modulo":"app.js studyScreenGroup","ref":"app.js#STUDY","tramo":[[3.12385,-9.51008],[3.12385,-5.90989]],"altura":2.55,"puerta":"puerta-estudio","colisiones":[[[3.10832,-9.51008],[3.13937,-9.51008],[3.13937,-8.589985],[3.10832,-8.589985]],[[3.10832,-6.829985],[3.13937,-6.829985],[3.13937,-5.90989],[3.10832,-5.90989]]]},
-  {"id":"mampara-estudio-arco","tipo":"codigo","modulo":"app.js studyScreenGroup","ref":"app.js#STUDY","tramo":[[3.12385,-9.2103],[3.12385,-6.20986]],"altura":2.2,"puerta":"puerta-estudio-arco","colisiones":[[[3.10832,-9.2103],[3.13937,-9.2103],[3.13937,-8.3103],[3.10832,-8.3103]],[[3.10832,-7.1103],[3.13937,-7.1103],[3.13937,-6.20986],[3.10832,-6.20986]]],"visible":false},
+  {"id":"mampara-estudio","tipo":"codigo","modulo":"app.js studyScreenGroup","ref":"app.js#STUDY","tramo":[[3.12385,-9.2103],[3.12385,-6.20986]],"altura":2.2,"puerta":"puerta-estudio","colisiones":[[[3.10832,-9.2103],[3.13937,-9.2103],[3.13937,-8.3103],[3.10832,-8.3103]],[[3.10832,-7.1103],[3.13937,-7.1103],[3.13937,-6.20986],[3.10832,-6.20986]]],"visible":true},
   {"id":"recibidor-cal","tipo":"codigo","modulo":"app.js material(wood) recibidorCal","params":{"tramosZ":[[-4.7499,-4.6398],[-3.84,-3.2498],[-2.45,-2.3499],[-1.7893,-1.6892],[-0.8894,-0.22],[-4.7499,-0.22]],"x":[14.983,15.004],"panelHasta":2.205,"franjaY":[2.195,2.305]},"nota":"acabado de cal sobre el roble exportado, gobernado por estado.uniformes.recibidorCal"},
   {"id":"h-wc-cortesia-cuerpo","tipo":"horneado","nombre":"WC cortesia cuerpo"},
   {"id":"h-wc-secundario-cuerpo","tipo":"horneado","nombre":"WC secundario cuerpo"},

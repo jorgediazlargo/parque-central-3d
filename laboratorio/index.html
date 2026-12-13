@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Luz solar indirecta · C++ y Three.js</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e8e4de;background:#191918;font:15px system-ui}
+main{width:min(94vw,1150px);margin:4vh auto}
+h1{font:normal clamp(27px,4vw,48px) Georgia;margin:6px 0 12px}
+p{color:#c4bcb0;margin:8px 0 0;line-height:1.55}small{color:#dfb991;letter-spacing:.13em}
+canvas{display:block;width:100%;height:min(64vh,64vw);cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+footer{display:flex;flex-wrap:wrap;gap:14px 36px;border-top:1px solid #44413c;padding:18px 0 0}
+input{vertical-align:middle;accent-color:#e4bb92;width:clamp(110px,18vw,220px)}label{white-space:nowrap}output{color:#e4bb92}
+</style>
+<main><small>TRAZADO DE CAMINOS · C++17</small>
+<h1>Luz solar indirecta</h1><p id="info">Cargando las sondas…</p>
+<canvas aria-label="Sección 3D de la planta, iluminada únicamente por rebotes solares"></canvas>
+<footer><label>Altura de corte <input id="height" type="range" min="1" max="100" value="52"> <output></output></label>
+<label>Exposición <input id="exposure" type="range" min="-3" max="4" step=".1" value="1.5"> <output></output></label></footer>
+<p>Arrastra para girar la planta. El techo sigue bloqueando la luz aunque quede fuera del corte. Solo se muestra la luz que ha rebotado en las superficies.</p></main>
+<script type="module">
+import * as T from '../assets/three.module.js';
+import {cargarLuz,rebotesGLSL} from './rebotes.mjs';
+const canvas=document.querySelector('canvas'),info=document.querySelector('#info');
+async function init(){
+ const url='./demo/luz.json',gi=await cargarLuz(T,url),m=gi.meta;
+ const [x,y,z]=m.celdas.map(v=>v*m.paso),center=new T.Vector3(...m.origen).add(new T.Vector3(x,y,z).multiplyScalar(.5));
+ info.textContent=m.celdas.reduce((a,b)=>a*b).toLocaleString('es-ES')+' sondas · '+m.muestras+' trayectorias por sonda · Hasta '+m.rebotes+' rebotes';
+ const r=new T.WebGLRenderer({canvas,antialias:true});
+ r.setClearColor(0x191918);r.setPixelRatio(Math.min(2,devicePixelRatio));r.toneMapping=T.ACESFilmicToneMapping;
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,100000);
+ const raw=new Float32Array(await (await fetch(new URL(m.malla,new URL(url,location.href)))).arrayBuffer());
+ if(raw.length!==12*m.triangulos)throw Error('Malla incompatible');
+ const positions=new Float32Array(m.triangulos*9),colors=new Float32Array(m.triangulos*9);
+ for(let i=0;i<m.triangulos;i++){
+   positions.set(raw.subarray(i*12,i*12+9),i*9);
+   for(let j=0;j<3;j++)colors.set(raw.subarray(i*12+9,i*12+12),i*9+3*j);
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.BufferAttribute(positions,3));
+ g.setAttribute('color',new T.BufferAttribute(colors,3));g.computeVertexNormals();
+ const cut={value:0};
+ const mat=new T.ShaderMaterial({uniforms:{...gi.uniforms,cut},vertexColors:true,side:T.DoubleSide,
+ vertexShader:`varying vec3 p,n,c;
+ void main(){p=position;n=normal;c=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:rebotesGLSL+`
+ varying vec3 p,n,c;
+ uniform float cut;
+ void main(){
+   if(p.y>cut)discard;
+   gl_FragColor=vec4(c*luzSolarIndirecta(p,gl_FrontFacing?n:-n),1.);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+ }`});
+ scene.add(new T.Mesh(g,mat));
+ let a=.22,h=1.04;
+ const [level,ev]=document.querySelectorAll('input'),[meters,stops]=document.querySelectorAll('output');
+ function draw(){
+   const width=canvas.clientWidth,height=canvas.clientHeight,aspect=width/height;
+   const radius=Math.hypot(x,z,y*.55),scale=.54*radius/Math.min(1,aspect);
+   cut.value=m.origen[1]+y*level.value/100;
+   meters.textContent=(y*level.value/100).toFixed(2)+' m';
+   stops.textContent=ev.value+' EV';r.toneMappingExposure=2**ev.value;
+   camera.position.set(Math.sin(a)*Math.cos(h),Math.sin(h),Math.cos(a)*Math.cos(h)).multiplyScalar(radius*2).add(center);
+   camera.lookAt(center);Object.assign(camera,{left:-scale*aspect,right:scale*aspect,top:scale,bottom:-scale});
+   camera.updateProjectionMatrix();r.render(scene,camera);
+ }
+ function resize(){r.setSize(canvas.clientWidth,canvas.clientHeight,false);draw()}
+ resize();window.addEventListener('resize',resize);
+ level.oninput=ev.oninput=draw;
+ canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+ canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){a-=e.movementX*.01;h=T.MathUtils.clamp(h+e.movementY*.01,.12,1.565);draw()}};
+}
+init().catch(e=>{info.textContent=e.message;throw e});
+</script></html>

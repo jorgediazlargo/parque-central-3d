@@ -1,3 +1,4 @@
+import {mesilla} from '../mesilla.mjs?v=b7b64c4080';
 // Room module: dormitorio. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/dormitorio.json).
@@ -9,8 +10,9 @@
 
 // Measures and pieces: datos/suite.json (parametros and objetos, built with motor/construir.mjs),
 // imported as a JSON module (fetched with this module while the house loads).
+import {tejido} from '../tejido.mjs?v=325531cedf';
 import SUITE from '../datos/suite.json?v=2bb47f579f' with {type:'json'};
-import {construir,valor} from '../motor/construir.mjs?v=567444adc1';
+import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
 const P=SUITE.parametros['rooms/dormitorio.mjs'];
 const objeto=id=>SUITE.objetos.find(o=>o.id===id);
 // A data object ready for construir(): pos/rot/escala evaluated over `v` (and its own vars).
@@ -218,11 +220,21 @@ export async function apply(ctx){
     const leafMesh=new THREE.Mesh(mergeGeometries(THREE,leafPos),new THREE.MeshStandardMaterial({color:P.RAMA.hoja,roughness:.8,side:THREE.DoubleSide}));
     props.add(stemMesh,leafMesh);
   }
-  ctx.group.add(props);ctx.lightRuntimeObject(props);
+  ctx.group.add(props);await mesilla(ctx);ctx.lightRuntimeObject(props);
   cctx.texturas.blob=radialShadow(THREE);
   for(const id of ['suite-sombra-jarron','suite-sombra-libros','suite-sombra-cuenco'])ctx.group.add(construir(preparar(objeto(id),v),cctx));
-  // 7. Bed linen: simulated as cloth (bedding.mjs, scripts/bedding_blender.py); the
-  // procedural crease field that used to roughen it here is gone.
+  // 7. Use metric swatches on the master bed only. The dressing has been
+  // built by masterBedding and receives its probe lighting after applyRooms.
+  const bedding=ctx.scene.getObjectByName('Ropa de cama');
+  if(bedding){
+    const layers=bedding.children.filter(o=>o.isMesh);
+    const mattress=bedding.parent.children.find(o=>o.name==='Sábana bajera');
+    if(mattress)layers.push(mattress);
+    await Promise.all(layers.map(async o=>{
+      const heavy=o.name==='throw';
+      o.material=await tejido(ctx,o.material,heavy?'manta':'sabana',heavy?.5:.6);
+    }));
+  }
 }
 
 // Minimal non-indexed merge of position/normal/uv (same attribute set).

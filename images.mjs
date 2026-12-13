@@ -8,6 +8,10 @@ import * as THREE from './assets/three.module.js';
 // draws texture.image into a canvas (rooms/dormitorio.mjs, mats.wood) expects an
 // upright <img>: those maps keep TextureLoader.
 const bitmaps=new Map();
+// One immutable source per decoded bitmap. Three shares the GPU allocation
+// when sampling parameters match, while each material keeps its own UVs.
+const sources=new WeakMap(),pending=new Set();
+export function imagesReady(){return Promise.all(pending);}
 function decode(url,flipY){
   const key=(flipY?'flip:':'none:')+url;
   if(!bitmaps.has(key)){
@@ -20,12 +24,19 @@ function decode(url,flipY){
 }
 // Resolves to a new texture (its own wrap, repeat, colour space) once decoded.
 export async function loadImageTexture(url,{flipY=true}={}){
-  const t=new THREE.Texture(await decode(url,flipY));t.flipY=false;t.needsUpdate=true;return t;
+  const bitmap=await decode(url,flipY);
+  let source=sources.get(bitmap);
+  if(!source){source=new THREE.Source(bitmap);sources.set(bitmap,source);}
+  const t=new THREE.Texture();t.flipY=false;t.source=source;t.needsUpdate=true;
+  return t;
 }
 // TextureLoader.load equivalent: the texture now, its image when decoded.
 export function imageTexture(url,{flipY=true}={}){
   const t=new THREE.Texture();t.flipY=false;
-  decode(url,flipY).then(b=>{t.image=b;t.needsUpdate=true;},e=>console.error(e));
+  // This texture can be cloned before decoding ends. Clones already share
+  // its source, so populate that source in place and keep its identity.
+  const ready=decode(url,flipY).then(b=>{t.image=b;t.needsUpdate=true;},e=>console.error(e));
+  pending.add(ready);ready.then(()=>pending.delete(ready));
   return t;
 }
 // Starts the download and decode now; a later load of the same URL reuses it.

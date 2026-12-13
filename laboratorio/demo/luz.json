@@ -1,0 +1,29 @@
+{
+  "origen": [
+    -3,
+    0,
+    -2
+  ],
+  "celdas": [
+    30,
+    13,
+    20
+  ],
+  "paso": 0.2,
+  "sol": [
+    0.35,
+    0.48,
+    -1
+  ],
+  "flujo": [
+    18,
+    12,
+    7
+  ],
+  "rebotes": 5,
+  "muestras": 1024,
+  "triangulos": 144,
+  "formato": "RGBA16F-LE",
+  "volumen": "luz.bin",
+  "malla": "escena.bin"
+}

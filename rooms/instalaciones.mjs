@@ -1,3 +1,4 @@
+import {remates} from './remates.mjs?v=23f026151f';
 // Module: what the execution project installs across the whole dwelling, drawn at
 // runtime and lit by the probes (no bake, no house.bin weight). Data in house.json,
 // written by export_world.py from scripts/light_layout.py and scripts/instalaciones.py.
@@ -12,29 +13,164 @@
 // - Terrace (F05): its wall lights and soffit points are exported fixtures; at night
 //   they throw soft pools on the walls and floor (the terrace is not baked).
 
-import {laminam} from './slab.mjs?v=855fd9d73f';
+import {addMechanisms} from './mecanismos.mjs?v=ee1912377d';
+import {laminam,LAMINAM} from './slab.mjs?v=e207247b7a';
+
+// B01, proyecto.py C13/C14. In house.bin the two open shells became
+// bevelled solid boxes: their upper faces hid both drains and the jets.
+export function openBasins(ctx,map){
+  const {THREE,plan}=ctx;
+  for(const [name,a,b,c,d] of [['C13',1027.62,392.84,1045.68,416.03],['C14',926.19,435.53,957.06,449.75]]){
+    const [x0,z0]=plan(a,b),[x1,z1]=plan(c,d),inset=plan(a+1.2,b)[0]-x0;
+    // Spare the vertical cut edges shared with the vanity rim, and the I01
+    // metal drain at +0.783 m. The outer wall starts inside the cut edge.
+    const eps=.00001;
+    ctx.removeExported({material:'stone',region:'shared',box:[[x0+eps,.779,z0+eps],[x1-eps,.89601,z1-eps]]});
+    const p=[],uv=[],color=[];
+    function ring(offset,y,shade){
+      return [[x0+offset,z0+offset],[x1-offset,z0+offset],[x1-offset,z1-offset],[x0+offset,z1-offset]]
+        .map(([x,z])=>[x,y,z,shade]);
+    }
+    // Unfold the vertical cuts around the bottom in the same 324 × 162 cm slab.
+    function face(side,...verts){
+      for(const [x,y,z,s] of verts){
+        const u=x-(x0+x1)/2+(side===1?1:side===3?-1:0)*(y-.78);
+        const v=z-(z0+z1)/2+(side===2?1:side===0?-1:0)*(y-.78);
+        p.push(x,y,z);uv.push(.48+u/LAMINAM.slab[0],.46+v/LAMINAM.slab[1]);color.push(s,s,s);
+      }
+    }
+    // The lightmap of the inner chamfer was baked against a solid plug.
+    // Transfer just that strip to the bowl, with its exact cut and winding.
+    // Keep the apron, top and outer edges on the original lightmap.
+    for(const piece of ctx.staticMeshes){
+      const {geometry:g,userData:{exported:ex}}=piece;
+      if(ex?.material!=='stone'||ex.split!==ctx.id||!g.index)continue;
+      const keep=[],v=g.attributes.position,id=g.index.array;
+      for(let i=0;i<id.length;i+=3){
+        const tri=[id[i],id[i+1],id[i+2]];
+        const x=tri.reduce((s,k)=>s+v.getX(k),0)/3,z=tri.reduce((s,k)=>s+v.getZ(k),0)/3;
+        const inside=x>=x0-.0009&&x<=x1+.0009&&z>=z0-.0009&&z<=z1+.0009&&
+          tri.every(k=>v.getY(k)>.8969&&v.getY(k)<.8992);
+        const side=inside?[0,1,2,3].find(s=>tri.every(k=>
+          Math.abs([v.getZ(k)-z0,v.getX(k)-x1,v.getZ(k)-z1,v.getX(k)-x0][s])<.0009
+        )):undefined;
+        if(side===undefined)keep.push(...tri);
+        else face(side,...tri.map(k=>[v.getX(k),v.getY(k),v.getZ(k),1]));
+      }
+      if(keep.length!==id.length)g.setIndex(keep);
+    }
+    // The exported bevel ends exactly 3 mm below the worktop. Meet that
+    // arris directly. Overlapping the lip left a dark, baked vertical strip
+    // between the cut and the new probe-lit side, especially on C13.
+    let rim=ring(0,.897,1);
+    for(const lower of [ring(.0001,.8945,1),ring(inset-.001,.784,.65),ring(inset,.781,.55),
+      ring(inset+.002,.78,.56),ring(inset+.017,.78,.78),ring(inset+.059,.78,.91)]){
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        face(i,rim[i],lower[i],rim[j],rim[j],lower[i],lower[j]);
+      }
+      rim=lower;
+    }
+    face(-1,rim[0],rim[2],rim[1],rim[0],rim[3],rim[2]);
+    const g=new THREE.BufferGeometry();
+    for(const [key,arr,n] of [['position',p,3],['uv',uv,2],['color',color,3]])g.setAttribute(key,new THREE.Float32BufferAttribute(arr,n));
+    g.computeVertexNormals();
+    const material=new THREE.MeshStandardMaterial({map,roughness:LAMINAM.roughness,vertexColors:true});
+    material.color.setRGB(.98,1,1.03);
+    material.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb*=stoneTint;');
+    };
+    material.customProgramCacheKey=()=>'laminam-seno';
+    const bowl=new THREE.Mesh(g,material);bowl.name=name+' · seno Laminam';bowl.receiveShadow=true;
+    bowl.userData.exported={material:'stone',region:'shared',split:ctx.id};
+    ctx.group.add(bowl);ctx.staticMeshes.push(bowl);
+  }
+}
+
+// I02 F2 / F1. Keep the existing rectangular cut and the drain at 720 mm.
+// Only the ten triangles of each bowl are replaced. Approximate moulding
+// radii, with a tighter return at the cut than at the bottom of the bowl.
+export function schockSinks(ctx){
+  const {THREE:T,plan}=ctx;
+  for(const [name,a,b,c,d,roughness] of [
+    ['Brooklyn',552.24,578.12,583.17,598.73,.61],
+    ['Greenwich',914.49,580.67,940.77,603.35,.43]
+  ]){
+    const [x0,z0]=plan(a,b),[x1,z1]=plan(c,d);
+    const box=[[x0+.0001,.71,z0+.0001],[x1-.0001,.8961,z1-.0001]];
+    for(const piece of ctx.splitExported({material:'kitchenStone',box})){
+      const points=[],normals=[],colors=[],indices=[],steps=6,stride=4*(steps+1);
+      function row(y,inset,radius,tilt,shade){
+        const start=points.length/3;
+        for(let i=0;i<4;i++)for(let j=0;j<=steps;j++){
+          const angle=(2+i+j/steps)*Math.PI/2,dx=Math.cos(angle),dz=Math.sin(angle);
+          const x=(i===0||i===3)?x0+inset+radius:x1-inset-radius;
+          const z=i<2?z0+inset+radius:z1-inset-radius;
+          points.push(x+radius*dx,y,z+radius*dz);
+          normals.push(-dx*Math.cos(tilt),Math.sin(tilt),-dz*Math.cos(tilt));
+          const value=shade*(1-.09*Math.abs(dx*dz));
+          colors.push(value,value,value);
+          if(start){
+            const k=i*(steps+1)+j,u=start+k,v=start+(k+1)%stride;
+            indices.push(u-stride,u,v-stride,v-stride,u,v);
+          }
+        }
+      }
+      // The bowl used to stop 4 mm below the worktop, exposing a strip
+      // baked almost black on both long side cuts. Follow the exported
+      // 3 mm chamfer with a small rolled return to the underside of the lip.
+      row(.89998,-.00295,.003,1.39,1.15);
+      row(.89922,-.00074,.00145,.81,1.1);
+      row(.8971,.00012,.0006,.18,.98);
+      row(.896,.00021,.00065,.11,.9);
+      row(.888,.0009,.006,.11,.92);
+      row(.862,.00375,.012,.11,.97);
+      row(.756,.01545,.015,.11,.79);
+      for(let j=0;j<=6;j++){
+        const angle=.11+(Math.PI/2-.11)*j/6;
+        row(.734-.014*Math.sin(angle),.031-.014*Math.cos(angle),.015,angle,.71+.05*j/6);
+      }
+      row(.720,.071,.015,Math.PI/2,.965);
+      const center=points.length/3;
+      points.push((x0+x1)/2,.72,(z0+z1)/2);normals.push(0,1,0);colors.push(1,1,1);
+      for(let i=0;i<stride;i++)indices.push(center,center-stride+(i+1)%stride,center-stride+i);
+      const geo=new T.BufferGeometry();
+      for(const [key,array] of [['position',points],['normal',normals],['color',colors]])
+        geo.setAttribute(key,new T.Float32BufferAttribute(array,3));
+      geo.setIndex(indices);piece.geometry.dispose();piece.geometry=geo;
+      piece.name='Schock · '+name;
+      // Brooklyn is a granular composite, Greenwich has a silkier finish.
+      // Fade the millimetric aggregate as it falls below one screen pixel.
+      const mat=piece.material=new T.MeshStandardMaterial({color:0xd3cabb,vertexColors:true,roughness});
+      mat.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+          vec3 mineralPos=lpWorld*820.;
+          float aggregateAA=1.-smoothstep(.38,1.55,length(fwidth(mineralPos)));
+          vec3 grain=fract(floor(mineralPos)*vec3(.1031,.1030,.0973));
+          grain+=dot(grain,grain.yzx+33.33);
+          float quartz=(fract((grain.x+grain.y)*grain.z)-.5)*aggregateAA;
+          diffuseColor.rgb*=1.+quartz*(roughnessFactor-.29)*.6;
+          roughnessFactor+=.072*quartz;
+          #include <normal_fragment_maps>`);
+      };
+      mat.customProgramCacheKey=()=>'schock-composite';
+      ctx.lightRuntimeObject(piece);
+    }
+  }
+}
 
 export async function apply(ctx){
   const {THREE,data,group}=ctx;
   const sun=data.sunProtection,inst=data.installations;
-  // I02 Schock sinks (kitchen and lavadero): granite composite, one plain matte colour
-  // (no veins: that is the stone around them), a warm cream like the Taj Mahal. The bake
-  // leaves the deep bowls nearly black, so they take the probes' light.
-  {
-    const schock=ctx.cloneMaterial(ctx.mats.white);schock.color.set('#d3cabb');schock.roughness=.6;
-    for(const box of [[[8.64,.70,-.82],[9.26,.905,-.40]],[[15.66,.70,-.775],[16.20,.897,-.305]]]){
-      for(const piece of ctx.splitExported({material:'kitchenStone',box})){
-        piece.material=schock;
-        piece.geometry.deleteAttribute('uv1');ctx.lightRuntimeObject(piece);
-      }
-    }
-  }
+  schockSinks(ctx);
   // J03-J04 vanity tops of the aseo (C14, 158 × 40) and the secondary bath (C13, 110 × 45):
   // Laminam «Taj Mahal», DNA finish (chosen 13/11/2026; rooms/slab.mjs), the same as the
-  // master bath's J04 (rooms/bano.mjs) and the lavadero. Top, basin carved in the
-  // counter, faldon and free end; same triangles and baked light.
-  await laminam(ctx,[[[17.77,.74,-4.78],[18.30,.905,-3.58]],[[15.07,.74,-3.70],[16.75,.905,-3.20]]]
-    .flatMap(box=>ctx.splitExported({material:'stone',box})),'aseos','tm1');
+  // master bath's J04 (rooms/bano.mjs) and the lavadero. Keep the baked
+  // light of the rim, apron and free ends. Probe light inside the new basins.
+  const vanities=[[[17.77,.74,-4.78],[18.30,.905,-3.58]],[[15.07,.74,-3.70],[16.75,.905,-3.20]]]
+    .flatMap(box=>ctx.splitExported({material:'stone',box}));
+  await laminam(ctx,vanities,'aseos','tm1');
+  if(vanities.length)openBasins(ctx,vanities[0].material.map);
   // Door reveals over the export's jamb posts, which z-fought with the plaster reveal (a
   // jagged frame): two oak jambs as G02-G03 draw them (no head piece: the leaf reaches the
   // false ceiling), painted at the entrance (`finish`, export_world.py).
@@ -77,8 +213,47 @@ export async function apply(ctx){
     ctx.addBlind({name:'Estor · '+b.label,fabric,metal,x0:b.x0,x1:b.x1,z:b.z+.06,top:2.55,bottom:.10,t:1});
   }
   {
-    const c=sun.curtain,cloth=ctx.cloneMaterial(ctx.mats.curtain);
-    cloth.color.set('#ece5d9').multiplyScalar(.74);cloth.opacity=.86;cloth.userData.translucency=.2;
+    const c=sun.curtain;
+    const cloth=new THREE.MeshStandardMaterial({color:'#efece6',roughness:.98,side:THREE.DoubleSide,
+      vertexColors:true,transparent:true,opacity:.74,depthWrite:true});
+    cloth.userData.translucency=.18;
+    const daylight={value:1};
+    ctx.onTimeOfDay(night=>{daylight.value=night?0:1;});
+    cloth.customProgramCacheKey=()=> 'woven-voile-1';
+    cloth.onBeforeCompile=shader=>{
+      shader.uniforms.voileDay=daylight;
+      shader.vertexShader='varying vec2 voileUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvoileUV=uv;');
+      shader.fragmentShader='varying vec2 voileUV;uniform float voileDay;\n'+shader.fragmentShader
+      .replace('#include <opaque_fragment>',`
+        // Weighted bottom hem, doubled edge and heading tape. Resolve individual
+        // warp and weft threads only when they are wide enough for a screen pixel.
+        float bottom=1.-smoothstep(.073,.079,voileUV.y);
+        float hem=max(bottom,max(1.-smoothstep(.013,.019,voileUV.x),smoothstep(2.208,2.214,voileUV.y)));
+        float stitch=1.-smoothstep(.0008,.0016+fwidth(voileUV.y),abs(voileUV.y-.069));
+        vec2 thread=voileUV*vec2(585.,545.);
+        vec2 fibres=cos(6.283185*thread)*(1.-smoothstep(vec2(.12),vec2(.65),fwidth(thread)));
+        float weave=.052*(fibres.x+fibres.y);
+        float facing=abs(dot(normalize(vViewPosition),nonPerturbedNormal));
+        float density=.98-.32*facing+.15*hem+.04*stitch+weave;
+        diffuseColor.a=clamp(density,.57,.99);
+        // Diffuse sky through the fabric. The pier-to-glass transitions are
+        // softened by the stand-off from the glazing. Keep the actual sun shadow
+        // from the terrace roof and frames for forward scattering.
+        float x=lpWorld.x;
+        float edge=min(min(abs(x-6.593)-.410,abs(x-8.922)-1.055),abs(x-11.872)-1.022);
+        float sky=(1.-smoothstep(-.095,.185,edge))*smoothstep(.05,.4,lpWorld.y)*(1.-smoothstep(1.95,2.32,lpWorld.y));
+        float beam=0.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          vec4 sc=vDirectionalShadowCoord[0];
+          beam=golden*getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,1.,-.00018,1.,sc);
+        #endif
+        float weaveGain=(1.-.24*hem-.045*stitch+weave)*(.32+.68*facing);
+        vec3 lightThrough=vec3(1.,.945,.84)*sky*(.83+golden*1.52)+vec3(3.0,2.21,1.51)*beam;
+        vec3 softLight=reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular;
+        outgoingLight=softLight*(.86+.14*facing-.06*hem)+diffuseColor.rgb*weaveGain*lightThrough*voileDay*mix(.11,1.,rollerDay(lpWorld))*exp(-.38*hem-.12*(1.-facing));
+        #include <opaque_fragment>`);
+    };
     // Each stack parks one leaf (the end stacks) or two (the piers): leaves meet midway
     // across each window when drawn.
     const packs=c.packs,leaves=[],mid=(a,b)=>(a+b)/2;
@@ -88,59 +263,34 @@ export async function apply(ctx){
       if(k>0){const meet=mid(packs[k-1][1],p0);leaves.push({anchor:centre,dir:-1,open:half,closed:centre-meet});}
       if(k<packs.length-1){const meet=mid(p1,packs[k+1][0]);leaves.push({anchor:centre,dir:1,open:half,closed:meet-centre});}
     }
-    ctx.addCurtain({name:'Cortina · salón y comedor',material:cloth,z:c.z+.055,y0:.035,y1:2.28,pitch:.13,depth:.03,seed:23,t:1,panels:leaves});
-  }
-  // Exterior shutters, raised: two guides over the opening's height and the bottom slat
-  // right under its head (windows 0.90-2.40, balconeras 0.10-2.30).
-  {
-    const parts=[];
-    for(const s of sun.shutters){
-      const w=s.x1-s.x0,z=s.z-.03,sill=s.sill??.10,head=s.head??2.30;
-      for(const x of [s.x0+.012,s.x1-.012])parts.push(box(THREE,.024,head-sill,.04,x,(head+sill)/2,z));
-      parts.push(box(THREE,w-.024,.05,.012,(s.x0+s.x1)/2,head-.025,z));
+    // F05 leaves a bank on each pier. Gather either side of the
+    // faceplates so the keys stay reachable with the sheers open.
+    for(const [index,park,width] of [[1,7.37,.26],[2,7.83,.21],[3,10.14,.21],[4,10.80,.21]]){
+      const leaf=leaves[index];leaf.park=park;leaf.open=width+leaf.dir*(park-leaf.anchor);
     }
-    const m=new THREE.Mesh(merge(THREE,parts),ctx.cloneMaterial(ctx.mats.ral9001||metal));m.name='Persianas exteriores';
-    group.add(m);ctx.lightRuntimeObject(m);
+    ctx.addCurtain({name:'Cortina · salón y comedor',material:cloth,z:c.z+.076,y0:.014,y1:2.295,pitch:.175,depth:.042,segments:22,seed:23,t:.55,panels:leaves});
   }
-
   // --- Sockets, switches, thermostats ------------------------------------------------------
-  const plates=[],insets=[],holes=[],screens=[];
+  const plates=[],holes=[],screens=[];
   // A plate of size w x h x d on the wall at `at` (x, z), centre height y.
-  const onWall=(list,{at,normal},y,w,h,d,du=0)=>{
+  const onWall=(list,{at,normal},y,w,h,d)=>{
     const [nx,nz]=normal,g=new THREE.BoxGeometry(w,h,d);
     const yaw=Math.atan2(nx,nz);g.rotateY(yaw);
-    g.translate(at[0]+nx*d/2-nz*du,y,at[1]+nz*d/2+nx*du);list.push(g);
+    g.translate(at[0]+nx*d/2,y,at[1]+nz*d/2);list.push(g);
   };
-  for(const s of inst.sockets){
-    onWall(plates,s,s.y,.082,.082,.009);
-    onWall(insets,{at:s.at.map((v,i)=>v+s.normal[i]*.009),normal:s.normal},s.y,.05,.05,.004);
-    for(const du of [-.0095,.0095])onWall(holes,{at:s.at.map((v,i)=>v+s.normal[i]*.013),normal:s.normal},s.y,.0048,.0048,.0006,du);
-  }
-  for(const s of inst.switches){
-    const w=.082+.071*(s.gangs-1);
-    onWall(plates,s,s.y,w,.082,.009);
-    for(let i=0;i<s.gangs;i++)onWall(insets,{at:s.at.map((v,k)=>v+s.normal[k]*.009),normal:s.normal},s.y,.056,.056,.005,(i-(s.gangs-1)/2)*.071);
-  }
-  for(const t of inst.thermostats){
-    onWall(plates,t,t.y,.09,.09,.016);
-    onWall(screens,{at:t.at.map((v,i)=>v+t.normal[i]*.016),normal:t.normal},t.y+.008,.052,.04,.0008);
-  }
-  // F06 data points (RJ45 plate) and wall devices: panel, entry phone, buzzer, router, repeater.
-  for(const d of inst.data||[]){
-    onWall(plates,d,d.y,.082,.082,.009);
-    onWall(holes,{at:d.at.map((v,i)=>v+d.normal[i]*.009),normal:d.normal},d.y,.016,.012,.0008);
-  }
+  addMechanisms(ctx,inst);
+  remates(ctx);
+  // F06 wall devices: panel, entry phone, buzzer, router, repeater.
   for(const d of inst.devices||[]){
-    const deep={cuadro:.012,router:.035,videoportero:.02}[d.name]||.015;
+    if(d.name==='videoportero'||d.name==='zumbador')continue;
+    const deep={cuadro:.012,router:.035}[d.name]||.015;
     onWall(plates,d,d.y,d.w,d.h,deep);
     const face={at:d.at.map((v,i)=>v+d.normal[i]*deep),normal:d.normal};
     if(d.name==='cuadro')onWall(holes,face,d.y-d.h/2+.03,.05,.004,.0008);           // finger pull
-    if(d.name==='videoportero')onWall(screens,face,d.y+.03,.09,.07,.0008);
     if(d.name==='router')onWall(screens,face,d.y,d.w-.02,d.h-.02,.0008);
   }
-  // F06 ceiling outlets for a screen and F04 ceiling extract fans: round plates.
+  // F06 screen connections are concealed in the ceiling. F04 extract fans retain their plates.
   const disc=(list,x,y,z,r,t)=>{const g=new THREE.CylinderGeometry(r,r,t,32);g.translate(x,y-t/2,z);list.push(g);};
-  for(const [x,z,h] of inst.ceilingPoints||[])disc(plates,x,h,z,.045,.008);
   for(const [x,z,h] of inst.fans||[]){disc(plates,x,h,z,.085,.012);disc(holes,x,h-.012,z,.055,.001);}
   // F04: the kitchen's extract grille in the riser of the island coffer, and the
   // carbon-filter outlet in the island plinth.
@@ -149,26 +299,7 @@ export async function apply(ctx){
   if(inst.plinthOutlet){const [x,z]=inst.plinthOutlet,o={at:[x,z+.003],normal:[0,1]};
     for(let i=0;i<4;i++)onWall(holes,o,.025+i*.02,.21,.009,.002);}
   const add=(list,mat,name)=>{if(!list.length)return;const m=new THREE.Mesh(merge(THREE,list),mat);m.name=name;group.add(m);ctx.lightRuntimeObject(m);};
-  add(plates,plastic,'Mecanismos placas');add(insets,plastic,'Mecanismos teclas');add(holes,dark,'Mecanismos tomas');add(screens,dark,'Termostatos pantalla');
-
-  // --- Linear grilles (F03) ------------------------------------------------------------
-  {
-    const frames=[],slots=[];
-    for(const g of inst.grilles){
-      const len=g.length||(g.kind==='supply'?.89:.50),H=.10,[ax,az]=g.a,[bx,bz]=g.b;
-      const cx=(ax+bx)/2,cz=(az+bz)/2,alongX=Math.abs(bx-ax)>=Math.abs(bz-az);
-      if(g.where==='ceiling'){
-        const f=box(THREE,alongX?len:H,.006,alongX?H:len,cx,g.y-.003,cz);frames.push(f);
-        for(let i=0;i<5;i++){const o=(i-2)*.016;slots.push(box(THREE,alongX?len-.03:.007,.002,alongX?.007:len-.03,cx+(alongX?0:o),g.y-.0065,cz+(alongX?o:0)));}
-      }else{
-        const [nx,nz]=g.normal,yaw=Math.atan2(nx,nz);
-        const put=(w,h,d,off,dy=0)=>{const q=new THREE.BoxGeometry(w,h,d);q.rotateY(yaw);q.translate(cx+nx*off,g.y+dy,cz+nz*off);return q;};
-        frames.push(put(len,H,.006,.003));
-        for(let i=0;i<5;i++)slots.push(put(len-.03,.007,.002,.0065,(i-2)*.016));
-      }
-    }
-    add(frames,metal,'Rejillas climatización');add(slots,dark,'Rejillas climatización lamas');
-  }
+  add(plates,plastic,'Mecanismos placas');add(holes,dark,'Mecanismos tomas');add(screens,dark,'Router pantalla');
 
   // --- Terrace at night ------------------------------------------------------------------
   // Additive pools: a warm wash up and down the wall round each wall light, and a pool

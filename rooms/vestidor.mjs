@@ -4,14 +4,8 @@
 //
 // Render 6: glazed oak wardrobes lit from above by the LED strip under each shelf.
 // - Shoes: real pairs (zapatos.glb) instead of the exported blocks; see addShoes().
-// - Hanging clothes: thin open-hemmed garments (about 700 triangles each, merged per
-//   fabric) draped over oak hangers whose middle and brass hook show above the collar;
-//   sleeves hang apart from the body with a cuff seam. Folds, plackets, buttons, lapels
-//   and knit ribs are drawn in the shader with pixel-wide antialiased lines (no
-//   photographed detail map, which blurred at distance); vertex colours carry each
-//   garment's colour, the overlap shadow between neighbours and the LED light.
-// - Folded stacks on the upper shelves replace the exported round "pillows" (26.000
-//   triangles), with contact shadows on the shelf.
+// - Hanging and folded clothes: pattern pieces from prendas.mjs, batched by fabric.
+//   Vertex colour combines local occlusion, neighbours and LED light.
 // - Wardrobe interiors: warm gradient down from each strip, darker shelf undersides,
 //   contact lines, and the clothes' shadow on the back panel and the drawer tops.
 // - Glass doors: bronze tint; the sharp reflection of the other glazed fronts (warm
@@ -27,31 +21,45 @@
 // light falloff from the shelf (STRIP_Y, TOP_STRIP_Y) is only a soft shading.
 // Measures, colours and sets: datos/suite-vestidor.json (parametros; the glb URLs are its objetos),
 // imported as a JSON module (fetched with this module while the house loads).
-import VESTIDOR from '../datos/suite-vestidor.json?v=bacd0f80b9' with {type:'json'};
-import {material} from '../motor/construir.mjs?v=567444adc1';
+import VESTIDOR from '../datos/suite-vestidor.json?v=380c0f3a80' with {type:'json'};
+import {material} from '../motor/construir.mjs?v=0d6cf5af10';
+import {railGarments,folded,hangerY,HANG} from './prendas.mjs?v=7356a1d181';
+import {finishShoes} from './calzado.mjs?v=4dfa64c0f2';
 const DATOS=VESTIDOR.parametros['rooms/vestidor.mjs'];
 const {STRIP_Y,TOP_STRIP_Y,SHELF_Y,HANG_Y}=DATOS;
 // Render 6 palette (sRGB).
 const COLORS=DATOS.COLORS;
-// Per bay, in hanging order: [type, colour].
-const SETS=DATOS.SETS;
 const STACK_COLORS=DATOS.STACK_COLORS;
 const ZONE=DATOS.ZONE;
 // Floor contact strips: centre line on the wardrobe base, [from, to], outward normal.
 const BASES=DATOS.BASES;
 
-// Shirt and dress modelled in Angelo (26/11/2026; see the README): one node each, in the
-// garment frame (x across the shoulders, y up from the rail centre, z to the front).
-const ANGELO_URL=VESTIDOR.objetos.find(o=>o.id==='glb-ropa-angelo').url;
+// Keep contiguous rails and their folded stacks together, but never span
+// the whole house. A1 and A2 meet at right angles, A3 has two separate
+// runs and A4 includes a double rail. Work in metres on the G07–09 axes.
+export function wardrobeRuns({rails,stacks}){
+  const indices=new Map(),runs=[];
+  const parts=[...rails,...stacks].map(bay=>({
+    bay,axis:bay.axis,out:bay.out.join(','),
+    depth:bay.at??(bay.depth[0]+bay.depth[1])/2,
+    span:bay.span??bay.along
+  })).sort((a,b)=>a.span[0]-b.span[0]);
+  for(const p of parts){
+    let run=runs.find(r=>r.axis===p.axis&&r.out===p.out&&Math.abs(r.depth-p.depth)<.20&&p.span[0]-r.end<.15);
+    if(!run){
+      run={id:runs.length,axis:p.axis,out:p.out,depth:p.depth,end:p.span[1]};
+      runs.push(run);
+    }
+    run.end=Math.max(run.end,p.span[1]);
+    indices.set(p.bay,run.id);
+  }
+  return indices;
+}
 
 export async function apply(ctx){
   const {THREE,group}=ctx;
-  const angelo={};
-  try{(await ctx.loadModel(ANGELO_URL)).scene.traverse(o=>{if(o.isMesh)angelo[o.name]=o.geometry;});}catch(e){console.warn('ropa-angelo.glb',e);}
-
   const W=ctx.data.wardrobes||{rails:[],stacks:[],glass:[]};
   // Rails: fixed coordinate, [from, to] along the rail, outward normal, height, garments.
-  const BAYS=W.rails.map(r=>({...r,dir:r.axis==='z'?[0,1]:[1,0],narrow:r.span[1]-r.span[0]<.45}));
   const SHELVES=W.stacks;
   const INTERIORS=W.glass.map(g=>g.box);
 
@@ -60,122 +68,7 @@ export async function apply(ctx){
   const V=(x,y,z)=>new THREE.Vector3(x,y,z);
   const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
 
-  // --- Geometry helpers ------------------------------------------------------------
-  // A (rows x cols) grid; at(j,i) -> [position, uv, fold(vec4), ao]. The fold attribute
-  // feeds the cloth shader: across-garment coordinate (m), distance below the shoulder
-  // (m), phase, kind (0 back, 1 shirt front, 2 jacket front, 3 knit front, 4 sleeve,
-  // 5 plain).
-  const grid=(rows,cols,at,{wrap=true,capEnd=false,capStart=false}={})=>{
-    const pos=[],uv=[],fold=[],ao=[],idx=[];
-    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const [p,t,f,a]=at(j,i);pos.push(p.x,p.y,p.z);uv.push(t[0],t[1]);fold.push(...f);ao.push(a);}
-    const cw=wrap?cols:cols-1;
-    for(let j=0;j<rows-1;j++)for(let i=0;i<cw;i++){
-      const a=j*cols+i,b=j*cols+(i+1)%cols,c=(j+1)*cols+(i+1)%cols,d=(j+1)*cols+i;
-      idx.push(a,b,d,b,c,d);
-    }
-    const cap=(row,flip,shade)=>{
-      const s=[0,0,0],f=[0,0,0,0];
-      for(let i=0;i<cols;i++){const k=row*cols+i;for(let e=0;e<3;e++)s[e]+=pos[k*3+e];for(let e=0;e<4;e++)f[e]+=fold[k*4+e];}
-      const k=pos.length/3;pos.push(s[0]/cols,s[1]/cols+(flip?.004:-.004),s[2]/cols);uv.push(0,0);fold.push(...f.map(v=>v/cols));ao.push(shade);
-      for(let i=0;i<cols;i++){const a=row*cols+i,b=row*cols+(i+1)%cols;flip?idx.push(k,a,b):idx.push(k,b,a);}
-    };
-    if(capEnd)cap(rows-1,false,.55);if(capStart)cap(0,true,.8);
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    g.setAttribute('clothFold',new THREE.Float32BufferAttribute(fold,4));
-    g.setAttribute('ao',new THREE.Float32BufferAttribute(ao,1));
-    g.setIndex(idx);g.computeVertexNormals();
-    return g;
-  };
-  const spow=(v,e)=>Math.sign(v)*Math.abs(v)**e;
-
-  // d: thickness (half) at the shoulders, chest and hem: hanging cloth is thin, the
-  // hanger gives the shoulders their volume. The hem stays open (no closed "bag").
-  // (parametros PRENDAS; a copy: the Angelo models below go into it.)
-  const TYPES=structuredClone(DATOS.PRENDAS);
-  // Angelo's garments: their length below the hanger, and the shortest they may be squeezed to.
-  for(const [t,g] of Object.entries(angelo)){if(!TYPES[t])continue;g.computeBoundingBox();const L=-g.boundingBox.min.y-.084;TYPES[t].model=g;TYPES[t].L=[L*.9,L];TYPES[t].hem=0;}
-  if(!TYPES.dress.model)TYPES.dress.L=[9,9];
-  // Hanger: its centre line (local y below the rail centre), sloping to the tips like a
-  // shoulder. The hook rises from its middle to the rail, so hanger and hook read.
-  const HANG=.080,HANGER_H=.013,HANGER_D=.009;
-  const hangerY=(x,W)=>-HANG-.040*Math.min(1,Math.abs(x)/(W-.012))**1.4;
-
-  const garment=(type,narrow,maxL=9)=>{
-    const T=TYPES[type],ph=rnd()*6.28,ph2=rnd()*6.28;
-    if(T.model){
-      // Plain cloth (kind 5: no painted folds; the folds are in the mesh), squeezed to fit.
-      const g=T.model.clone(),sx=(narrow?.9:1)*(.97+rnd()*.06),sy=Math.min(1,maxL/T.L[1]);
-      g.applyMatrix4(new THREE.Matrix4().makeTranslation(0,.084,0)).applyMatrix4(new THREE.Matrix4().makeScale(sx,sy,1)).applyMatrix4(new THREE.Matrix4().makeTranslation(0,-.084,0));
-      const p=g.getAttribute('position'),fold=new Float32Array(p.count*4),ao=new Float32Array(p.count);
-      for(let i=0;i<p.count;i++){fold[i*4]=p.getX(i);fold[i*4+1]=-.084-p.getY(i);fold[i*4+2]=ph;fold[i*4+3]=5;ao[i]=1;}
-      g.setAttribute('clothFold',new THREE.BufferAttribute(fold,4));g.setAttribute('ao',new THREE.BufferAttribute(ao,1));
-      if(!g.getAttribute('uv'))g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(p.count*2),2));
-      for(const k of Object.keys(g.attributes))if(!['position','normal','uv','clothFold','ao'].includes(k))g.deleteAttribute(k);
-      g.computeVertexNormals();
-      return {parts:[g],W:T.W*sx};
-    }
-    const W=T.W*(narrow?.88:1)*(.97+rnd()*.06),L=Math.min(maxL,T.L[0]+rnd()*(T.L[1]-T.L[0]));
-    const yTop=-HANG+HANGER_H+.003,amp=type==='knit'?.004:.009;
-    // Shoulder line: draped over the hanger (cloth just above its top edge), then falling
-    // past its tips. The neck opening dips, deeper in front, so the middle of the hanger
-    // and its hook show above the collar.
-    const neck=x=>1-smooth(.058,.092,Math.abs(x));
-    const yTip=hangerY(W,W)+HANGER_H+.003;
-    const shoulderY=(x,front)=>Math.min(hangerY(x,W)+HANGER_H+.003,yTip-T.drop*Math.max(0,Math.abs(x)/W-.85)/.15)
-      -neck(x)*(T.collar?(front?.022:.006):(front?.034:.014));
-    const parts=[];
-    // Body: a flattened open tube, thick only where the hanger fills the shoulders.
-    const rows=13,cols=18;
-    parts.push(grid(rows,cols,(j,i)=>{
-      const v=(j/(rows-1))**1.2,f=i/cols*Math.PI*2,c=Math.cos(f),s=Math.sin(f);
-      const w=W*(1-(1-T.waist)*Math.sin(Math.min(1,v*1.7)*Math.PI*.5))+T.flare*v*v;
-      const d=v<.15?T.d[0]+(T.d[1]-T.d[0])*smooth(0,.15,v):T.d[1]+(T.d[2]-T.d[1])*smooth(.15,1,v);
-      let x=w*spow(c,.6),z=d*spow(s,.85);
-      // Drape: the whole sheet waves more towards the hem, the back a little less.
-      z+=amp*v*(Math.sin(x*17+ph2)+.5*Math.sin(x*31+ph))*(s>0?1:.6);
-      x+=c*Math.abs(c)*.006*v*Math.sin(v*9+ph);
-      const yS=shoulderY(x,s>0);
-      // Hem: shirt tails longer at the centre, a little uneven everywhere.
-      const yH=yTop-L+T.hem*Math.abs(c)**1.5+.007*Math.sin(x*24+ph)+.004*Math.sin(x*53+ph2);
-      const y=yS+(yH-yS)*v;
-      // Local shade: side seams (where sleeves and neighbours overlap).
-      const a=1-.30*smooth(.70,1,Math.abs(c))*Math.min(1,v*4);
-      return [V(x,y,z+.004*v*v),[(f/(Math.PI*2))*2*(w+d),y],[x,yS-y,ph,s>.2?T.front:0],a];
-    }));
-    // Sleeves: from the shoulder point, hanging just outside the body, a little in front.
-    for(const side of [-1,1]){
-      const z0=(side>0?.008:-.004)+(rnd()-.5)*.008,len=T.sleeve*(.97+rnd()*.05),sy=shoulderY(W,false);
-      const curve=new THREE.CatmullRomCurve3([
-        V(side*(W-.030),sy+.002,z0*.3),
-        V(side*(W+.010),sy-.06,z0),
-        V(side*(W+.018),sy-.30,z0+.004),
-        V(side*(W+.010+rnd()*.008),sy-len,z0+.010)]);
-      const ph3=rnd()*6.28,rows2=8,cols2=7,P=curve.getSpacedPoints(rows2-1),Z=V(0,0,1);
-      parts.push(grid(rows2,cols2,(j,i)=>{
-        const t=j/(rows2-1),p=P[j],Tn=(j<rows2-1?P[j+1].clone().sub(p):p.clone().sub(P[j-1])).normalize();
-        const a1=new THREE.Vector3().crossVectors(Tn,Z).normalize(),a2=new THREE.Vector3().crossVectors(a1,Tn).normalize();
-        const cap=Math.min(1,.45+t*7),wob=1+.07*Math.sin(t*16+ph3);
-        const rx=(T.sr[0]+(T.sr[1]-T.sr[0])*t)*cap*wob,rz=T.sz*cap*(1-.15*t),f=i/cols2*Math.PI*2;
-        const q=p.clone().addScaledVector(a1,rx*Math.cos(f)).addScaledVector(a2,rz*Math.sin(f));
-        // The side of the sleeve against the body is in its shadow: a dark crease
-        // between sleeve and body.
-        const inner=Math.max(0,-Math.cos(f)*Math.sign(a1.x*side||1));
-        return [q,[i/cols2*.25,t*.6],[(1-t)*len,t*len,ph3,4],1-.45*inner];
-      },{capEnd:true}));
-    }
-    // Shirt collar: a band round the neck, lower at the front.
-    if(T.collar){
-      parts.push(grid(3,12,(j,i)=>{
-        const f=i/12*Math.PI*2,c=Math.cos(f),s=Math.sin(f),h=j/2,front=Math.max(0,s);
-        const y=yTop-.014-.016*front+.022*h-.008*front*h;
-        return [V(.058*c*(1+.10*h),y,(T.d[0]+.005)*s*(1+.20*h)),[f*.1,h*.03],[0,0,0,5],h<.5?.70:.92];
-      }));
-    }
-    return {parts,W};
-  };
-
+  const HANGER_H=.012,HANGER_D=.008;
   const hanger=W=>{
     const P=[-1,-.66,-.33,0,.33,.66,1].map(u=>V(u*(W-.012),hangerY(u*(W-.012),W),0));
     const curve=new THREE.CatmullRomCurve3(P),S=curve.getSpacedPoints(10);
@@ -195,63 +88,34 @@ export async function apply(ctx){
 
   // --- Materials --------------------------------------------------------------------
   // One material per fabric: colour, overlap shade and LED light live in vertex colours.
-  // No photographed detail map here: at 2-4 m its 20 cm slubs and loops read as melted,
-  // blotchy cloth. The folds, seams, plackets and ribs are drawn in the shader, with
-  // every line widened to at least a pixel (fwidth) so they stay crisp, never shimmer.
   const clothMat=kind=>{
-    const m=ctx.cloneMaterial(ctx.mats[kind]);m.color.set('#ffffff');m.vertexColors=true;
-    m.map=null;m.normalMap=null;m.sheen=.18;m.roughness=kind==='fabric'?.92:.80;
-    const prior=m.onBeforeCompile,priorKey=m.customProgramCacheKey.bind(m),key=priorKey();
-    m.onBeforeCompile=(shader,r)=>{
-      prior.call(m,shader,r);
-      shader.vertexShader='attribute vec4 clothFold;\nattribute vec3 clothAcross;\nvarying vec4 vClothFold;\nvarying vec3 vClothAcross;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nvClothFold=clothFold;vClothAcross=normalize((viewMatrix*modelMatrix*vec4(clothAcross,0.0)).xyz);');
-      shader.fragmentShader='varying vec4 vClothFold;\nvarying vec3 vClothAcross;\n'+
-        // Antialiased line of half width w at distance d (at least about a pixel wide,
-        // fading as it gets thinner than that).
-        'float clothLine(float d,float w){float fw=max(fwidth(d),1e-5);return (1.0-smoothstep(w,w+fw*1.5,d))*min(1.0,w/fw*1.6);}\n'+
-        shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-        {float cu=vClothFold.x,cv=vClothFold.y,cph=vClothFold.z;int ck=int(vClothFold.w+.5);
-        if(ck<5){
-          // Vertical folds that deepen towards the hem; sleeves crease across.
-          float grow=clamp(.3+cv/.28,.3,1.0);
-          float p1=cu*41.0+cph+cv*2.2,p2=cu*83.0+cph*1.7-cv*3.1,p3=cu*19.0+cph*.6+cv*.8;
-          float h=(sin(p1)*.55+sin(p2)*.2+sin(p3)*.75)*grow;
-          float dh=(cos(p1)*22.6+cos(p2)*16.6+cos(p3)*14.3)*grow;
-          if(ck==4){h=(sin(cv*41.0+cph)*.6+sin(cv*17.0+cph*2.0)*.4)*.7;dh=0.0;}
-          normal=normalize(normal-vClothAcross*dh*(ck==3?.005:.010));
-          diffuseColor.rgb*=.52+.53*smoothstep(-1.3,1.1,h);
-          if(ck==4){
-            // Cuff: a seam 6 cm from the end, the cuff band a touch lighter.
-            diffuseColor.rgb*=1.0-.32*clothLine(abs(cu-.062),.0025);
-            if(cu<.062)diffuseColor.rgb*=1.06;
-          }
-          if(ck==1){
-            // Shirt placket edges and buttons.
-            diffuseColor.rgb*=1.0-.28*clothLine(abs(abs(cu)-.016),.0015);
-            vec2 bq=vec2(cu,mod(cv+.02,.085)-.0425);
-            diffuseColor.rgb*=1.0-.30*clothLine(length(bq),.0035)*step(.03,cv);
-          }
-          if(ck==2){
-            // Jacket lapels opening into the front edge.
-            float lap=.030+.085*clamp(cv/.30,0.0,1.0);
-            float line=cv<.30?abs(abs(cu)-lap):abs(cu);
-            diffuseColor.rgb*=1.0-.40*clothLine(line,.0025);
-            if(cv<.30&&abs(cu)<lap)diffuseColor.rgb*=.72;
-            diffuseColor.rgb*=1.0-.3*clothLine(length(vec2(cu,cv-.40)),.006);
-          }
-          if(ck==3){
-            // Knit: fine vertical ribs (faded out when finer than a pixel), ribbed hem.
-            float rib=sin(cu*700.0);float fr=fwidth(cu*700.0);
-            diffuseColor.rgb*=1.0-.07*(.5+.5*rib)*(1.0-smoothstep(.8,2.5,fr));
-          }
-        }}`);
-    };
-    m.customProgramCacheKey=()=>key+'|vestidor-cloth7';
-    m.needsUpdate=true;
+    const m=ctx.cloneMaterial(ctx.mats[kind]);
+    m.color.set('#ffffff');m.vertexColors=true;
+    // Reuse the already loaded 27 cm linen and 33 cm loop textures. Their
+    // normal strength is lower here than on heavy upholstered furniture.
+    m.normalScale.multiplyScalar(.52);
+    m.sheen=.16;m.roughness=kind==='fabric'?.94:.85;
+    // Keep the house shader's filtered weave. Add a finer rib to knitwear.
+    if(kind==='fabric'){
+      const prior=m.onBeforeCompile,key=m.customProgramCacheKey();
+      m.onBeforeCompile=(shader,r)=>{
+        prior.call(m,shader,r);
+        shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+          float rib=vUv.x*1160.0;
+          diffuseColor.rgb*=.965+.075*cos(rib)*(1.0-smoothstep(.8,3.0,fwidth(rib)));
+        `);
+      };
+      m.customProgramCacheKey=()=>key+'|vestidor-knit';
+    }
     return m;
   };
-  const cloth={linen:{m:clothMat('linen'),geos:[]},fabric:{m:clothMat('fabric'),geos:[]}};
+  const cloth={linen:clothMat('linen'),fabric:clothMat('fabric')};
+  const runs=wardrobeRuns(W),batches=new Map();
+  function batch(bay,kind,g){
+    const key=kind+' '+runs.get(bay);
+    if(!batches.has(key))batches.set(key,{m:cloth[kind],geos:[]});
+    batches.get(key).geos.push(g);
+  }
   const woodMat=material(DATOS.PERCHAS.madera,{THREE});
   const brass=material(DATOS.PERCHAS.gancho,{THREE});
   const woodGeos=[],brassGeos=[];
@@ -259,15 +123,15 @@ export async function apply(ctx){
 
   // Vertex colours: linear colour x local shade x neighbours x LED light from the strip
   // at the wardrobe front (bright shoulders turned to it, darker hems and backs).
-  const paint=(g,color,{front=null,first=true,last=true,centre,out,stripY=STRIP_Y,across})=>{
+  const paint=(g,color,{front=null,first=true,last=true,centre,out,stripY=STRIP_Y})=>{
     const lin=new THREE.Color(COLORS[color]),p=g.getAttribute('position'),n=g.getAttribute('normal'),a=g.getAttribute('ao');
     const col=new Float32Array(p.count*3),ledDir=out.clone().multiplyScalar(.6).add(V(0,.8,0)).normalize();
     for(let i=0;i<p.count;i++){
       let s=a?a.getX(i):1;
       if(front){
         const nf=n.getX(i)*front.x+n.getZ(i)*front.z;
-        if(nf>0&&!last)s*=1-.68*nf;
-        if(nf<0&&!first)s*=1+.62*nf;
+        if(nf>0&&!last)s*=1-.52*nf;
+        if(nf<0&&!first)s*=1+.48*nf;
       }
       const depth=((p.getX(i)-centre.x)*out.x+(p.getZ(i)-centre.z)*out.z)/.22;
       s*=.80+.20*Math.min(1,Math.max(0,depth*.5+.5));
@@ -277,76 +141,25 @@ export async function apply(ctx){
       col[i*3]=lin.r*s;col[i*3+1]=lin.g*s;col[i*3+2]=lin.b*s;
     }
     g.setAttribute('color',new THREE.BufferAttribute(col,3));
-    const ac=new Float32Array(p.count*3);for(let i=0;i<p.count;i++){ac[i*3]=across.x;ac[i*3+1]=across.y;ac[i*3+2]=across.z;}
-    g.setAttribute('clothAcross',new THREE.BufferAttribute(ac,3));
   };
 
   // --- Hang them -------------------------------------------------------------------
-  let setIndex=0;
-  for(const bay of BAYS){
-    const set=SETS[setIndex++%SETS.length].slice(0,bay.n);
-    const len=bay.span[1]-bay.span[0],mid=(bay.span[0]+bay.span[1])/2;
-    const dir=V(bay.dir[0],0,bay.dir[1]),out=V(bay.out[0],0,bay.out[1]);
-    const spacing=Math.min(.098,(len-.20-(bay.narrow?.12:0))/Math.max(1,bay.n-1));
-    set.forEach(([type,color],k)=>{
-      // Garments stop short of what is below the rail (tray, drawers, worktop); a long one
-      // that would not fit becomes a knit, or is left out.
-      const room=t=>bay.y-.084-(bay.bottom??.10)-.015-TYPES[t].hem;
-      if(room(type)<TYPES[type].L[0])type=room('knit')>=TYPES.knit.L[0]?'knit':null;
-      if(!type)return;
-      // A single garment (laundry rail) hangs at the east end, by the machines (G14), clear of the tap.
-      const along=bay.n===1?bay.span[1]-.17:mid+(k-(bay.n-1)/2)*spacing*(bay.dir[0]+bay.dir[1])+(rnd()-.5)*.012;
-      const c=bay.axis==='z'?V(bay.at,bay.y,along):V(along,bay.y,bay.at);
-      const turn=THREE.MathUtils.degToRad(bay.turn+(rnd()-.5)*8);
-      const front=dir.clone().multiplyScalar(Math.cos(turn)).addScaledVector(out,Math.sin(turn)).normalize();
-      const X=new THREE.Vector3().crossVectors(up,front).normalize();
-      // Garments hang a touch off vertical, and the hook swivels to the rail.
-      const tilt=new THREE.Matrix4().makeRotationAxis(X,(rnd()-.5)*.03);
-      const basis=new THREE.Matrix4().makeBasis(X,up,front).premultiply(tilt).setPosition(c);
-      const {parts,W}=garment(type,bay.narrow,room(type));
-      for(const g of parts){
-        g.applyMatrix4(basis);
-        paint(g,color,{front,first:k===0,last:k===bay.n-1,centre:c,out,across:X});
-        cloth[TYPES[type].fabric].geos.push(g);
-      }
-      const h=hanger(W);h.applyMatrix4(basis);woodGeos.push(h);
-      const hb=new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up,out),up,out).setPosition(c);
-      const hk=hookGeo.clone();hk.applyMatrix4(hb);brassGeos.push(hk);
-    });
+  for(const {bay,k,color,g,spec,scale,basis,front,c,out} of railGarments(THREE,W.rails,DATOS,rnd)){
+    paint(g,color,{front,first:k===0,last:k===bay.n-1,centre:c,out,stripY:bay.y+.07});
+    batch(bay,spec.fabric,g);
+    const h=hanger(spec.W);h.scale(scale,1,1).applyMatrix4(basis);woodGeos.push(h);
+    const hb=new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up,out),up,out).setPosition(c);
+    const hk=hookGeo.clone();hk.applyMatrix4(hb);brassGeos.push(hk);
   }
 
   // --- Folded stacks on the upper shelves ------------------------------------------
-  // Each piece: a slab with a rounded fold at the front, extruded across its width.
-  const folded=(w,d,h,sag)=>{
-    const prof=[[-d/2+.006,0],[d/2-h/2,0]];
-    for(let k=1;k<6;k++){const a=-Math.PI/2+k*Math.PI/6;prof.push([d/2-h/2+h/2*Math.cos(a)*1.05,h/2+h/2*Math.sin(a)]);}
-    prof.push([d/2-h/2,h],[-d/2+.006,h-.002],[-d/2,h*.5]);
-    const n=prof.length,rings=[-1,0,1],pos=[],fold=[],uv=[],ao=[],idx=[];
-    // The middle ring puffs up a little (soft cloth), the ends stay crisp.
-    for(const r of rings)for(const [pd,ph] of prof){
-      pos.push(r*w/2,ph+(r===0&&ph>h*.6?sag:0),pd+(r===0?.004:0));fold.push(0,0,0,5);uv.push(r*w*.8,(pd+ph)*1.6);
-      ao.push(ph<.002?.72:ph>h-.003?1.0:.9);
-    }
-    for(let j=0;j<2;j++)for(let i=0;i<n;i++){const a=j*n+i,b=j*n+(i+1)%n,c=(j+1)*n+(i+1)%n,e=(j+1)*n+i;idx.push(a,b,e,b,c,e);}
-    // End caps with their own vertices (crisp folded edges).
-    for(const r of [-1,1]){
-      const base=pos.length/3;
-      for(const [pd,ph] of prof){pos.push(r*w/2,ph,pd);fold.push(0,0,0,5);uv.push(pd*1.6,ph*1.6);ao.push(ph<.002?.7:.86);}
-      const cIdx=pos.length/3;pos.push(r*w/2,h/2,0);fold.push(0,0,0,5);uv.push(0,0);ao.push(.8);
-      for(let i=0;i<n;i++){const a=base+i,b=base+(i+1)%n;r>0?idx.push(cIdx,a,b):idx.push(cIdx,b,a);}
-    }
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    g.setAttribute('clothFold',new THREE.Float32BufferAttribute(fold,4));g.setAttribute('ao',new THREE.Float32BufferAttribute(ao,1));
-    g.setIndex(idx);g.computeVertexNormals();return g;
-  };
   const shadowQuads={shelf:[],floor:[]};
   const quad=(list,centre,a,b)=>list.push([centre,a,b]);   // a, b: half extents (vectors)
   let ci=0;
   for(const s of SHELVES){
     const out=V(s.out[0],0,s.out[1]);
     const aw=s.along[1]-s.along[0],dw=Math.abs(s.depth[1]-s.depth[0]);
-    const nStacks=aw>.38?2:1,gap=.03,sw=(aw-.02-gap*(nStacks-1))/nStacks;
+    const nStacks=aw>.54?2:1,gap=.03,sw=(aw-.02-gap*(nStacks-1))/nStacks;
     const dc=(s.depth[0]+s.depth[1])/2,sd=Math.min(.30,dw-.01);
     for(let k=0;k<nStacks;k++){
       const ac=s.along[0]+.01+sw/2+k*(sw+gap)+(rnd()-.5)*.01;
@@ -356,13 +169,13 @@ export async function apply(ctx){
       let y=s.y;const items=3+(rnd()<.5?1:0);
       for(let it=0;it<items;it++){
         const h=.030+rnd()*.010,w=sw*(.94+rnd()*.05),d=sd*(.93+rnd()*.06);
-        const g=folded(w,d,h,.002+rnd()*.002);
+        const g=folded(THREE,w,d,h,rnd()*Math.PI*2);
         const yaw=(rnd()-.5)*.05,off=(rnd()-.5)*.012;
         const m=new THREE.Matrix4().makeBasis(X,up,Z).multiply(new THREE.Matrix4().makeRotationY(yaw));
         m.setPosition(centre.clone().addScaledVector(X,off).addScaledVector(Z,(rnd()-.5)*.01).setY(y));
         g.applyMatrix4(m);
-        paint(g,STACK_COLORS[ci++%STACK_COLORS.length],{centre,out,stripY:TOP_STRIP_Y,across:X});
-        cloth.linen.geos.push(g);y+=h;
+        paint(g,STACK_COLORS[ci++%STACK_COLORS.length],{centre,out,stripY:Math.min(TOP_STRIP_Y,s.y+.32)});
+        batch(s,'fabric',g);y+=h;
       }
       quad(shadowQuads.shelf,centre.clone().setY(s.y+.0012),X.clone().multiplyScalar(sw/2+.03),Z.clone().multiplyScalar(sd/2+.03));
     }
@@ -374,12 +187,12 @@ export async function apply(ctx){
     quad(shadowQuads.floor,centre,along.multiplyScalar(half),out.multiplyScalar(.13));
   }
 
-  // Merge per material: a handful of draw calls for the whole room.
+  // Merge per material and run. Short indices are sufficient in most runs.
   const merge=(geos,names)=>{
     let nv=0,ni=0;for(const g of geos){nv+=g.getAttribute('position').count;ni+=g.index.count;}
     const arrays={},sizes={};
     for(const n of names){sizes[n]=geos[0].getAttribute(n).itemSize;arrays[n]=new Float32Array(nv*sizes[n]);}
-    const idx=new Uint32Array(ni);let ov=0,oi=0;
+    const idx=nv<65536?new Uint16Array(ni):new Uint32Array(ni);let ov=0,oi=0;
     for(const g of geos){
       for(const n of names)arrays[n].set(g.getAttribute(n).array,ov*sizes[n]);
       const ix=g.index;for(let i=0;i<ix.count;i++)idx[oi+i]=ix.getX(i)+ov;
@@ -393,7 +206,7 @@ export async function apply(ctx){
     const o=new THREE.Mesh(geo,mat);o.name=name;o.castShadow=false;o.receiveShadow=lit;
     group.add(o);if(lit)ctx.lightRuntimeObject(o);return o;
   };
-  for(const [key,{m,geos}] of Object.entries(cloth))add('Vestidor ropa '+key,merge(geos,['position','normal','uv','color','clothFold','clothAcross']),m);
+  for(const [key,{m,geos}] of batches)add('Vestidor ropa '+key,merge(geos,['position','normal','uv','color']),m);
   add('Vestidor perchas roble',merge(woodGeos,['position','normal']),woodMat);
   add('Vestidor ganchos laton',merge(brassGeos,['position','normal']),brass);
   hookGeo.dispose();
@@ -422,7 +235,6 @@ export async function apply(ctx){
   };
   // No slope factor: seen edge-on it pushed the stack shade in front of the closed doors.
   const shelfShadow=multiply(falloff(.55,.55));shelfShadow.side=THREE.DoubleSide;shelfShadow.polygonOffsetFactor=0;
-  add('Vestidor sombra baldas',quadsGeo(shadowQuads.shelf),shelfShadow,false);
   const floorShadow=multiply(falloff(.55,.9));floorShadow.side=THREE.DoubleSide;
   add('Vestidor sombra zocalo',quadsGeo(shadowQuads.floor),floorShadow,false);
 
@@ -508,6 +320,7 @@ export async function apply(ctx){
     };
     m.customProgramCacheKey=()=>key+'|vestidor-glass7';
     const t=new THREE.Mesh(piece.geometry,tint);t.name='Vestidor vidrio bronce';t.castShadow=false;group.add(t);
+    if(piece.geometry.hasAttribute('frontId'))piece.userData.frontTint=tint;
   }
 
   // --- Door frames, rails and handles: satin champagne bronze -----------------------
@@ -517,7 +330,8 @@ export async function apply(ctx){
     const m=piece.material;m.color.set('#a3815a');m.metalness=.75;m.roughness=.28;m.needsUpdate=true;
   }
   // --- Shoes (19/11/2026) -------------------------------------------------------------
-  await addShoes(ctx,THREE,group,rnd);
+  await addShoes(ctx,THREE,group,rnd,shadowQuads.shelf);
+  add('Vestidor sombra baldas',quadsGeo(shadowQuads.shelf),shelfShadow,false);
 }
 
 // Real shoes in the shoe rows: loafers, sneakers with laces, Chelsea boots and pumps
@@ -528,13 +342,19 @@ export async function apply(ctx){
 // row, by pairs toes out toward the nearest front. One InstancedMesh per part and area
 // (vestidor / other wardrobes), coloured per instance.
 const ZAPATOS_URL=VESTIDOR.objetos.find(o=>o.id==='glb-zapatos').url;
+export const modelURLs=[ZAPATOS_URL];
 const SHOE_ZONE=ZONE;   // 'v' (the vestidor's own batches) inside it, 'x' (other wardrobes) outside
-async function addShoes(ctx,THREE,group,rnd){
+export async function addShoes(ctx,THREE,group,rnd,contacts){
   const gltf=await ctx.loadModel(ZAPATOS_URL),lib={};
   gltf.scene.traverse(o=>{
     if(!o.isMesh)return;
     const root=o.parent,part=o.name.startsWith(root.name+'_')?o.name.slice(root.name.length+1):o.name;
-    (lib[root.name]??={})[part]=o;
+    // The lace mesh has its own rotation and offset in the glTF. Bake
+    // these before mirroring or instancing, or it ends up under the heel.
+    const piece=o.clone(false);
+    piece.updateMatrix();
+    piece.geometry=o.geometry.clone().applyMatrix4(piece.matrix);
+    (lib[root.name]??={})[part]=piece;
   });
   // Ambient occlusion softened (the probes already darken the wardrobe), as rgb.
   for(const piece of Object.values(lib))for(const m of Object.values(piece)){
@@ -543,6 +363,7 @@ async function addShoes(ctx,THREE,group,rnd){
     for(let i=0;i<c.count;i++){const v=1-.68*(1-Math.min(1,c.getX(i)));a[i*3]=a[i*3+1]=a[i*3+2]=v;}
     m.geometry.setAttribute('color',new THREE.BufferAttribute(a,3));
   }
+  finishShoes(THREE,lib);
   // Right shoes: the left ones mirrored in their own geometry (a negative instance scale
   // would flip the winding).
   for(const n of ['loafer','sneaker','boot','pump']){
@@ -555,37 +376,67 @@ async function addShoes(ctx,THREE,group,rnd){
     lib[n+'_R']=R;
   }
   const P=o=>new THREE.MeshPhysicalMaterial({color:'#ffffff',...o});
-  const fixed={lining:P({color:'#2a211b',roughness:.6,sheen:.4}),sole_leather:P({color:'#3b2516',roughness:.55}),
-    sole_white:P({color:'#e9e5dc',roughness:.7}),sole_black:P({color:'#141111',roughness:.4})};
+  const fixed={lining:P({color:'#2a211b',roughness:.6,sheen:.4}),sole_leather:P({color:'#3b2516',roughness:.55,vertexColors:true}),
+    sole_white:P({color:'#e9e5dc',roughness:.7,vertexColors:true}),sole_black:P({color:'#141111',roughness:.4}),
+    laces:P({color:'#e9e5dc',roughness:.82})};
   const upper={loafer:P({vertexColors:true,roughness:.42,clearcoat:.35,clearcoatRoughness:.35,specularIntensity:.6}),
     pump:P({vertexColors:true,roughness:.32,clearcoat:.5,clearcoatRoughness:.2,specularIntensity:.7}),
     boot:P({vertexColors:true,roughness:.9,sheen:.6,sheenRoughness:.6,sheenColor:new THREE.Color('#ffffff')}),
     sneaker:P({vertexColors:true,roughness:.7,specularIntensity:.4})};
+  for(const m of Object.values(upper)){
+    m.side=THREE.DoubleSide;
+    m.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\nif(!gl_FrontFacing)diffuseColor.rgb=vec3(.029,.019,.012);');
+    };
+    m.customProgramCacheKey=()=>'calzado-forro';
+  }
   const inZone=p=>SHOE_ZONE.some(([a,b])=>p.x>=a[0]&&p.x<=b[0]&&p.z>=a[2]&&p.z<=b[2]);
   const batches=new Map();
   const put=(mesh,material,matrix,color,area)=>{
     const k=mesh.uuid+'|'+material.uuid+'|'+area;let b=batches.get(k);
     if(!b)batches.set(k,b={mesh,material,items:[]});b.items.push({matrix:matrix.clone(),color});
   };
-  const up=new THREE.Vector3(0,1,0),len={};
-  for(const n of ['loafer','sneaker','boot','pump']){const b=new THREE.Box3();for(const m of Object.values(lib[n])){m.geometry.computeBoundingBox();b.union(m.geometry.boundingBox);}len[n]=b.max.z;}
+  const up=new THREE.Vector3(0,1,0);
+  const shoeBay=ctx.data.colliders.find(c=>c.name==='A6 Vestidor interior zapatero cuerpo')?.poly;
+  const depth=shoeBay&&Math.max(...shoeBay.map(p=>p[1]))-Math.min(...shoeBay.map(p=>p[1]));
   const shoeRows=findShoeRows(ctx,THREE);
   let removed=0,pairs=0;
   if(shoeRows.boxes.length)removed=ctx.removeExported({material:['dark','clay','fabric','stone'],box:shoeRows.boxes});
   const TYPES=DATOS.ZAPATOS.tipos,COLORS=DATOS.ZAPATOS.colores;
   for(const row of shoeRows.rows){
     const n=Math.max(1,Math.floor((row.length+.02)/.215)),pitch=row.length/n;
+    const shallow=shoeBay&&row.out.z===-1&&Math.abs(row.start.z-shoeBay[0][1]-.05)<.001;
+    // G07 and G08: the actual bottom panel sits on a 100 mm plinth
+    // and is 18 mm thick. Proxy blocks floated 5–18 mm above this face.
+    const y=row.y<.15?.118:row.y;
     for(let i=0;i<n;i++){
       const type=TYPES[(pairs+i)%TYPES.length],col=new THREE.Color(COLORS[type][Math.floor((pairs+i)/TYPES.length)%3]);
       const centre=row.start.clone().addScaledVector(row.along,(i+.5)*pitch),area=inZone(centre)?'v':'x';
+      const angle=THREE.MathUtils.degToRad(2+rnd()*3);
+      // Measure the yawed sole before placing the pair. A6 is shallow:
+      // leave room for the 12 mm back, and start behind the shelf lip.
+      const p=lib[type].sole.geometry.attributes.position,cs=Math.cos(angle),sn=Math.sin(angle);
+      let left=Infinity,right=-Infinity,front=-Infinity,rear=Infinity;
+      for(let k=0;k<p.count;k++){
+        const x=cs*p.getX(k)-sn*p.getZ(k),z=sn*p.getX(k)+cs*p.getZ(k);
+        left=Math.min(left,x);right=Math.max(right,x);front=Math.max(front,z);rear=Math.min(rear,z);
+      }
+      const scale=Math.min(1,(pitch/2-.006)/(right-left),shallow?(depth-.045)/(front-rear):1);
+      const lateral=new THREE.Vector3().crossVectors(up,row.out);
       for(const side of [-1,1]){
-        const fwd=row.out.clone().applyAxisAngle(up,THREE.MathUtils.degToRad(side*(3+rnd()*3)));
-        const toe=centre.clone().addScaledVector(row.along,side*.052+(rnd()-.5)*.006).addScaledVector(row.out,(rnd()-.5)*.012);
-        const heel=toe.addScaledVector(fwd,-len[type]);
+        const fwd=row.out.clone().applyAxisAngle(up,side*angle);
+        const inset=shallow?.024+rnd()*.005:.043+rnd()*.018;
+        const halfPitch=Math.min(pitch/4,(right-left)*scale/2+.006);
+        const heel=centre.clone().setY(y).addScaledVector(lateral,side*(halfPitch+(left+right)*scale/2))
+          .addScaledVector(row.out,.05-inset-front*scale);
         const X=new THREE.Vector3().crossVectors(up,fwd).normalize();
-        const m=new THREE.Matrix4().makeBasis(X,up,fwd).setPosition(heel.setY(row.y));
+        const m=new THREE.Matrix4().makeBasis(X,up,fwd).scale(new THREE.Vector3(scale,scale,scale)).setPosition(heel);
+        const shadow=heel.clone().addScaledVector(fwd,(front+rear)*scale/2).setY(y+.0006);
+        contacts.push([shadow,X.clone().multiplyScalar((right-left)*scale*.71),fwd.clone().multiplyScalar((front-rear)*scale*.54)]);
         for(const [part,mesh] of Object.entries(lib[side>0?type+'_R':type])){
           if(part==='cloth')put(mesh,upper[type],m,col,area);
+          else if(part==='laces')put(mesh,fixed.laces,m,null,area);
           else put(mesh,fixed[mesh.material?.name]||fixed.lining,m,null,area);
         }
       }

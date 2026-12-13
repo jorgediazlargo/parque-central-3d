@@ -29,7 +29,10 @@ let drawing=false;   // a mirror inside a mirror's reflection keeps its last ima
 export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
   const target=o.getRenderTarget(),virtualCamera=o.camera,textureMatrix=o.material.uniforms.textureMatrix.value;
   target.samples=4;target.dispose();target.scissorTest=true;
-  const size=new THREE.Vector2(),crop=new THREE.Matrix4(),pv=new THREE.Matrix4(),corner=new THREE.Vector4();
+  const size=new THREE.Vector2(),crop=new THREE.Matrix4(),pv=new THREE.Matrix4(),edge=new THREE.Vector4();
+  const lastEye=new THREE.Vector3(),lastPlane=new THREE.Matrix4();
+  let reuseUntil=0;
+  const corners=Array.from({length:4},()=>new THREE.Vector4());
   const plane=new THREE.Plane(),normal=new THREE.Vector3(),mirrorPos=new THREE.Vector3(),camPos=new THREE.Vector3(),rot=new THREE.Matrix4();
   const look=new THREE.Vector3(),view=new THREE.Vector3(),aim=new THREE.Vector3(),clip=new THREE.Vector4(),q=new THREE.Vector4();
   o.geometry.computeBoundingBox();const bb=o.geometry.boundingBox;
@@ -41,19 +44,35 @@ export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
     rot.extractRotation(o.matrixWorld);normal.set(0,0,1).applyMatrix4(rot);
     view.subVectors(mirrorPos,camPos);
     if(view.dot(normal)>0)return;
-    // Mirror's screen box (NDC); the whole screen when a corner is behind the eye.
+    // Rotating at a fixed eye point does not change the rays reflected by
+    // the glass. Reuse a complete pane briefly, never a partial screen crop.
+    const now=performance.now(),turning=camera.userData.turning;
+    if(turning&&now<reuseUntil&&lastEye.distanceToSquared(camPos)<1e-8&&lastPlane.equals(o.matrixWorld))return;
+    reuseUntil=0;
+    // Clip the rectangle at the near plane before dividing by w. A corner
+    // passing behind the camera used to trigger a full-screen reflection.
     pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(o.matrixWorld);
-    let x0=1,x1=-1,y0=1,y1=-1,behind=false;
-    for(const [x,y] of [[bb.min.x,bb.min.y],[bb.max.x,bb.min.y],[bb.min.x,bb.max.y],[bb.max.x,bb.max.y]]){
-      corner.set(x,y,0,1).applyMatrix4(pv);
-      if(corner.w<camera.near){behind=true;break;}
-      const nx=corner.x/corner.w,ny=corner.y/corner.w;x0=Math.min(x0,nx);x1=Math.max(x1,nx);y0=Math.min(y0,ny);y1=Math.max(y1,ny);
+    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+    const include=p=>{
+      const x=p.x/p.w,y=p.y/p.w;
+      x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+    };
+    for(let i=0;i<4;i++)corners[i].set(i===1||i===2?bb.max.x:bb.min.x,i<2?bb.min.y:bb.max.y,0,1).applyMatrix4(pv);
+    for(let i=0;i<4;i++){
+      const a=corners[i],b=corners[(i+1)%4];
+      if(a.w>=camera.near)include(a);
+      if((a.w>=camera.near)!==(b.w>=camera.near))
+        include(edge.lerpVectors(a,b,(camera.near-a.w)/(b.w-a.w)));
     }
     renderer.getDrawingBufferSize(size);
     const mx=4/size.x,my=4/size.y;   // 2 px margin for the bilinear taps
-    if(behind){x0=y0=-1;x1=y1=1;}
-    x0=Math.max(-1,x0-mx);x1=Math.min(1,x1+mx);y0=Math.max(-1,y0-my);y1=Math.min(1,y1+my);
-    if(x1<=x0||y1<=y0)return;
+    if(x1<=-1-mx||x0>=1+mx||y1<=-1-my||y0>=1+my||x1<=x0||y1<=y0)return;
+    if(turning&&corners.every(p=>p.w>camera.near)&&x0> -1.6&&x1<1.6&&y0> -1.6&&y1<1.6){
+      x0-=mx;x1+=mx;y0-=my;y1+=my;
+      lastEye.copy(camPos);lastPlane.copy(o.matrixWorld);reuseUntil=now+100;
+    }else{
+      x0=Math.max(-1,x0-mx);x1=Math.min(1,x1+mx);y0=Math.max(-1,y0-my);y1=Math.min(1,y1+my);
+    }
     // The mirrored camera's image is flipped left to right (its right axis is the
     // reflection of the camera's, negated), so the box is cropped at -ox. Cropping at
     // ox only held with the mirror centred on screen: seen from the side, the part of
@@ -65,7 +84,9 @@ export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
     // fills the view (a second full-screen pass: 50 → 39 FPS at 1535 × 1024).
     const W=Math.min(2048,size.x),H=Math.min(2048,size.y);
     if(target.width!==W||target.height!==H)target.setSize(W,H);
-    const bw=(x1-x0)/2*size.x,bh=(y1-y0)/2*size.y,k=Math.min(1,Math.sqrt(budget/(bw*bh)));
+    // Match the resolution of the current scene pass without resizing the mirror.
+    const pass=renderer.getRenderTarget();
+    const bw=(x1-x0)/2*(pass?.width??size.x),bh=(y1-y0)/2*(pass?.height??size.y),k=Math.min(turning?.78:1,Math.sqrt(budget/(bw*bh)));
     const w=Math.min(W,Math.ceil(bw*k)),h=Math.min(H,Math.ceil(bh*k));
     target.viewport.set(0,0,w,h);target.scissor.set(0,0,w,h);
     // Stock Reflector placement of the mirrored camera.
@@ -85,6 +106,9 @@ export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
     // behind the glass, a flat white slab over half the reflection.
     mirrorPos.addScaledVector(normal,-gap);
     plane.setFromNormalAndCoplanarPoint(normal,mirrorPos).applyMatrix4(virtualCamera.matrixWorldInverse);
+    // A mirror sees through the wall behind its virtual eye. Only use
+    // partitions on the room side of the reflecting plane as occluders.
+    virtualCamera.userData.glass={x:mirrorPos.x,z:mirrorPos.z,nx:normal.x,nz:normal.z};
     clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
     const e=virtualCamera.projectionMatrix.elements;
     q.set((Math.sign(clip.x)+e[8])/e[0],(Math.sign(clip.y)+e[9])/e[5],-1,(1+e[10])/e[14]);

@@ -1,10 +1,11 @@
 import * as THREE from './assets/three.module.js';
 import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
-import {lightObject} from './lighting.mjs?v=17574da0a4';
-import {loadImageTexture} from './images.mjs?v=3b580fe40e';
-import {clothMaps} from './bedding.mjs?v=f20c1d700a';
-import {cropReflection} from './mirrors.mjs?v=c517e7a7e7';
-import {createCurtain,createBlind} from './curtains.mjs?v=023dd6f85e';
+import {lightObject} from './lighting.mjs?v=6de65fd2a3';
+import {preloadRolls} from './tejido.mjs?v=325531cedf';
+import {loadImageTexture,prefetchImage} from './images.mjs?v=db405bdb4b';
+import {clothMaps} from './bedding.mjs?v=c1eb7eeb98';
+import {cropReflection} from './mirrors.mjs?v=802aa62062';
+import {createCurtain,createBlind} from './curtains.mjs?v=c717459465';
 
 // Per-room modules (rooms/<id>.mjs), each exporting `async function apply(ctx)`.
 // They run after the house, textures and baked light are ready and before the tour
@@ -59,15 +60,18 @@ function partition(geo,boxes){
 // Drops triangles by index only: every attribute (position, uv, uv1 lightmap) stays aligned.
 function keepOnly(geo,keep){geo.setIndex(new THREE.BufferAttribute(new Uint32Array(keep),1));}
 
-export function makeContext({id,scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,curtains=[],lighting,timeOfDay={night:false,listeners:new Set()}}){
+export function makeContext({id,scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,fronts,curtains=[],lighting,timeOfDay={night:false,listeners:new Set()}}){
   const group=new THREE.Group();group.name='room:'+id;scene.add(group);
-  const gltf=new GLTFLoader();
   return {
-    id,THREE,scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,curtains,group,plan,cloneMaterial,cropReflection,
+    id,THREE,scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,fronts,curtains,group,plan,cloneMaterial,cropReflection,
     // Cloth colour + normal maps computed in workers (cloth-maps.mjs): {map, normalMap}.
     clothMaps,
     // glTF/glb; resolves to the parsed gltf ({scene, ...}). URLs relative to index.html.
-    loadModel:url=>gltf.loadAsync(url),
+    loadModel(url){
+      const pending=models.get(url);
+      models.delete(url); // callers take ownership of the mutable scene
+      return pending||new GLTFLoader().loadAsync(url);
+    },
     loadTexture:async(url,{srgb=true,repeat=true}={})=>{
       const t=await loadImageTexture(url);if(srgb)t.colorSpace=THREE.SRGBColorSpace;
       if(repeat)t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
@@ -123,7 +127,11 @@ export function makeContext({id,scene,camera,renderer,mats,staticMeshes,lightmap
     // Roller blind (curtains.mjs createBlind): opens (rolls up) and closes with E like a
     // curtain; lit like lightRuntimeObject. Returns the blind.
     addBlind(options){
-      const blind=createBlind(THREE,options);
+      const {blinds,shutters}=data.sunProtection;
+      const ix=blinds.findIndex(b=>b.x0===options.x0);
+      const blind=createBlind(THREE,{...options,shutters,daylight:value=>{
+        if(ix>=0)lighting.uniforms.blindDay?.value.setComponent(ix,value);
+      }});
       for(const mesh of blind.meshes){lightObject(mesh,lighting);group.add(mesh);staticMeshes.push(mesh);}
       curtains.push(blind);return blind;
     },
@@ -145,9 +153,22 @@ export function makeContext({id,scene,camera,renderer,mats,staticMeshes,lightmap
 }
 
 // Fetches and evaluates the modules (definitions only) while the house loads.
-const modules=new Map();
+const modules=new Map(),models=new Map();
+function prepare(module){
+  module.preloadArt?.();
+  for(const url of module.modelURLs||[]){
+    const model=new GLTFLoader().loadAsync(url);
+    model.catch(()=>{});models.set(url,model);
+  }
+  for(const url of module.textureURLs||[])prefetchImage(url);
+}
 export function preloadRooms(ids=ROOM_IDS){
-  for(const id of ids)if(!modules.has(id)){const m=import(`./rooms/${id}.mjs`);m.catch(()=>{});modules.set(id,m);}  // reported by applyRooms
+  if(!modules.size)preloadRolls();
+  for(const id of ids)if(!modules.has(id)){
+    const module=import(`./rooms/${id}.mjs`);
+    module.then(prepare).catch(()=>{}); // reported by applyRooms
+    modules.set(id,module);
+  }
 }
 export async function applyRooms(base,ids=ROOM_IDS){
   const status={};preloadRooms(ids);

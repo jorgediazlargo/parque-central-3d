@@ -47,8 +47,10 @@ function fabricMaterial(THREE,{color,detail,normal,amount=.6,normalScale=.6,stri
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       uniform sampler2D fabricDetail;uniform vec3 stripeColor;`).replace('#include <map_fragment>',`#include <map_fragment>
       {vec2 fuv=vUv/.27;
-      ${stripes?`float sx=fract(vUv.x/${stripes.pitch.toFixed(4)});
-      float sw=smoothstep(.0,.06,sx)*(1.0-smoothstep(${stripes.width.toFixed(3)},${(stripes.width+.06).toFixed(3)},sx));
+      ${stripes?`float sx=vUv.x/${stripes.pitch.toFixed(4)},width=${stripes.width.toFixed(3)};
+      float footprint=max(.06,fwidth(sx)),d=abs(fract(sx+.47-.5*width)-.5);
+      float sw=clamp((min(width*.5,d+.5*footprint)-max(-width*.5,d-.5*footprint))/footprint,0.0,1.0);
+      sw=mix(sw,width,smoothstep(.4,.9,footprint));
       diffuseColor.rgb=mix(diffuseColor.rgb,stripeColor,sw*.85);`:''}
       diffuseColor.rgb*=mix(1.0,2.0*texture2D(fabricDetail,fuv).g,${amount.toFixed(3)});}`)
       ;
@@ -148,13 +150,16 @@ const place=(THREE,geo,[x,y,z],[rx=0,ry=0,rz=0]=[],order='XYZ')=>
 function merge(THREE,list){
   let nv=0,ni=0;for(const g of list){nv+=g.getAttribute('position').count;ni+=g.index?g.index.count:g.getAttribute('position').count;}
   const P=new Float32Array(nv*3),N=new Float32Array(nv*3),U=new Float32Array(nv*2),I=new Uint32Array(ni);let v=0,k=0;
+  const colors=list.some(g=>g.hasAttribute('color'))?new Float32Array(nv*3).fill(1):null;
   for(const g of list){
+    if(g.attributes.color)colors.set(g.attributes.color.array,v*3);
     const p=g.getAttribute('position'),n=g.getAttribute('normal'),u=g.getAttribute('uv');
     for(let i=0;i<p.count;i++){P.set([p.getX(i),p.getY(i),p.getZ(i)],(v+i)*3);N.set([n.getX(i),n.getY(i),n.getZ(i)],(v+i)*3);if(u)U.set([u.getX(i),u.getY(i)],(v+i)*2);}
     if(g.index)for(const x of g.index.array)I[k++]=x+v;else for(let i=0;i<p.count;i++)I[k++]=i+v;
     v+=p.count;g.dispose();
   }
   const geo=new THREE.BufferGeometry();
+  if(colors)geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
   geo.setAttribute('position',new THREE.BufferAttribute(P,3));geo.setAttribute('normal',new THREE.BufferAttribute(N,3));
   geo.setAttribute('uv',new THREE.BufferAttribute(U,2));geo.setIndex(new THREE.BufferAttribute(I,1));geo.computeBoundingSphere();return geo;
 }
@@ -195,13 +200,16 @@ function chair(THREE,c){
 }
 
 // Bench seat cushion: crowned, slightly bulging sides, piping round both edges.
-function benchSeat(THREE,w,h,d){
+function crown(x,z,hw,hd){
+  const dip=.004*Math.sin(x*7.1+1.3)*Math.sin(z*5.3);
+  return .011*(1-(x/hw)**4)*(1-(z/hd)**2)+dip*(1-smooth(.85,1,Math.abs(z)/hd));
+}
+export function benchSeat(THREE,w,h,d){
   const g=rbox(THREE,w,h,d,.035,{mid:[16,2,6],grain:0}),p=g.getAttribute('position'),hw=w/2,hd=d/2;
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i),side=Math.cos(Math.PI*y/h)*.006;
     const ex=smooth(.93,1,Math.abs(x)/hw),ez=smooth(.85,1,Math.abs(z)/hd);
-    const dip=.004*Math.sin(x*7.1+1.3)*Math.sin(z*5.3);   // where it has been sat on
-    p.setXYZ(i,x+Math.sign(x)*side*ex,y+(y>0?.011*(1-(x/hw)**4)*(1-(z/hd)**2)+dip*(1-ez):0),z+Math.sign(z)*side*ez*1.2);
+    p.setXYZ(i,x+Math.sign(x)*side*ex,y+(y>0?crown(x,z,hw,hd):0),z+Math.sign(z)*side*ez*1.2);
   }
   const parts=[weldNormals(THREE,g)];
   const k=.035*(1-Math.SQRT1_2),pw=hw-k,pd=hd-k;
@@ -236,14 +244,21 @@ function rugGeometry(THREE,R0,lobes){
 // Pinched sides, rounded puff, corner creases, slow lumps, a base settled flat where it
 // sits and a slight forward slump; metric UVs.
 function cushionGeometry(THREE,W,H,T,seed){
-  const n=24,r=rand(seed),pos=[],uv=[],idx=[];
+  const n=24,r=rand(seed),pos=[],uv=[],idx=[],col=[];
+  // Place two of the existing rows in the 5 mm sewn flange. Reuse the
+  // same pattern on the back so the two panels meet all along the seam.
+  const coord=i=>i>n/2?-coord(n-i):i===0?-1:i===1?-.986:-.968*(n-2*i)/(n-4);
   const lump=[...Array(6)].map(()=>[r()*6.28,r()*6.28,1+r()*2,1+r()*2,(r()-.5)*.16]);
   const slump=.010+r()*.012;
   for(const side of [1,-1]){
     const start=pos.length/3;
     for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-      const u=i/n*2-1,v=j/n*2-1,settle=smooth(-.45,-1,v);
-      const x=u*W/2*(1-.07*(1-v*v)+.05*settle),y=v*H/2*(1-.07*(1-u*u))+settle*.012*(1-u*u);
+      const u=coord(i),v=coord(j),settle=smooth(-.45,-1,v);
+      const crimp=smooth(.85,1,Math.abs(u))*smooth(.86,1,Math.abs(v));
+      const relaxed=.005*Math.cos(seed*9+v*5)*Math.sin(4*u+seed);
+      const x=u*(W/2*(1-.07*(1-v*v)+.05*settle)-.008*crimp)+relaxed;
+      const y=v*(H/2*(1-.07*(1-u*u))-.008*crimp)+settle*.012*(1-u*u)
+        +(.004*Math.sin(8*u+seed)-.014*Math.cos(3*u+seed*.8))*smooth(.23,.98,v);
       let f=Math.sqrt(Math.max(0,1-Math.abs(u)**2.6))*Math.sqrt(Math.max(0,1-Math.abs(v)**2.6));
       let wr=0;for(const [a,b,fu,fv,amp] of lump)wr+=amp*Math.sin(fu*u*3.1+a)*Math.sin(fv*v*3.1+b);
       // creases fanning in from each corner
@@ -251,7 +266,12 @@ function cushionGeometry(THREE,W,H,T,seed){
         const du=u-cu,dv=v-cv,d=Math.hypot(du,dv),ang=Math.atan2(dv,du);
         wr+=Math.exp(-d*2.4)*.26*Math.sin(ang*7+seed+cu*2+cv)*Math.min(1,d*3);
       }
-      const z=side*T/2*f*(1+wr*.6)*(1-.4*settle)+slump*((v+1)/2)**2-.004*(1-u*u)*settle;
+      const rim=Math.min(i,j,n-i,n-j);
+      const relief=rim===1?.0019:rim===2?.0012:T/2*f*(1+wr*.85)*(1-.4*settle);
+      const drag=.007*Math.sin(12*u+seed)*Math.sin(10*v+seed+u)*smooth(.58,1,Math.max(Math.abs(u),Math.abs(v)));
+      const z=side*relief+slump*((v+1)/2)**2-.004*(1-u*u)*settle+drag;
+      const shade=(rim===2?.63:rim===1?1.12:1)*(1-.21*settle);
+      col.push(shade,shade,shade);
       pos.push(x,y,z);uv.push((u*.5+.5)*W,(v*.5+.5)*H);
     }
     for(let j=0;j<n;j++)for(let i=0;i<n;i++){
@@ -262,33 +282,69 @@ function cushionGeometry(THREE,W,H,T,seed){
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
   geo.setIndex(idx);geo.computeVertexNormals();
   return geo;
 }
 
-// Throw over the seat's front edge, local x across (centred), world y/z along the drape:
-// crumpled on the seat, soft folds deepening as it falls, an uneven hem.
-function throwGeometry(THREE){
-  const W=.42,nx=40,ns=52,top=.497,zEdge=-8.595,r=.04,z0=-9.03,hang=.22,pos=[],uv=[],idx=[];
-  const flat=zEdge-r-z0,arc=Math.PI*r/2,L=flat+arc+hang;
-  for(let j=0;j<=ns;j++){
-    const s=j/ns*L;let y,z,ny,nz;
-    if(s<flat){y=top;z=z0+s;ny=1;nz=0;}
-    else if(s<flat+arc){const t=(s-flat)/r;y=top-r+r*Math.cos(t);z=zEdge-r+r*Math.sin(t);ny=Math.cos(t);nz=Math.sin(t);}
-    else{const q=Math.min(1,(s-flat-arc)/.04);y=top-r-(s-flat-arc);z=zEdge+.026*q;ny=0;nz=1;}
-    const h=Math.max(0,s-flat)/(arc+hang);   // folds deepen as it falls
+// The guest bed projects 25 mm beyond the seat. The cloth leaves its support
+// just before the seat piping and clears the drawer face at z = -8.589 m.
+// Keep the fringes and the folded return in the same fabric draw call.
+export function throwGeometry(THREE){
+  const nx=48,r=.061,z0=-8.907,flat=-8.644-z0,arc=Math.PI*r/2,hang=.201;
+  const pos=[],uv=[],col=[],idx=[],rng=rand(920);
+  const vertex=(x,y,z,u,v,c)=>{
+    pos.push(x,y,z);uv.push(u,v);col.push(c,c,c);
+    return pos.length/3-1;
+  };
+  const band=(a,b,c,d)=>idx.push(a,c,b,b,c,d);
+  // Double picks in the woven border, measured back from the lower hem.
+  const border=[[.047,1],[.044,1.54],[.041,1.54],[.039,.94],[.033,.94],
+    [.031,1.72],[.022,1.72],[.020,1],[.008,1],[.006,.77],[.004,1.06],[0,1.09],[-.002,.86],[-.003,.64]];
+  const rows=[];
+  for(let i=0;i<20;i++)rows.push([flat*i/20,1]);
+  for(let i=0;i<10;i++)rows.push([flat+arc*i/10,1]);
+  for(let i=0;i<12;i++)rows.push([flat+arc+(hang-.047)*i/12,1]);
+  for(const [d,c] of border)rows.push([flat+arc+hang-d,c]);
+  const hem=[];
+  rows.forEach(([s,tone],j)=>{
+    const a=Math.max(0,Math.min(Math.PI/2,(s-flat)/r)),ny=Math.cos(a),nz=Math.sin(a);
+    const fall=Math.max(0,s-flat-arc),t=fall/hang,h=smooth(.03,.54,s);
     for(let i=0;i<=nx;i++){
-      const u=i/nx-.5,x=u*W;
-      const fold=Math.sin(x*2*Math.PI/.11+1.3+s*3)*(.55+.45*Math.sin(x*23.0))+.45*Math.sin(x*2*Math.PI/.045+.4);
-      const crumple=(1-h)*(.006*Math.sin(x*37+s*21)*Math.sin(s*29-x*11)+.004*Math.sin(x*61-s*43));
-      const a=.004+.026*h**1.5,lift=Math.abs(fold)*a+Math.max(0,crumple);
-      const hem=j===ns?.007*Math.sin(x*9+1):0;
-      pos.push(x+fold*.006*h,y+ny*lift+hem,z+nz*lift);uv.push(x+W/2,s);
+      const u=i/nx-.5,q=u*.42;
+      const x=q*(1-.12*h)+.028*Math.sin(10*s+.6)+.012*t*t;
+      // Bunch the warp into broad, uneven flutes. Their ridges carry down to
+      // the hem while the corners hang at different lengths under gravity.
+      const ridge=.5+.5*Math.sin(61*q+1.7*Math.sin(q*15+s*4)+3*s);
+      const ripple=.5+.5*Math.sin(128*q-4*s+.7*Math.sin(q*25));
+      const height=(.005+.025*h)*ridge**2+(.003+.007*h)*ripple**2;
+      const z=z0+Math.min(s,flat)+r*nz;
+      const support=crown(.641+x,z+9.029,1.01,.415)*ny;
+      const rise=.483+support-r*(1-ny)-fall;
+      const drop=t*(.035*u+.015*Math.sin(q*21+.9)+.005*ridge);
+      const fold=s-flat-arc-hang;
+      const returnZ=fold>0?(fold>.0025?-.004:-.0014):0;
+      const ao=1-.16*h*(1-ridge)+.06*ripple;
+      const v=vertex(x,rise+ny*height-drop,z+nz*height+returnZ,q+.21,s,tone*ao);
+      if(i&&j)band(v-nx-2,v-nx-1,v-1,v);
+      if(j===rows.length-3)hem.push(v);
+    }
+  });
+  // Small twisted bundles grow from the hem, each with a compressed knot.
+  for(const root of hem){
+    const x=pos[3*root],y=pos[3*root+1],z=pos[3*root+2]-.001;
+    const L=.024+.015*rng(),bias=.012*(rng()-.5),twist=2*rng(),tone=.83+rng()*.36;
+    for(const [t,w] of [[0,.0036],[.14,.0018],[.23,.0027],[.32,.0016],[.72,.0019],[1,.00085]]){
+      const offset=bias*t+.0015*Math.sin(t*7)*t,angle=twist+t*2.7;
+      const b=vertex(x+offset-w*Math.cos(angle),y-L*t,z-w*Math.sin(angle),uv[root*2]-.002,t*L,tone);
+      vertex(x+offset+w*Math.cos(angle),y-L*t,z+w*Math.sin(angle),uv[root*2]+.002,t*L,tone);
+      if(t)band(b-2,b-1,b,b+1);
     }
   }
-  for(let j=0;j<ns;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;idx.push(a,c,b,b,c,d);}
   const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
   geo.setIndex(idx);geo.computeVertexNormals();return geo;
 }
 
@@ -303,6 +359,27 @@ function bolsterGeometry(THREE,L,R){
   const p=geo.getAttribute('position');for(let i=0;i<p.count;i++){const y=p.getY(i);if(y<0)p.setY(i,y*.88);}
   const uv=geo.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*2*Math.PI*R,uv.getY(i)*L);
   geo.computeVertexNormals();return geo;
+}
+
+// The two lumbar cushions and the sage one used to occupy the same space.
+// Stagger their centres and compress the outer corners where they settle.
+export function* benchCushions(THREE){
+  for(const [name,W,H,T,x,lean,zf,yaw,rl,seed] of PARAM.COJINES){
+    const a=lean*Math.PI/180,lumbar=name==='terracotta',sage=name==='sage';
+    const dx=sage?.079:lumbar?-.038+(seed===4?-.018:.018):0;
+    const g=place(THREE,cushionGeometry(THREE,lumbar?W*.965:W,H,T,seed),
+      [x+dx,.48+H/2*Math.cos(a)-.022,zf-T/2-H/2*Math.sin(a)+(sage?.027:0)],
+      [-a,yaw*Math.PI/180,rl*Math.PI/180],'YXZ');
+    const p=g.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const surface=.48+crown(p.getX(i)-14.659,p.getZ(i)+9.029,1.01,.415);
+      const y=p.getY(i),base=surface+.0003;
+      if(y<base)p.setY(i,base+(y-base)*.026);
+    }
+    g.computeVertexNormals();
+    yield {name,g};
+  }
+  yield {name:'cream',g:place(THREE,bolsterGeometry(THREE,.44,.085),[13.954,.564,-8.98],[0,.05,0])};
 }
 
 // --- Window light (round 7) ----------------------------------------------------------------
@@ -428,6 +505,16 @@ function shadowAtlas(THREE){
   return new THREE.CanvasTexture(c);
 }
 
+// Centroid selection would otherwise collect only half of each rectangle
+// crossing the pier between Juegos and Infantil. Include its other triangle
+// on the same plane. All room shading below stops inside the pier (x=15.74).
+export const wallBoxes=[PARAM.ZONE,[[15.78,0,-9.484],[16.00,2.55,-9.477]]];
+
+// All four exported fabric pieces (seat, arms, cream cushion) are replaced.
+// The old left cushion reached x=13.70, beyond the previous selection at
+// x=13.81. Its top corner used to float between the bolster and the wall.
+export const guestFabricBox=[[13.63,.30,-9.48],[15.70,.90,-8.55]];
+
 export async function apply(ctx){
   const {THREE,group,mats}=ctx;
   const [linenDetail,linenNormal]=await Promise.all([
@@ -451,14 +538,11 @@ export async function apply(ctx){
       if(!fs.includes(anchor))console.warn('[rooms/juegos] baked anchor missing');
       const lift=`{float jgL=jgLift(houseWorld,normalize(houseNormal));bakedE*=1.0+(jgL-1.0)*${WASH_TINT};}`;
       if(wall){
-        // Limewash clouds down to a breath (render 8: smooth walls); the shared lime
-        // plaster (app.js) gives the grain.
-        fs=fs.replace('lime*mix(.30,.25,limeCeiling)','lime*mix(.05,.05,limeCeiling)')
-          .replace(anchor,anchor+`
+        fs=fs.replace(anchor,anchor+`
             // Denoiser blotches (10–30 cm darker patches): the baked luminance of the room's
             // main faces, low-passed once on load (wallLowPass) into a world-space map.
             {vec3 hn=normalize(houseNormal),hw=houseWorld;vec4 jgR=vec4(-1.0);vec2 jgT=vec2(0.0);
-            if(hn.z>.5&&abs(hw.z+9.48)<.01){jgR=JG_RECT_N;jgT=hw.xy;}
+            if(hn.z>.5&&hw.x<15.74&&abs(hw.z+9.48)<.01){jgR=JG_RECT_N;jgT=hw.xy;}
             else if(hn.x<-.5&&abs(hw.x-15.70)<.01){jgR=JG_RECT_E;jgT=hw.zy;}
             else if(hn.x>.5&&abs(hw.x-13.63)<.01){jgR=JG_RECT_W;jgT=hw.zy;}
             else if(hn.y<-.5&&abs(hw.y-2.55)<.01){jgR=JG_RECT_C;jgT=hw.xz;}
@@ -488,7 +572,7 @@ export async function apply(ctx){
     };
     m.customProgramCacheKey=()=>key+'|juegos-'+(wall?'wall':'wash');
   };
-  const wallPieces=ctx.splitExported({material:'wall',box:ZONE});
+  const wallPieces=ctx.splitExported({material:'wall',box:wallBoxes});
   // The low-pass reads the lightmap pages in use: computed again (once) for the other bake.
   // They are decoded while the house loads; wait for them here (lightmap.loaded).
   await ctx.lightmap?.loaded;
@@ -526,36 +610,31 @@ export async function apply(ctx){
 
   // --- Bench ----------------------------------------------------------------------------
   // Exported cushions, the seat slab and its two arm blocks.
-  ctx.removeExported({material:'fabric',box:[[13.81,.47,-9.42],[14.15,.9,-9.2]]});
+  ctx.removeExported({material:'fabric',box:guestFabricBox});
   ctx.removeExported({material:'clay',box:[[14.14,.47,-9.42],[15.04,.9,-9.2]]});
   ctx.removeExported({material:'sage',box:[[15.07,.47,-9.42],[15.53,.9,-9.2]]});
-  ctx.removeExported({material:'fabric',box:[[13.6,.3,-9.5],[15.72,.66,-8.55]]});
   const cream=fabricMaterial(THREE,{color:'#e4dccd',detail:linenDetail,normal:linenNormal,amount:.55,key:'cream'});
   const ivory=fabricMaterial(THREE,{color:'#ede7dc',detail:linenDetail,normal:linenNormal,amount:.55,key:'ivory'});
   const seatMat=fabricMaterial(THREE,{color:'#d8cfc2',detail:linenDetail,normal:linenNormal,amount:.5,key:'seat'});
   const terracotta=fabricMaterial(THREE,{color:'#a95a3b',detail:linenDetail,normal:linenNormal,amount:.5,
     stripes:{pitch:.052,width:.10,color:'#d8c3a8'},key:'terracotta'});
   const sage=fabricMaterial(THREE,{color:'#8b9474',detail:linenDetail,normal:linenNormal,amount:.5,key:'sage'});
-  const seat=.48;
   {const parts=benchSeat(THREE,2.02,.15,.83);
     for(const g of parts.slice(1)){const uv=g.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*5.6,uv.getY(i)*.035);}
     add(parts.map(g=>place(THREE,g,[14.659,.405,-9.029])),seatMat);}
   // COJINES: [material, W, H, T, x, lean (deg from vertical), zBottomFront, yaw (deg), roll (deg), seed]
   const fabrics={ivory,cream,terracotta,sage};
   const byMat=new Map();
-  for(const [name,W,H,T,x,lean,zf,yaw,rl,seed] of PARAM.COJINES){const mat=fabrics[name];
-    const a=lean*Math.PI/180;
-    // Bottom edge rests on the seat; the cushion leans back toward the wall.
-    const g=place(THREE,cushionGeometry(THREE,W,H,T,seed),[x,seat+H/2*Math.cos(a)-.022,zf-T/2-H/2*Math.sin(a)],[-a,yaw*Math.PI/180,rl*Math.PI/180],'YXZ');
+  for(const {name,g} of benchCushions(THREE)){
+    const mat=fabrics[name];
     if(!byMat.has(mat))byMat.set(mat,[]);byMat.get(mat).push(g);
   }
-  byMat.get(cream).push(place(THREE,bolsterGeometry(THREE,.44,.085),[14.06,seat+.085*.94-.014,-8.98],[0,.05,0]));
-  for(const [mat,geos] of byMat)add(geos,mat);
+  for(const [mat,geos] of byMat){mat.vertexColors=true;add(geos,mat);}
   // Throw: the exported clay slab becomes a linen throw draped over the seat edge.
   ctx.removeExported({material:'clay',box:[[15.13,.17,-9.06],[15.51,.51,-8.57]]});
   const throwMat=fabricMaterial(THREE,{color:'#a2644f',detail:linenDetail,normal:linenNormal,amount:.6,key:'throw'});
-  throwMat.side=THREE.DoubleSide;
-  add(throwGeometry(THREE),throwMat).position.set(15.30,0,0);
+  throwMat.side=THREE.DoubleSide;throwMat.vertexColors=true;
+  add(throwGeometry(THREE),throwMat,{name:'Manta de lino · Juegos'}).position.set(15.30,0,0);
 
   // --- Desk chairs, kids' table and chairs ------------------------------------------------
   ctx.removeExported({material:'dark',box:[[13.5,0,-8.05],[13.9,.4,-6.85]]});
@@ -599,7 +678,7 @@ export async function apply(ctx){
   add(rugGeo,rugMat).position.set(RUG.x,.001,RUG.z);
 
   // --- Contact shadows (one mesh) ---------------------------------------------------------
-  const quads=[],put=(x,z,sx,sz,a,cell=0,rot=0)=>quads.push({x,z,sx,sz,a,cell,rot});
+  const quads=[],put=(x,z,sx,sz,a,surface=()=>.002)=>quads.push({x,z,sx,sz,a,surface});
   for(const [p,s] of feet){put(p.x,p.z,s*.55,s*.55,.95);put(p.x,p.z,s*1.3,s*1.3,.45);}
   for(const z of [-7.790,-7.1395])put(13.70,z,.62,.64,.6);   // desk chair seats
   put(15.403,-7.49,.44,.40,.6);put(15.40,-6.66,.44,.40,.6);   // kids' chairs
@@ -607,11 +686,18 @@ export async function apply(ctx){
   put(13.37,-7.415,.62,2.2,.12);                               // desk top
   for(const x of [13.15,13.594])for(const z of [-8.392,-6.437])put(x,z,.11,.11,.6);
   put(14.66,-8.575,2.10,.09,.85);put(14.66,-8.54,2.18,.22,.4);                               // bench plinth
+  // Follow the seat crown under the rabbit and narrow the wheel shadows
+  // down to the contact line on the tabletop.
+  const seatTop=(x,z)=>.482+crown(x-14.659,z+9.029,1.01,.415);
+  put(14.135,-8.84,.25,.19,.49,seatTop);
+  put(14.063,-8.78,.107,.166,.74,seatTop);
+  put(14.185,-8.76,.107,.166,.74,seatTop);
+  for(let i=0;i<3;i++)for(const s of [-1,1])for(const k of [-1,1])
+    put(15.252+i*.15+s*.041,-7.065+k*.046,.036,.035,.68,()=>T.top+.00035);
   const n=quads.length,R=96,P=new Float32Array((n*4+R*2)*3),C=new Float32Array((n*4+R*2)*4),U=new Float32Array((n*4+R*2)*2),I=[];
   quads.forEach((q,k)=>{
-    const c=Math.cos(q.rot),s=Math.sin(q.rot);
-    [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([u,v],j)=>{const dx=u*q.sx/2,dz=v*q.sz/2,i=k*4+j;
-      P.set([q.x+dx*c-dz*s,.002,q.z+dx*s+dz*c],i*3);C.set([0,0,0,q.a],i*4);U.set([(q.cell+(u+1)/2)/2,(v+1)/2],i*2);});
+    [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([u,v],j)=>{const x=q.x+u*q.sx/2,z=q.z+v*q.sz/2,i=k*4+j;
+      P.set([x,q.surface(x,z),z],i*3);C.set([0,0,0,q.a],i*4);U.set([(u+1)/4,(v+1)/2],i*2);});
     I.push(k*4,k*4+2,k*4+1,k*4,k*4+3,k*4+2);
   });
   // Rug: a soft skirt following the scalloped edge.

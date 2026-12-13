@@ -77,6 +77,19 @@ export class WorldPhysics {
     const nearby=this.grid.get(Math.floor(p[0])+','+Math.floor(p[1]))||[];
     return nearby.some(c=>!c.off&&overlaps(p,r,c.poly))||dynamic.some(poly=>overlaps(p,r,poly));
   }
+  // Used for teleports and layout changes only. Walking still sweeps in
+  // 35 mm steps. Never return the last (possibly blocked) candidate.
+  nearest([x,z],dynamic=[],limit=1.32){
+    if(!this.blocked([x,z],dynamic))return [x,z];
+    for(let i=1;i<=Math.round(limit/.04);i++){
+      const n=i<=33?32:64;
+      for(let j=0;j<n;j++){
+        const a=2*Math.PI*j/n,q=[x+.04*i*Math.cos(a),z+.04*i*Math.sin(a)];
+        if(!this.blocked(q,dynamic))return q;
+      }
+    }
+    return null;
+  }
   move(p,dx,dz,dynamic=[]) {
     const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.035));dx/=n;dz/=n;
     let q=[...p];

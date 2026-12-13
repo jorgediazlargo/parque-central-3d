@@ -10,7 +10,7 @@
 // plaster, so the oak top reads against it.
 
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
-import {construir,valor} from '../motor/construir.mjs?v=567444adc1';
+import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
 import DATOS from '../datos/estudio.json?v=24054b49e2' with {type:'json'};
 
 // Measures, chairs, books and decor in datos/estudio.json (parametros['rooms/estudio.mjs'], objetos):
@@ -26,13 +26,32 @@ export async function apply(ctx){
   chairs(ctx,THREE);
   deskWall(ctx,THREE);
   decor(ctx,THREE);
-  // The arched M3 between the stubs (app.js, «Arco del despacho con tabique»), last: the plan's screen keeps its grain.
-  screen(ctx,THREE,'Estudio arco','Mampara estudio en arco');
 }
 
 // --- Screen -------------------------------------------------------------------------
-function screen(ctx,THREE,doorName='Estudio',screenName='Mampara estudio'){
-  const study=ctx.doors?.find(d=>d.name===doorName),fixed=ctx.scene.getObjectByName(screenName);if(!study||!fixed)return;
+// G06. The exported lintel is rectangular. Continue the same 100 mm plaster
+// down to the oak arches, keeping the open part and the stiles untouched.
+export function spandrels(T,span,h,r){
+  const [[x,z0],[,z1]]=span,L=z1-z0,cy=h-r;
+  const left=new T.Shape(),right=new T.Shape();
+  left.moveTo(0,h);left.lineTo(0,cy);left.absarc(r,cy,r,Math.PI,Math.PI/2,true);left.closePath();
+  right.moveTo(L,h);right.lineTo(L,cy);right.absarc(L-r,cy,r,0,Math.PI/2,false);right.closePath();
+  const g=new T.ExtrudeGeometry([left,right],{depth:.1,bevelEnabled:false,curveSegments:32})
+    .translate(0,0,-.05).rotateY(-Math.PI/2).translate(x,0,z0);
+  const {position:p,normal:n,uv}=g.attributes;
+  // The G06 lintel uses the (1,1) probe sentinel in house-light.bin.
+  // Match that lighting and the lime plaster coordinates on both faces.
+  g.setAttribute('uv1',new T.BufferAttribute(new Float32Array(p.count*2).fill(1),2));
+  for(let i=0;i<p.count;i++){
+    const face=Math.abs(n.getX(i))>.99;
+    uv.setXY(i,face?-p.getZ(i):p.getX(i),face?p.getY(i):-p.getZ(i));
+  }
+  return g;
+}
+
+// The single arched M3 fits between the two masonry returns, below the lintel.
+function screen(ctx,THREE){
+  const study=ctx.doors?.find(d=>d.name==='Estudio'),fixed=ctx.scene.getObjectByName('Mampara estudio');if(!study||!fixed)return;
   let frame=null;
   for(const g of study.groups)g.traverse(o=>{if(!frame&&o.isMesh&&o.material?.visible!==false&&!o.material.transparent)frame=o.material;});
   if(!frame)return;
@@ -70,7 +89,9 @@ function screen(ctx,THREE,doorName='Estudio',screenName='Mampara estudio'){
     g.updateMatrixWorld(true);
     for(const o of g.children)if(o.isMesh&&o.material===frame&&o.geometry.type==='BoxGeometry'&&Math.abs(o.geometry.parameters.width-STILE)<1e-4)stileZ.push(o.getWorldPosition(new THREE.Vector3()).z);
   }
-  const glass=studyGlass(THREE,stileZ);
+  const rails=study.groups[0].children.filter(o=>o.material===frame&&o.geometry.parameters?.height===RAIL&&
+    o.position.y>.05&&o.position.y<study.height-.05).map(o=>o.position.y);
+  const glass=studyGlass(THREE,stileZ,rails);
   ctx.onTimeOfDay(night=>{PANE_GLOW.value=night?.3:1;});
 
   // Rounded section: every member is its face outline extruded through the depth with
@@ -132,6 +153,12 @@ function screen(ctx,THREE,doorName='Estudio',screenName='Mampara estudio'){
           const arcO=outer.curves.find(c=>c.isEllipseCurve),arcI=outer.holes[0].curves.find(c=>c.isEllipseCurve);
           const b=new THREE.Box2();for(const q of outer.getPoints())b.expandByPoint(q);
           const L=b.max.x,H=b.max.y,r=arcO.xRadius,f=r-arcI.xRadius,cy=H-r;
+          const wall=ctx.staticMeshes.find(m=>m.userData.exported?.material==='wall'&&m.userData.exported.region==='shared');
+          const fill=spandrels(THREE,ctx.data.fixedStudy,H,r);
+          const plaster=new THREE.Mesh(fill,wall?.material??ctx.cloneMaterial(ctx.mats.wall));
+          plaster.name='M3 · enjutas de yeso';plaster.castShadow=plaster.receiveShadow=true;
+          if(!wall)ctx.lightRuntimeObject(plaster);
+          ctx.group.add(plaster);ctx.staticMeshes.push(plaster);
           const box2=(x0,y0,x1,y1)=>{const s=new THREE.Shape();s.moveTo(x0,y0);s.lineTo(x1,y0);s.lineTo(x1,y1);s.lineTo(x0,y1);s.lineTo(x0,y0);return s;};
           const ring=(cx,a0,a1)=>{const s=new THREE.Shape();s.absarc(cx,cy,r,a0,a1,false);s.absarc(cx,cy,r-f,a1,a0,true);return s;};
           out=[];const j=.0015; // joint
@@ -205,7 +232,7 @@ function paneRect(THREE,geo,fixed){
 // Sheen, glints and the reflected window are painted light: at night (ctx.onTimeOfDay)
 // only the lamps are there to reflect, so they drop.
 const PANE_GLOW={value:1};
-function studyGlass(THREE,stileZ){
+function studyGlass(THREE,stileZ,[lower=.78,upper=1.87]){
   const zs=[...stileZ.slice(0,GLINT_Z)];while(zs.length<GLINT_Z)zs.push(-1e3);
   // Float glass: a faint warm body that dims the study behind it by ~9 %, room
   // reflections with Fresnel (two faces), soft diagonal sheen bands and a thin glint
@@ -225,7 +252,7 @@ function studyGlass(THREE,stileZ){
       // Edge: distance to the pane outline (straight edges), a hairline and a soft halo.
       vec2 lo=vPaneLocal-vPaneRect.xy,hi=vPaneRect.zw-vPaneLocal;
       float edge=min(min(lo.x,hi.x),min(lo.y,hi.y));
-      for(int i=0;i<2;i++)edge=min(edge,abs(vPaneWorld.y-(i==0?.88:2.08))-${(SLIM_RAIL/2).toFixed(4)});
+      for(int i=0;i<2;i++)edge=min(edge,abs(vPaneWorld.y-(i==0?${lower.toFixed(4)}:${upper.toFixed(4)}))-${(SLIM_RAIL/2).toFixed(4)});
       if(vPaneFixed>.5)for(int i=0;i<${GLINT_Z};i++)edge=min(edge,abs(vPaneWorld.z-paneStileZ[i])-${(SLIM_STILE/2).toFixed(4)});
       float glint=exp(-max(edge,0.0)/.004)*.8+exp(-max(edge,0.0)/.025)*.25;
       // Window: the view ray mirrored in the screen plane (normal x) meets the sheers.
@@ -244,7 +271,7 @@ function studyGlass(THREE,stileZ){
       vec3 glow=(vec3(1.0,.95,.88)*(glint*.18+sheen*.2)+vec3(1.0,.96,.90)*win*${WIN.k.toFixed(3)}*(.6+4.0*glassF))*paneGlow;
       gl_FragColor=vec4(totalDiffuse*diffuseColor.a+totalSpecular*2.0+glow,diffuseColor.a+(1.0-diffuseColor.a)*glassF*.85+glint*.05+win*.03);}`);
   };
-  m.customProgramCacheKey=()=>'glass-estudio-8';
+  m.customProgramCacheKey=()=>'glass-estudio-9';
   return m;
 }
 
@@ -260,16 +287,16 @@ function chairs(ctx,THREE){
   const fabric=ctx.cloneMaterial(ctx.mats.fabric);fabric.color.set('#a39c92');
   const dark=ctx.cloneMaterial(ctx.mats.dark);dark.color.set('#262422');dark.roughness=.45;
   const geo=tubChairGeometry(THREE);
-  const shadowMat=contactShadow(THREE);
+  const shadowMat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   // SILLAS: B01, the two chairs at y 196.8 and 236.5, facing the desk, each swivelled a little.
   for(const [x,z,turn,name] of SILLAS){
-    // Named: estudio-arco.mjs moves them to their places in the arch.
     const chair=new THREE.Group();chair.name=name;chair.position.set(x,0,z);chair.rotation.y=turn;
     chair.add(new THREE.Mesh(geo.fabric,fabric),new THREE.Mesh(geo.dark,dark));
     chair.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
     ctx.lightRuntimeObject(chair);
-    const shadow=new THREE.Mesh(new THREE.PlaneGeometry(.78,.78),shadowMat);
-    shadow.rotation.x=-Math.PI/2;shadow.position.set(0,.004,0);shadow.renderOrder=1;chair.add(shadow);
+    const shadow=new THREE.Mesh(geo.shadow,shadowMat);
+    shadow.position.y=.0015;shadow.renderOrder=1;chair.add(shadow);
     ctx.group.add(chair);
   }
 }
@@ -435,8 +462,8 @@ function trailingPlant(THREE,px,py,pz){
 // Render 4 desk chair: upholstered tub shell (grey-beige), loose seat cushion, swivel
 // column and a dark five-star base on casters. Local frame: faces +x, back at -x, y up.
 // Returns two geometries (fabric, dark), non-indexed, with normals and uvs.
-function tubChairGeometry(THREE){
-  const fabric=[],dark=[];
+export function tubChairGeometry(THREE){
+  const fabric=[],dark=[],shadows=[];
   const flat=g=>(g.index?g.toNonIndexed():g);
 
   // --- Shell: an elliptic band around the back that becomes the arms. ---------------
@@ -520,6 +547,29 @@ function tubChairGeometry(THREE){
     fabric.push(flat(g));
   }
 
+  // Shallow upholstered pan spanning the original 13 mm gap between
+  // mechanism and pad. It also seats the lower edge of the tub shell.
+  const pan=new THREE.LatheGeometry([[0,.357],[.2,.357],[.239,.358],[.252,.363],
+    [.257,.372],[.257,.381],[.25,.388],[0,.388]].map(p=>new THREE.Vector2(...p)),40);
+  pan.scale(.98,1,1).translate(.008,0,0);
+  const {position,uv}=pan.attributes;
+  for(let i=0;i<position.count;i++)uv.setXY(i,position.getX(i),position.getZ(i));
+  fabric.push(flat(pan));
+
+  // A broad, soft occlusion beneath the seat plus smaller patches at the
+  // actual contacts. The layout follows each swivel chair.
+  function shade(dx,dz,rx,rz,a,alpha){
+    const g=new THREE.RingGeometry(0,1,16,4),p=g.attributes.position;
+    const rgba=new Float32Array(p.count*4);
+    for(let i=0;i<p.count;i++){
+      const d=Math.hypot(p.getX(i),p.getY(i));
+      rgba[i*4+3]=alpha*Math.pow(Math.max(0,1-d*d),2.6);
+    }
+    g.setAttribute('color',new THREE.BufferAttribute(rgba,4));
+    shadows.push(g.scale(rx,rz,1).rotateX(-Math.PI/2).translate(dx,0,dz).rotateY(a));
+  }
+  shade(0,0,.37,.37,0,.19);
+
   // --- Swivel and five-star base (dark, satin). ---------------------------------------
   const cyl=(rt,rb,h,y,seg=20)=>new THREE.CylinderGeometry(rt,rb,h,seg).translate(0,y,0);
   dark.push(flat(new THREE.BoxGeometry(.24,.03,.26).translate(.02,.355,0)));   // seat plate
@@ -527,6 +577,9 @@ function tubChairGeometry(THREE){
   dark.push(flat(cyl(.026,.026,.20,.21)));                                     // gas column
   dark.push(flat(cyl(.034,.046,.12,.135)));                                    // column shroud
   dark.push(flat(cyl(.052,.058,.05,.092)));                                    // hub
+  const tire=flat(new THREE.LatheGeometry([[0,-.0065],[.022,-.0065],[.026,-.004],
+    [.026,.004],[.022,.0065],[.017,.0065],[.016,.005],[0,.005]].map(p=>new THREE.Vector2(...p)),16)
+    .rotateX(Math.PI/2));
   for(let k=0;k<5;k++){
     const a=k/5*Math.PI*2+Math.PI/10;
     // Leg: tapered, falling slightly to the caster.
@@ -536,12 +589,19 @@ function tubChairGeometry(THREE){
     leg.computeVertexNormals();
     leg.translate(.035+.145,.098,0).rotateY(a);
     dark.push(flat(leg));
-    const r=.315,x=Math.cos(a)*r,z=-Math.sin(a)*r;
-    // Caster: housing and a twin wheel.
-    dark.push(flat(cyl(.016,.02,.03,.068,12).translate(x,0,z)));
-    const wheel=new THREE.CylinderGeometry(.026,.026,.034,16).rotateX(Math.PI/2).rotateY(a+Math.PI/2).translate(x+Math.cos(a)*.012,.027,z-Math.sin(a)*.012);
-    dark.push(flat(wheel));
+    // Swivel pin, fork and axle through a pair of separately rolled tyres.
+    const wheelX=.327;
+    dark.push(flat(cyl(.013,.014,.028,.065,12).translate(.315,0,0).rotateY(a)));
+    dark.push(flat(new THREE.BoxGeometry(.028,.036,.009).translate(.322,.039,0).rotateY(a)));
+    dark.push(flat(new THREE.CylinderGeometry(.006,.006,.04,12).rotateX(Math.PI/2)
+      .translate(wheelX,.026,0).rotateY(a)));
+    shade(.198,0,.184,.078,a,.085);
+    shade(wheelX,0,.059,.055,a,.19);
+    for(const z of [-.012,.012]){
+      dark.push(tire.clone().translate(wheelX,.026,z).rotateY(a));
+      shade(wheelX,z,.024,.015,a,.37);
+    }
   }
   const clean=gs=>gs.map(g=>{for(const k of Object.keys(g.attributes))if(!['position','normal','uv'].includes(k))g.deleteAttribute(k);return g;});
-  return {fabric:mergeGeometries(clean(fabric)),dark:mergeGeometries(clean(dark))};
+  return {fabric:mergeGeometries(clean(fabric)),dark:mergeGeometries(clean(dark)),shadow:mergeGeometries(shadows)};
 }

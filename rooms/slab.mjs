@@ -101,6 +101,25 @@ export function slabStone(m,{map,shade='',key,normal=null,relief=0}){
       .replace('#include <normal_fragment_maps>',`
       diffuseColor.rgb*=1.0+.04*(fract(vPieceSeed*41.7)-.5);
       ${shade}
+      {
+        float mineralY=dot(diffuseColor.rgb,vec3(.25,.64,.11));
+        float vein=smoothstep(.15,.83,mineralY);
+        diffuseColor.rgb*=stoneTint;
+        ${normal?'':`
+        // A second shallow plane of the same slab seen beneath the polish.
+        // Match the projected axes at curved waterfall ends and corners.
+        vec3 ccW=pow(abs(normalize(houseNormal)),vec3(4.));
+        ccW/=max(.0001,dot(ccW,vec3(1.)));
+        vec3 localSlab=houseWorld-vSlabCentre;
+        vec2 ccX=slabUv(localSlab.zy),ccY=slabUv(localSlab.xz),ccZ=slabUv(localSlab.xy);
+        vec3 eyeRay=normalize(cameraPosition-houseWorld);
+        vec2 deepOffset=(eyeRay.zy*ccW.x+eyeRay.xz*ccW.y+eyeRay.xy*ccW.z)*.0016;
+        vec2 slabAt=ccX*ccW.x+ccY*ccW.y+ccZ*ccW.z;
+        float scatter=texture2D(map,slabAt+deepOffset,1.35).g-texture2D(map,slabAt).g;
+        diffuseColor.rgb*=1.+clamp(scatter,-.22,.22)*.16;
+        roughnessFactor+=stoneSheen+.051*(1.-vein);`}
+        roughnessFactor=clamp(roughnessFactor+.012*(vein-.5),.1,.9);
+      }
       #include <normal_fragment_maps>`);
   };
   m.customProgramCacheKey=()=>key;

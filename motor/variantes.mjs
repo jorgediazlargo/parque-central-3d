@@ -1,7 +1,7 @@
 // Motor 3D por datos (parte C): las variantes del menú desde datos/variantes.json (formato en datos.mjs).
 // Lee la elección (preferencias guardadas, luego parámetros de la URL), la guarda, mantiene el menú
 // (#menu .settings) al día con el JSON y llama a la acción de cada grupo cuando cambia. Lo que hace
-// cada variante en la escena sigue en app.js y en sus módulos (chimenea.mjs, suite-abierta.mjs...).
+// cada variante en la escena sigue en app.js y en sus módulos.
 //
 // Campos de grupo que se usan aquí (además de id, etiqueta, control, elemento, ajuste, url, defecto, tecla):
 //   mayusculas:false   el parámetro de la URL se compara sin distinguir mayúsculas

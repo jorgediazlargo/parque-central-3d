@@ -48,10 +48,11 @@
 // is Laminam «Taj Mahal» porcelain (DNA finish: matte, slightly textured), as are the
 // vanity tops of the three baths. Slab layout shared with them in rooms/slab.mjs.
 
+import {kitchenInteriors} from './interiores-cocina.mjs?v=cd361452d1';
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e1f2bea0bd';
-import {QUARTZITE,STONE_WHITE,pieceSeeds,slabLayout,slabStone,laminam} from './slab.mjs?v=855fd9d73f';
-import {construir} from '../motor/construir.mjs?v=567444adc1';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=6973cb3da3';
+import {QUARTZITE,STONE_WHITE,pieceSeeds,slabLayout,slabStone,laminam} from './slab.mjs?v=e207247b7a';
+import {construir} from '../motor/construir.mjs?v=0d6cf5af10';
 import DATOS from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};
 
 // Measures and pieces in datos/cocina.json (parametros['rooms/cocina.mjs'], objetos): edit there and
@@ -61,6 +62,8 @@ import DATOS from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};
 // (kitchen_geometry.py, plan units): stone cheeks, recessed front, worktop.
 const P=DATOS.parametros['rooms/cocina.mjs'];
 const {ZONE,LAUNDRY,VERSION,STOOLS,STOOL_Y,ISLAND,WALL_GAIN}=P;
+export const textureURLs=[`./assets/rooms/cocina/stone.webp?v=${VERSION}`,
+  ...['laminam','laminam_nor'].map(n=>`./assets/rooms/banos/${n}.webp?v=${VERSION}`)];
 const PIEZA=Object.fromEntries(DATOS.objetos.filter(o=>o.id.startsWith('cocina-')).map(o=>[o.id,o]));
 // WALL_GAIN: back wall stone, height (m) -> gain over the baked light. Baked irradiance measured on
 // the wall (main run, x 10.1-12.6): 1.73 at 0.95 m, 2.2 at 1.3, 2.57 at 1.5, 3.9 at 1.75,
@@ -82,6 +85,10 @@ export async function apply(ctx){
   // Mirrored repeat: a piece larger than the slab meets the slab's own edge, no seam.
   stoneMap.wrapS=stoneMap.wrapT=THREE.MirroredRepeatWrapping;
   for(const piece of ctx.splitExported({material:'kitchenStone',region:'kitchen',box:ZONE})){
+    // instalaciones can finish the two Schock sinks while the stone map
+    // is still loading. As in the lavadero, a bowl has no baked UV set.
+    // Keep its probe-lit composite instead of reapplying the quartzite.
+    if(!piece.geometry.getAttribute('uv1'))continue;
     const m=piece.material;
     slabLayout(THREE,piece.geometry,pieceSeeds(THREE,piece.geometry),joints,QUARTZITE.slab);
     const island=piece.userData.exported.layer==='island';
@@ -96,7 +103,11 @@ export async function apply(ctx){
         float cheek=1.0-step(${cx0.toFixed(3)},houseWorld.x)*step(houseWorld.x,${cx1.toFixed(3)});
         float recess=(1.0-cheek)*step(${(frontZ-.03).toFixed(3)},houseWorld.z);
         float body=mix(1.0,1.1,recess)*mix(.8,1.0,smoothstep(.02,.22,houseWorld.y));
-        diffuseColor.rgb*=houseWorld.y>.875?1.9:mix(1.0,body,vert);`:`
+        diffuseColor.rgb*=houseWorld.y>.875?1.9:mix(1.0,body,vert);
+        // The narrow shadow of the raised glass falls on the slab only.
+        vec2 rimDist=abs(houseWorld.xz-vec2(9.59855,-2.11005))-vec2(.32985,.25224);
+        float contact=(1.-smoothstep(.0,.005,length(max(rimDist,vec2(0.)))))*step(.899,houseWorld.y);
+        diffuseColor.rgb*=1.-.33*contact;`:`
         diffuseColor.rgb*=mix(1.5,${curve(WALL_GAIN,'houseWorld.y')},vert);
         // Warm golden band under the slot, a calmer cream below (render 9).
         diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(1.0),vec3(1.05,.98,.86),smoothstep(1.8,2.1,houseWorld.y)),vert);`}}`,
@@ -111,18 +122,50 @@ export async function apply(ctx){
   // other piece of joinery: export_world.py gives them the shared 'wood' material.
 
   // --- Induction hob on the island ---------------------------------------------------
-  // The pose sees it at 2.6 degrees: black glass there is almost a mirror of the lit
-  // stone wall behind it, but the reflection probe returns nearly nothing at that grazing
-  // angle, so it read as a flat black hole (the critics' "black sink"). A stone-coloured
-  // sheen at a third of the island top's baked light stands in for that reflection.
+  // The dark glass and its four white printed zones use the B01 island
+  // dimensions. Filter the print to the screen footprint on oblique views.
   {
-    const [hx0,hz0]=ctx.plan(582,496),[hx1,hz1]=ctx.plan(620,526);
-    for(const piece of ctx.splitExported({material:'ovenGlass',region:'kitchen',box:[[hx0,.89,hz0],[hx1,.92,hz1]]})){
-      const m=piece.material,prior=m.onBeforeCompile;m.color.set('#2b2927');m.roughness=.3;m.metalness=0;
+    const box=[[9.25,.89,-2.38],[9.95,.92,-1.84]];
+    ctx.removeExported({material:'hobMark',region:'kitchen',box});
+    for(const piece of ctx.splitExported({material:'ovenGlass',region:'kitchen',box})){
+      const m=piece.material,prior=m.onBeforeCompile;m.color.set('#202224');m.roughness=.113;m.metalness=0;
       m.onBeforeCompile=(shader,r)=>{
         prior.call(m,shader,r);
-        shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
-          'reflectedLight.indirectSpecular+=iblIrradiance*RECIPROCAL_PI*vec3(.60,.58,.57)*.34;\n#include <aomap_fragment>');
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+          vec2 hPos=lpWorld.xz;
+          float zoneLine=min(min(abs(length(hPos-vec2(9.4445,-2.2051))-.105),abs(length(hPos-vec2(9.7513,-2.015))-.105)),
+            min(abs(length(hPos-vec2(9.4427,-1.9781))-.055),abs(length(hPos-vec2(9.753,-2.242))-.055)));
+          vec2 control=hPos-vec2(9.598,-1.896);
+          // Screen print, no lit indicator on an idle appliance. Leave
+          // a notch in the power ring for the centre stroke.
+          float pad=max(abs(length(control)-.008),min(.003-abs(control.x),-control.y));
+          pad=min(pad,max(abs(control.x),abs(control.y+.006)-.005));
+          vec2 slider=vec2(abs(control.x)-.038,control.y);
+          float keys=min(max(abs(slider.x)-.006,abs(slider.y)),max(abs(slider.x),abs(slider.y)-.006)+(control.x>0.?0.:1.));
+          vec2 selectButtons=abs(vec2(abs(control.x)-.082,control.y))-vec2(.0056);
+          float selector=abs(length(selectButtons)-.0032);
+          vec2 timer=control-vec2(.130,0.);
+          float dial=abs(length(timer)-.008);
+          dial=min(dial,max(abs(timer.x),abs(timer.y+.0026)-.0026));
+          dial=min(dial,max(abs(timer.y),abs(timer.x-.002)-.002));
+          float dPrint=min(min(zoneLine,selector),min(dial,min(pad,keys)));
+          float footprint=max(.0004,.54*length(fwidth(hPos)));
+          float ink=(1.-smoothstep(.00035,.00035+footprint,dPrint))*min(1.,.0011/footprint);
+          float fGlass=pow(1.-abs(dot(normal,normalize(vViewPosition))),4.);
+          // Sample above the hob, clear of the old discs in the bake.
+          vec3 overhead=probeIrradiance(lpWorld+vec3(0.,.16,0.),vec3(0.,1.,0.))*RECIPROCAL_PI*gain;
+          vec2 edgeDist=vec2(.32985,.25224)-abs(hPos-vec2(9.59855,-2.11005));
+          float lip=min(edgeDist.x,edgeDist.y);
+          float border=smoothstep(.002,.0035,lip);
+          vec3 enamel=vec3(.017,.020,.023)*overhead*mix(.48,1.,border);
+          vec3 hob=enamel;
+          #ifdef USE_ENVMAP
+            hob+=min(getIBLRadiance(geometryViewDir,normal,.102),vec3(2.4))*(.037+.23*fGlass);
+          #endif
+          float polish=(1.-smoothstep(.00022,.00022+footprint,abs(lip-.0026)))*min(1.,.00068/footprint);
+          hob+=overhead*.068*polish;
+          outgoingLight=mix(hob,vec3(.47,.47,.455)*overhead,ink*.76);
+          #include <opaque_fragment>`);
       };
       m.customProgramCacheKey=()=>'cocina-hob-'+VERSION;m.needsUpdate=true;
     }
@@ -131,6 +174,7 @@ export async function apply(ctx){
   floorContact(ctx);
   await stools(ctx);
   props(ctx);
+  if(ctx.fronts)kitchenInteriors(ctx);
 }
 
 // --- Contact shadows in the floor ---------------------------------------------------------
@@ -173,53 +217,133 @@ async function stools(ctx){
   ctx.removeExported({material:['kitchenFabric','kitchenBronze'],region:'kitchen',box:[[bx0,-.1,bz0],[bx1,1.0,bz1]]});
   const fabric=await upholstery(ctx,ctx.mats.kitchenFabric,{...CHAIR_WEAVE,color:'#958a7f',key:'cocina-taburete'});
   const bronze=ctx.cloneMaterial(ctx.mats.kitchenBronze);bronze.color.set('#c09a62');bronze.metalness=.7;bronze.roughness=.32;  // satin brass-bronze of render 9
-  const soft=[],metal=[];
-  // Local frame: the stool faces +z (the island); its back is at -z.
-  const {SEAT,HOOP,BACK,L}=P.TABURETE;   // datos/cocina.json
-  // Seat: a lathed cushion with a soft rounded edge and a slight crown.
-  const prof=[];
-  prof.push(new THREE.Vector2(0,SEAT.y0+.004));
-  for(let i=0;i<=8;i++){const t=-Math.PI/2+i/8*Math.PI/2;prof.push(new THREE.Vector2(SEAT.r-SEAT.edge+SEAT.edge*Math.cos(t),SEAT.y0+SEAT.edge+SEAT.edge*Math.sin(t)));}
-  for(let i=1;i<=8;i++){const t=i/8*Math.PI/2;prof.push(new THREE.Vector2(SEAT.r-SEAT.edge+SEAT.edge*Math.cos(t),SEAT.y1-SEAT.edge+SEAT.edge*Math.sin(t)));}
-  prof.push(new THREE.Vector2(SEAT.r*.55,SEAT.y1+.006),new THREE.Vector2(0,SEAT.y1+.008));
-  soft.push(metricUV(new THREE.LatheGeometry(prof,40)));
-  // Back band: a squashed tube round the rear, its ends closed by squashed spheres.
-  const arc=[],n=24,a0=-Math.PI/2-BACK.arc/2;
-  for(let i=0;i<=n;i++){const t=a0+i/n*BACK.arc;arc.push(new THREE.Vector3(Math.cos(t)*BACK.r,0,Math.sin(t)*BACK.r));}
-  const band=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc),48,BACK.tube,14,false);
-  const caps=[arc[0],arc[n]].map(p=>new THREE.SphereGeometry(BACK.tube,14,10).translate(p.x,0,p.z));
-  for(const g of [band,...caps]){g.scale(1,BACK.squash,1);g.translate(0,BACK.y,0);soft.push(metricUV(g));}
-  // Bronze: hoop under the band, four legs, footrest frame, glides.
-  const hoopArc=[];for(let i=0;i<=n;i++){const t=a0+i/n*BACK.arc;hoopArc.push(new THREE.Vector3(Math.cos(t)*HOOP.r,HOOP.y,Math.sin(t)*HOOP.r));}
-  metal.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hoopArc),48,.0075,10,false));
-  const legs=[[-L,-L],[L,-L],[L,L],[-L,L]];
-  for(const [x,z] of legs){
-    const top=z<0?HOOP.y:SEAT.y0+.01;
-    metal.push(rod(THREE,[x,.008,z],[x,top,z],.0095,14));
-    metal.push(new THREE.CylinderGeometry(.011,.012,.008,14).translate(x,.004,z));   // glide
-  }
-  for(let k=0;k<4;k++){const [x0,z0]=legs[k],[x1,z1]=legs[(k+1)%4];metal.push(rod(THREE,[x0,.27,z0],[x1,.27,z1],.0075,10));}
-  // Rails under the seat: front pair of legs to the seat pan.
-  metal.push(rod(THREE,[-L,SEAT.y0-.005,L],[L,SEAT.y0-.005,L],.0075,10),rod(THREE,[-L,SEAT.y0-.005,-L],[L,SEAT.y0-.005,-L],.0075,10));
-  const prep=(list,keep)=>list.map(g=>{g=g.index?g.toNonIndexed():g;for(const k of Object.keys(g.attributes))if(!keep.includes(k))g.deleteAttribute(k);return g;});
-  const softOne=mergeGeometries(prep(soft,['position','normal','uv'])),metalOne=mergeGeometries(prep(metal,['position','normal','uv']));
-  // Upholstery shade: darker under the seat and inside the band (where hands do not reach light).
-  {const p=softOne.getAttribute('position'),nm=softOne.getAttribute('normal'),c=new Float32Array(p.count*3);
-    for(let i=0;i<p.count;i++){const v=.62+.38*THREE.MathUtils.smoothstep(nm.getY(i),-.9,.4);c[i*3]=c[i*3+1]=c[i*3+2]=v;}
-    softOne.setAttribute('color',new THREE.BufferAttribute(c,3));}
-  const softAll=[],metalAll=[];
+  bronze.vertexColors=true;
+  const {soft,metal}=stoolGeometry(THREE),softAll=[],metalAll=[];
   for(const [x0,x1] of STOOLS){
-    const [x,z]=ctx.plan((x0+x1)/2,STOOL_Y);
-    softAll.push(softOne.clone().translate(x,0,z));metalAll.push(metalOne.clone().translate(x,0,z));
+    const [x,z]=ctx.plan((x0+x1)/2,STOOL_Y),cover=soft.clone();
+    const uv=cover.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)+.053*softAll.length);
+    softAll.push(cover.translate(x,0,z));metalAll.push(metal.clone().translate(x,0,z));
   }
   const g=new THREE.Group();g.name='Cocina taburetes';
   g.add(new THREE.Mesh(mergeGeometries(softAll),fabric),new THREE.Mesh(mergeGeometries(metalAll),bronze));
   ctx.group.add(g);ctx.lightRuntimeObject(g);
 }
-// UVs in metres (u round the surface, v along it), for upholstery tiled per metre.
-function metricUV(g){
-  const p=g.getAttribute('position'),uv=g.getAttribute('uv');
-  for(let i=0;i<uv.count;i++){const r=Math.hypot(p.getX(i),p.getZ(i));uv.setXY(i,Math.atan2(p.getZ(i),p.getX(i))*Math.max(r,.05),p.getY(i)+r*.5);}
+
+// Local axes: seat faces +Z. Indexed buffers for the four stools, two draws.
+export function stoolGeometry(T){
+  const {SEAT,HOOP,BACK,L}=P.TABURETE;
+  const {r,edge,y0,y1}=SEAT,metal=[],glides=new Set();
+  const profile=[new T.Vector2(0,y0+.004)];
+  for(const upper of [false,true]){
+    for(let i=0;i<=6;i++){
+      const a=(i/6-(upper?0:1))*Math.PI/2;
+      profile.push(new T.Vector2(r-edge+edge*Math.cos(a),(upper?y1-edge:y0+edge)+edge*Math.sin(a)));
+    }
+  }
+  profile.push(new T.Vector2(r*.55,y1+.006),new T.Vector2(0,y1+.008));
+  // Flat cuts on the cushion's top and bottom, cylindrical grain on the
+  // separate edge band. Keep the angular seam outside the triangles.
+  const cuts=[[0,5],[4,11],[10,profile.length]].map(([start,end],panel)=>{
+    const g=new T.LatheGeometry(profile.slice(start,end),40),{uv,position:p,normal:n}=g.attributes;
+    for(let i=0;i<p.count;i++){
+      if(panel===1)uv.setXY(i,uv.getX(i)*2*Math.PI*r,p.getY(i));
+      else uv.setXY(i,p.getX(i),p.getZ(i));
+      n.setXYZ(i,...new T.Vector3().fromBufferAttribute(n,i).normalize());
+    }
+    return g;
+  });
+  const soft=mergeGeometries([...cuts,backCover(T,BACK)]);
+  const {normal,position}=soft.attributes,colors=new Float32Array(normal.count*3);
+  for(let i=0;i<normal.count;i++){
+    const radial=Math.hypot(position.getX(i),position.getZ(i));
+    const inward=(normal.getX(i)*position.getX(i)+normal.getZ(i)*position.getZ(i))<0;
+    const inside=position.getY(i)>HOOP.y&&inward&&radial<BACK.r;
+    const v=(.62+.38*T.MathUtils.smoothstep(normal.getY(i),-.9,.4))*(inside?.85:1);
+    colors.fill(v,3*i,3*i+3);
+  }
+  soft.setAttribute('color',new T.BufferAttribute(colors,3));
+
+  const arc=[],a0=-Math.PI/2-BACK.arc/2;
+  for(let i=0;i<=24;i++){
+    const a=a0+BACK.arc*i/24;
+    arc.push(new T.Vector3(Math.cos(a)*HOOP.r,HOOP.y,Math.sin(a)*HOOP.r));
+  }
+  metal.push(new T.TubeGeometry(new T.CatmullRomCurve3(arc),40,.0075,10,false));
+  for(const p of [arc[0],arc.at(-1)])metal.push(new T.SphereGeometry(.0075,10,6).translate(...p));
+  const legs=[[-L,-L],[L,-L],[L,L],[-L,L]];
+  for(const [x,z] of legs){
+    metal.push(rod(T,[x,.008,z],[x,y0-.005,z],.0095,14));
+    const glide=new T.CylinderGeometry(.011,.012,.008,14).translate(x,.004,z);
+    glides.add(glide);metal.push(glide);
+    if(z<0){
+      // A 33 mm offset separates the leg centres from the hoop. Return the
+      // rear posts to it, clearing the upholstered seat and preserving B01.
+      const k=(HOOP.r+.011)/Math.hypot(x,z);
+      metal.push(tubeAlong(T,[[x,y0-.005,z],[x,y0+.014,z],[x*k,y1-.006,z*k],
+        [x*k,HOOP.y-.012,z*k],[x*k,HOOP.y,z*k]],.0095,9,12));
+      metal.push(new T.SphereGeometry(.0095,12,6).translate(x*k,HOOP.y,z*k));
+    }else metal.push(new T.SphereGeometry(.0095,12,6).translate(x,y0-.005,z));
+  }
+  for(let i=0;i<4;i++){
+    const [x0,z0]=legs[i],[x1,z1]=legs[(i+1)%4];
+    metal.push(rod(T,[x0,.27,z0],[x1,.27,z1],.0075,10));
+  }
+  for(const z of [-L,L])metal.push(rod(T,[-L,y0-.005,z],[L,y0-.005,z],.0075,10));
+  // Contact on the glides, below the seat and at the backrest ring.
+  for(const part of metal){
+    const {position:p,normal:n}=part.attributes,shade=new Float32Array(p.count*3);
+    for(let i=0;i<p.count;i++){
+      const h=p.getY(i),d=Math.hypot(p.getX(i),p.getZ(i));
+      const contact=.36*Math.exp(-Math.abs(h-y0)*66)*(1-T.MathUtils.smoothstep(r-.015,r+.03,d))
+        +.47*Math.exp(-Math.abs(h-HOOP.y)*90)*T.MathUtils.smoothstep(-1,1,n.getY(i));
+      const ao=(.76+.18*n.getY(i))*(1-contact);
+      shade.fill(glides.has(part)?.12:ao,3*i,3*i+3);
+    }
+    part.setAttribute('color',new T.BufferAttribute(shade,3));
+  }
+  return {soft,metal:mergeGeometries(metal)};
+}
+
+// A continuous upholstered back, with rounded ends and shallow compression
+// at the seven stitch lines seen on the studio perspective.
+function backCover(T,{r,y,arc,tube,squash}){
+  const rows=[],sides=14,points=[],uv=[],indices=[];
+  for(let i=4;i>0;i--)rows.push([0,-i*Math.PI/8,0]);
+  for(let i=0;i<8;i++)for(const f of [0,.045,.24,.50,.76,.955]){
+    const tuck=i&&f===0?.0015:0;
+    rows.push([(i+f)/8,0,tuck]);
+  }
+  for(let i=0;i<=4;i++)rows.push([1,i*Math.PI/8,0]);
+  for(const [i,[t,cap,tuck]] of rows.entries()){
+    const a=(t-.5)*arc-Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+    const radius=(tube-tuck)*Math.cos(cap),offset=tube*Math.sin(cap);
+    for(let j=0;j<=sides;j++){
+      const b=2*Math.PI*j/sides-Math.PI/2,d=r+radius*Math.cos(b);
+      points.push(d*c-offset*s,y+radius*Math.sin(b)*squash,d*s+offset*c);
+      uv.push(t*arc*r+tube*cap,b*tube*(1+squash)*.5);
+      if(i&&j){
+        const p=points.length/3-1,q=p-sides-1;
+        if(i>1)indices.push(q-1,q,p);
+        if(i<rows.length-1)indices.push(q-1,p,p-1);
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setIndex(indices);g.computeVertexNormals();
+  // Smooth the joined edge and give the end poles their exact tangent.
+  const n=g.attributes.normal,v=new T.Vector3(),w=new T.Vector3();
+  for(let i=1;i<rows.length-1;i++){
+    const k=i*(sides+1);
+    v.fromBufferAttribute(n,k).add(w.fromBufferAttribute(n,k+sides)).normalize();
+    n.setXYZ(k,...v);n.setXYZ(k+sides,...v);
+  }
+  for(const sign of [-1,1]){
+    const a=sign*arc/2-Math.PI/2,k=sign<0?0:(rows.length-1)*(sides+1);
+    for(let j=0;j<=sides;j++)n.setXYZ(k+j,-sign*Math.sin(a),0,sign*Math.cos(a));
+  }
   return g;
 }
 

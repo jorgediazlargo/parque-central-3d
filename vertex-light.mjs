@@ -6,10 +6,15 @@
 // like the lightmaps. A mesh takes it only if its key, vertex count and positions match
 // the bake (the room module builds the same geometry every time); otherwise it keeps the probes.
 const MODES={day:0,dayoff:1,night:2};
-export async function applyVertexLight(THREE,{scene,lightmap,url='./assets/salon-vertex-light.json?v=31224987cb',bin='./assets/salon-vertex-light.bin?v=60e7d597ca'}){
+export function fetchVertexLight({url='./assets/salon-lino.json?v=686103290f',bin='./assets/salon-lino.bin?v=5d9d7c3c22'}={}){
+  return Promise.all([fetch(url).then(r=>r.json()),fetch(bin).then(r=>r.arrayBuffer()),
+    fetch('./assets/tapiceria.bin?v=f90661e4ec').then(r=>r.ok?r.arrayBuffer():null)]);
+}
+export async function applyVertexLight(THREE,{scene,lightmap,prefetched,url,bin}){
   const salon=scene.getObjectByName('room:salon');if(!salon||!lightmap.data.salonVertex)return 0;
-  const [data,buffer]=await Promise.all([fetch(url).then(r=>r.json()),fetch(bin).then(r=>r.arrayBuffer())]);
+  const [data,buffer,detail]=await (prefetched||fetchVertexLight({url,bin}));
   if(data.houseContextSha256!==lightmap.data.contextSha256||data.encoding!==lightmap.data.encoding)return 0;
+  const offsets={60454:0,4598:60454,1541:65052};
   const byKey=new Map(data.meshes.map(m=>[m.key,m]));
   const mode={value:0},PI_RANGE=(data.range*Math.PI).toFixed(4);
   const meshes=[];let k=0;
@@ -20,17 +25,30 @@ export async function applyVertexLight(THREE,{scene,lightmap,url='./assets/salon
   const inPicture=o=>{for(let p=o;p;p=p.parent)if(p.name==='salon:cuadro'||p.name==='salon:baldas')return true;return false;};
   let applied=0;
   for(const [mesh,key] of meshes){
+    // Both rows of the recessed oak rail touch other surfaces. Interpolating
+    // their occluded samples across its entire height turns the rail black.
+    if(mesh.name==='salon:peana')continue;
     const m=byKey.get(key),pos=mesh.geometry.getAttribute('position');if(!m||m.count!==pos.count||inPicture(mesh))continue;
     // Same geometry as baked: mean and first vertices within 1 mm.
     const mean=[0,0,0];for(let i=0;i<pos.count;i++){mean[0]+=pos.getX(i);mean[1]+=pos.getY(i);mean[2]+=pos.getZ(i);}
-    if(mean.some((v,a)=>Math.abs(v/pos.count-m.mean[a])>1e-3)||m.first.some((p,i)=>Math.abs(pos.getX(i)-p[0])+Math.abs(pos.getY(i)-p[1])+Math.abs(pos.getZ(i)-p[2])>3e-3)){console.warn('Luz por vértice: geometría distinta en',key);continue;}
+    if(mean.some((v,a)=>Math.abs(v/pos.count-m.mean[a])>1.6e-3)||m.first.some((p,i)=>Math.abs(pos.getX(i)-p[0])+Math.abs(pos.getY(i)-p[1])+Math.abs(pos.getZ(i)-p[2])>3e-3)){console.warn('Luz por vértice: geometría distinta en',key);continue;}
     const geo=mesh.geometry,n=m.count*4;
     ['vlDay','vlOff','vlNight'].forEach((name,i)=>geo.setAttribute(name,new THREE.BufferAttribute(new Uint8Array(buffer,m.offset+i*n,n),4,true)));
+    const local=detail?.byteLength===66593*8&&m.count in offsets;
+    if(local){
+      const samples=new Uint16Array(detail,offsets[m.count]*8,n);
+      geo.setAttribute('giSurface',new THREE.Float32BufferAttribute(Float32Array.from(samples,v=>THREE.DataUtils.fromHalfFloat(v)),4));
+    }
     const wrap=source=>{
       const mat=source.clone();mat.defines={...(source.defines||{}),VERTEX_LIT:''};mat.userData={...source.userData,vertexLit:true};
+      if(local)mat.defines.SURFACE_GI=1;
       const prior=source.onBeforeCompile,key=source.customProgramCacheKey.bind(source);
       mat.onBeforeCompile=(shader,r)=>{
         prior.call(mat,shader,r);
+        if(local){
+          shader.vertexShader='attribute vec4 giSurface;varying vec4 localGI;\n'+shader.vertexShader.replace('#include <project_vertex>','localGI=giSurface;\n#include <project_vertex>');
+          shader.fragmentShader='varying vec4 localGI;\n'+shader.fragmentShader;
+        }
         shader.uniforms.vlMode=mode;
         shader.vertexShader='attribute vec4 vlDay,vlOff,vlNight;\nuniform float vlMode;\nvarying vec3 vVertexE;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
           {vec4 c=vlMode<.5?vlDay:vlMode<1.5?vlOff:vlNight;vec3 s=c.rgb*c.a;vVertexE=s*s*${PI_RANGE};}`);
@@ -38,7 +56,7 @@ export async function applyVertexLight(THREE,{scene,lightmap,url='./assets/salon
         if(fs===shader.fragmentShader)console.warn('Luz por vértice: sombreador sin sondas en',source.name);
         shader.fragmentShader='varying vec3 vVertexE;\n'+fs;
       };
-      mat.customProgramCacheKey=()=>key()+'|vertex-lit';return mat;
+      mat.customProgramCacheKey=()=>key()+'|vertex-lit'+(local?'|local':'');return mat;
     };
     mesh.material=Array.isArray(mesh.material)?mesh.material.map(wrap):wrap(mesh.material);
     mesh.onBeforeRender=()=>{mode.value=MODES[lightmap.mode]??0;};

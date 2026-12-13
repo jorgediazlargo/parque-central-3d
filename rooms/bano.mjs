@@ -18,9 +18,11 @@
 
 // Measures and pieces: datos/suite-bano.json (parametros and objetos, built with motor/construir.mjs),
 // imported as a JSON module (fetched with this module while the house loads).
-import BANO from '../datos/suite-bano.json?v=2fd20aeeae' with {type:'json'};
-import {construir,valor,material} from '../motor/construir.mjs?v=567444adc1';
-import {laminam} from './slab.mjs?v=855fd9d73f';
+import {addSanitarios} from './sanitarios.mjs?v=7a1504bb70';
+import BANO from '../datos/suite-bano.json?v=119c3c1a79' with {type:'json'};
+import {construir,valor,material} from '../motor/construir.mjs?v=0d6cf5af10';
+import {laminam} from './slab.mjs?v=e207247b7a';
+import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
 
 const DATOS=BANO.parametros['rooms/bano.mjs'],S=DATOS.S;
 const P=(x,y)=>[(x-106.5)/S,(y-619.85)/S];
@@ -75,7 +77,9 @@ export async function apply(ctx){
   // Flat centre of the bowl.
   const last=(profile.length-1)*N,centre=pos.length/3,yb=profile[profile.length-1][1];
   pos.push(cx,yb,cz);col.push(.27,.27,.27);uv.push(0,0);
-  for(let i=0;i<N;i++)idx.push(centre,last+i,last+(i+1)%N);
+  // Match the upward-facing last row: an inverted fan cancels its shared
+  // normals, leaving a dark circular seam around the flat floor.
+  for(let i=0;i<N;i++)idx.push(centre,last+(i+1)%N,last+i);
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
@@ -163,7 +167,7 @@ export async function apply(ctx){
     getPoint(t,out=new THREE.Vector3()){const f=Math.PI*t;return out.copy(this.c).addScaledVector(this.dir,-this.r*Math.cos(f)).add(V(0,this.r*Math.sin(f),0));}
   }
   // Column from `base` up to `top`, a half-circle gooseneck towards `dir`, and a
-  // short drop to the spout. Returns the spout end.
+  // short drop to the spout. Its local frame also carries the moving valve.
   const gooseneck=(name,base,top,dir,r,drop,radius)=>{
     const path=new THREE.CurvePath();
     const t0=V(base.x,top,base.z),c=t0.clone().addScaledVector(dir,r),end=t0.clone().addScaledVector(dir,2*r);
@@ -171,13 +175,35 @@ export async function apply(ctx){
     const m=new THREE.Mesh(new THREE.TubeGeometry(path,72,radius,14,false),bronze);m.name=name;group.add(m);
     const tip=end.clone().add(V(0,-drop,0));
     const aer=new THREE.Mesh(new THREE.CylinderGeometry(radius*1.15,radius*1.15,.02,18),bronze);aer.position.copy(tip);group.add(aer);
-    return tip;
+    return m;
   };
+  function mixerLever(stem,p,w){
+    const bath=stem.name==='Grifo banera exento';
+    const [r,,length]=p.args;
+    // The bath lever's old Euler rotation put both ends beyond the column.
+    // Start the pin inside the collar and extend opposite the spout instead.
+    const axis=bath?Math.atan2(.8,-.6):w.s===1?0:Math.PI;
+    const start=bath?.004:0;
+    const profile=[[0,start],[r,start],[r,start+length-.002],[r*.89,start+length-.0006],
+      [r*.7,start+length],[0,start+length]];
+    const pin=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),16).rotateZ(-Math.PI/2);
+    const collar=new THREE.CylinderGeometry(r*1.52,r*1.52,.012,20).rotateZ(-Math.PI/2)
+      .translate(bath?.015:.017,0,0);
+    const lever=new THREE.Mesh(mergeGeometries([pin,collar]),bronze);
+    lever.name=bath?'Maneta de bañera':'Maneta de lavabo';
+    if(bath)lever.position.set(w.bx,.726,w.bz);
+    else lever.position.set(w.wx,TOP+.066,w.lz);
+    lever.rotation.order='YXZ';lever.rotation.y=axis;
+    stem.moveLever=open=>{lever.rotation.z=(bath?.12:.35)+open*.43;};
+    stem.moveLever(0);group.add(lever);
+  }
   // The pieces of a grupoPiezas object, in order, over the variables `w`.
   const piezas=(o,w)=>{
     w={...v,...o.vars,...w};const V=x=>valor(x,w),Vs=a=>a.map(V);
+    let stem;
     for(const p of o.piezas){
-      if(p.tipo==='cuelloCisne')gooseneck(p.nombre,V3(...Vs(p.base)),V(p.alto),V3(...Vs(p.dir)),p.r,p.caida,p.radio);
+      if(p.tipo==='cuelloCisne')stem=gooseneck(p.nombre,V3(...Vs(p.base)),V(p.alto),V3(...Vs(p.dir)),p.r,p.caida,p.radio);
+      else if(stem&&p.forma==='cilindro'&&p.rot)mixerLever(stem,p,w);
       else if(p.tipo==='contacto')contact(...Vs(p.pos),...p.r,p.opacity);
       else group.add(construir(preparar(p,w),cctx));
     }
@@ -210,7 +236,52 @@ export async function apply(ctx){
 
   // Two amber bottles at the east end of the vanity, beyond the right-hand tap.
   for(const k of ['ambar','etiqueta','tapon'])cctx.mats[k]=material(DATOS.MATERIALES[k],{THREE});
-  for(const [x,z,h] of DATOS.FRASCOS)piezas(objeto('suite-frascos'),{x,z,h});
+  {
+    // Both paper sleeves share one atlas. Type is fictional. UV .5 faces
+    // the visitor, leaving a narrow overlap on the back of each label.
+    const canvas=document.createElement('canvas'),count=DATOS.FRASCOS.length;
+    canvas.width=512;canvas.height=224*count;
+    const g=canvas.getContext('2d');
+    g.fillStyle='#fffef9';g.fillRect(0,0,canvas.width,canvas.height);
+    g.textAlign='center';g.fillStyle='#514538';
+    const parts={ambar:[],etiqueta:[],tapon:[]};
+    for(const [i,[x,z,h]] of DATOS.FRASCOS.entries()){
+      const top=224*i;
+      g.font='16px Georgia, serif';g.fillText('A Z A H A R',256,top+44);
+      g.fillRect(222,top+60,68,1.8);
+      g.font='23px Georgia, serif';g.fillText(i?'Crema':'Jabón',256,top+105);
+      g.font='12px sans-serif';g.fillText('D E  M A N O S',256,top+129);
+      g.font='italic 14px Georgia, serif';g.fillText(i?'Almendra':'Naranjo',256,top+185);
+      for(const p of objeto('suite-frascos').piezas){
+        if(p.tipo==='contacto'){contact(x,TOP+.0005,z,...p.r,p.opacity);continue;}
+        if(p.material==='tapon'&&p.rot)continue;
+        const mesh=construir(preparar(p,{...v,x,z,h}),cctx);
+        if(p.material==='etiqueta'){
+          const uv=mesh.geometry.attributes.uv;
+          for(let k=0;k<uv.count;k++)uv.setY(k,(count-1-i+uv.getY(k))/count);
+          mesh.rotation.y=i?.19:.39;
+        }
+        mesh.updateMatrix();
+        parts[p.material].push(mesh.geometry.applyMatrix4(mesh.matrix));
+      }
+      // Neck, plunger and curved spout meet the closure. The original tilted
+      // horizontal rod was separated from the cap by several millimetres.
+      const y=TOP+.19*h+.030;
+      const plunger=new THREE.CylinderGeometry(.005,.005,.012,16).translate(x,y+.005,z);
+      const pad=new THREE.CylinderGeometry(.010,.009,.006,20).translate(x,y+.013,z);
+      const path=new THREE.CatmullRomCurve3([V(0,0,0),V(.014,.001,0),V(.027,.0004,0),V(.031,-.003,0)]);
+      const nozzle=new THREE.TubeGeometry(path,10,.0031,8,false);
+      nozzle.rotateY(i?1.31:1.9).translate(x,y+.013,z);
+      parts.tapon.push(plunger,pad,nozzle);
+    }
+    const labels=new THREE.CanvasTexture(canvas);labels.colorSpace=THREE.SRGBColorSpace;
+    labels.anisotropy=4;cctx.mats.etiqueta.map=labels;
+    for(const [key,geos] of Object.entries(parts)){
+      const pair=new THREE.Mesh(mergeGeometries(geos),cctx.mats[key]);
+      pair.name='Lavabo · dosificadores · '+key;group.add(pair);
+      for(const g of geos)g.dispose();
+    }
+  }
 
   // --- Shower door: satin smoked glass in a dark frame -------------------------------
   // Round 6 critics: the clear leaf showed the shower's back wall as a flat, blown-out
@@ -298,4 +369,5 @@ export async function apply(ctx){
     lit.customProgramCacheKey=()=>key()+'|bano-brass';
     for(const o of group.children)if(o.isMesh&&o.material?.userData?.runtimeLit&&o.material.color?.getHexString()===bronze.color.getHexString()&&o.material.metalness===1)o.material=lit;
   }
+  addSanitarios(ctx,contact);
 }
