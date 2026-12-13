@@ -1,6 +1,6 @@
 import * as THREE from './assets/three.module.js';
 import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
-import {lightObject} from './lighting.mjs?v=85263e3ed0';
+import {lightObject} from './lighting.mjs?v=1df6393e54';
 import {preloadRolls} from './tejido.mjs?v=325531cedf';
 import {loadImageTexture,prefetchImage} from './images.mjs?v=db405bdb4b';
 import {clothMaps} from './bedding.mjs?v=c1eb7eeb98';

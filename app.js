@@ -12,7 +12,7 @@ import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=23f026151f';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=a0ef53849c';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=04e8b33e7b';
+import {detallesObjetos} from './detalles-objetos.mjs?v=ab99116611';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
 import {entorno} from './entorno.mjs?v=58837d4afe';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
@@ -21,15 +21,15 @@ import {previewYaw,menu,startIndex} from './visita.mjs?v=b8dc81e283';
 import {solar, atmosphere, sunCamera, prepareCasters} from './sol.mjs?v=185811a9af';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=85263e3ed0';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=1df6393e54';
 import {Post} from './post.mjs?v=6df9c13f93';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=fac4d808bd';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=25dd6ac563';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=014b392987';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=c1eb7eeb98';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=fa8f816792';
+import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=f9fd5067b1';
 import {loadImageTexture,imagesReady} from './images.mjs?v=db405bdb4b';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -1094,7 +1094,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=3a6e05509a').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=6ac6015608').then(m=>{
       liveModule=m;
       return mobile||/[?&](editar|edicion|avatar)(=|&|$)/.test(location.search)?null:m.preloadField();
     });

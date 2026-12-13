@@ -28,8 +28,19 @@ const LIVE_RUNTIME=`
       #ifdef VERTEX_LIT
       // Cycles' per-vertex light (sofa, armchairs, table) keeps its shading, scaled by the live light
       // over the baked probes around it (hour, month, lamps).
+      #if defined(SOFA_LINEN) && defined(SURFACE_GI)
+      // No empty 14 cm cells between the seat and the cushions. Read the
+      // seasonal change above the fabric and use its own fine visibility
+      // for contact. The fixed sunset's RGB is independent of this pass.
+      vec3 clothP=lpWorld;
+      clothP.y=max(.94,clothP.y+.12);
+      vec4 liveE4=liveObjectRatio(clothP,lpNormalW,probeIrradiance(clothP+lpNormalW*.1,lpNormalW));
+      lpE=mix(lpE,lpE0*liveE4.rgb,liveW*liveE4.a);
+      lpE*=mix(1.,mix(.26,1.,smoothstep(.38,1.,localGI.a)),liveW);
+      #else
       vec4 liveE4=liveObjectRatio(lpWorld,lpNormalW,probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix)));
       lpE=mix(lpE,lpE0*liveE4.rgb,liveW*liveE4.a);
+      #endif
       #else
       vec4 liveE4=liveObjectE(lpWorld,lpNormalW);lpE=mix(lpE,liveE4.rgb*probeStrength,liveW*liveE4.a);
       #endif
