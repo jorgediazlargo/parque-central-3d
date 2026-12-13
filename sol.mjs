@@ -3,6 +3,9 @@ import * as T from './assets/three.module.js';
 
 // Legacy material uniforms stay neutral under seasonal lighting.
 export const solar = {skyScale:{value:1},cloudTime:{value:0},cloudNight:{value:0},seasonSun:{value:0},samplePhase:{value:0},lampsOn:{value:1},golden:{value:0}, shadeDrawn:{value:0}};
+// World direction towards the sun. The facade's direct-light switch only
+// controls the interior, since a viewer outside can look in any direction.
+export const skySunDirection={value:new T.Vector3(0,-1,0)};
 export function sunCamera(sun,mobile){
   sun.target.position.set(9.3,1,-5.7);
   sun.position.copy(sun.target.position).addScaledVector(new T.Vector3(.54,.295,-1),24);
@@ -84,11 +87,24 @@ float cirrus(vec3 dir){
 }
 `;
 
-// Scattering in the forward direction. The real photo is SDR, so reconstruct
-// the solar aureole before metering and bloom. No screen-space light sprite.
+// The dome sits at far depth. Foreground geometry clips the disc and
+// aureole per pixel, including a partial sunrise over the opposite roof.
+const sunlight=`
+uniform vec3 skySunDirection;
+vec3 sunRadiance(vec3 look){
+  // Chord length for a mean angular radius of 0.266 degrees.
+  float r=length(look-skySunDirection)/.00465;
+  float aa=clamp(.5*fwidth(r),.001,1.);
+  if(cloudNight>.5 || skySunDirection.y<=0. || look.y<=0.)return vec3(0.);
+  float disc=1.-smoothstep(1.-aa,1.+aa,r);
+  float haze=6./(1.+r*r*.28)+.82*exp(-r*.049);
+  vec3 tint=mix(vec3(1.,.38,.12),vec3(1.,.94,.83),smoothstep(0.,.55,skySunDirection.y));
+  return tint*(disc*76.+haze);
+}
+`;
 export function atmosphere(material,panorama=null){
   material.onBeforeCompile=s=>{
-    s.uniforms.golden=solar.golden;
+    s.uniforms.skySunDirection=skySunDirection;
     s.uniforms.cloudTime=solar.cloudTime;
     s.uniforms.cloudNight=solar.cloudNight;
     if(panorama)s.uniforms.skyline=panorama;
@@ -97,7 +113,7 @@ export function atmosphere(material,panorama=null){
       skyDir=mat3(modelMatrix)*transformed;
       vec4 mvPosition=vec4(mat3(viewMatrix)*skyDir,1.);
       gl_Position=(projectionMatrix*mvPosition).xyww;`);
-    s.fragmentShader=skyUV+cloudLayer+'varying vec3 skyDir; uniform float golden;\n'+(panorama?'uniform sampler2D skyline;\n':'')+
+    s.fragmentShader=skyUV+cloudLayer+sunlight+'varying vec3 skyDir;\n'+(panorama?'uniform sampler2D skyline;\n':'')+
       s.fragmentShader.replace('#include <opaque_fragment>',`
         vec3 look=normalize(skyDir);
         ${panorama?`
@@ -110,16 +126,7 @@ export function atmosphere(material,panorama=null){
           vec3 cloudLight=mix(vec3(.86,.90,.96),vec3(.075,.078,.115),cloudNight);
           outgoingLight=mix(outgoingLight,cloudLight*diffuse,mist*mix(.32,.44,cloudNight));
         }
-        if(golden>.5){
-          float h=max(0.,dot(look,normalize(vec3(.54,.295,-1.))));
-          float d=1.-h;
-          float sun=exp(-d*25.)*.85+exp(-d*360.)*6.+exp(-d*28000.)*110.;
-          float above=smoothstep(.001,.065,look.y);
-          vec3 warmBand=mix(vec3(1.23,.77,.59),vec3(.39,.58,.89),smoothstep(.04,.44,look.y));
-          outgoingLight*=mix(lateLight(look),warmBand,above);
-          outgoingLight+=above*vec3(1.8,.61,.18)*exp(-look.y*5.);
-          outgoingLight+=vec3(1.,.61,.28)*sun;
-        }
+        outgoingLight+=sunRadiance(look);
         #include <opaque_fragment>`);
   };
   material.customProgramCacheKey=()=>panorama?'cityDome':'realCity';

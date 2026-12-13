@@ -2,8 +2,9 @@
 // World metres; progress is 0 closed, 1 open, matching the doors and blinds.
 import {aMetros} from './motor/datos.mjs?v=297a1df945';
 import {footprint,overlaps} from './physics.mjs?v=c8307dd0a4';
-import {perfilarVentana,vanosVentana} from './herrajes.mjs?v=a0ef53849c';
+import {perfilarVentana,vanosVentana} from './herrajes.mjs?v=57b6f7181d';
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
+import {celosiasTerraza} from './celosias.mjs?v=675b08e880';
 
 const smooth=t=>t*t*(3-2*t);
 const label=f=>f.nombre.replace('Principal','principal').replace('Estudio','estudio')
@@ -169,6 +170,16 @@ export function crearVentanas(T,{scene,data,casa,staticMeshes,mats,lightRuntimeO
   // An invisible strip at the top of each reveal remains selectable even
   // with the shutter parked high in its box and both sliding doors open.
   const hitMaterial=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide});
+  const celosias=celosiasTerraza(T,{scene,data,lightRuntimeObject,hitMaterial});
+  for(const panel of celosias){
+    add(panel);
+    // The fixed top guide stays within reach when a panel is behind a pillar.
+    const [x,z]=panel.a,end=panel.b[0];
+    const guide=new T.Mesh(new T.PlaneGeometry(end-x,.12),hitMaterial);
+    guide.position.set((x+end)/2,2.41,z);
+    guide.userData.celosia=panel;
+    guide.updateMatrixWorld();staticMeshes.push(guide);
+  }
   for(const s of data.sunProtection.shutters){
     const mid=(s.x0+s.x1)/2;
     const f=casa.huecos.find(q=>mid>aMetros(q.a)[0]&&mid<aMetros(q.b)[0]);
@@ -199,12 +210,13 @@ export function crearVentanas(T,{scene,data,casa,staticMeshes,mats,lightRuntimeO
   removePanes(staticMeshes,boxes);
   function at(hit){
     const u=hit?.object.userData;
+    if(u?.celosia)return u.celosia;
     if(u?.roller)return u.roller;
     return actions.has(u?.door)?u.door:null;
   }
   // The animation parameter is eased. Expose actual travel of the bar
   // (or the drawn width) in the controls, and invert it for partial stops.
-  const shades=new Set([...curtains,...persianas]);
+  const shades=new Set([...curtains,...persianas,...celosias]);
   function opening(target){
     if(shades.has(target))return Math.round(100*smooth(target.goal));
   }
@@ -229,11 +241,15 @@ export function crearVentanas(T,{scene,data,casa,staticMeshes,mats,lightRuntimeO
       target.goal=next;target.blocked=false;
       if(target.blind&&target.goal)target.blind.goal=1;
     }
+    if(celosias.includes(target)){
+      notice(target.name+(next?' hacia la derecha':' hacia la izquierda'));
+      return true;
+    }
     const vertical=persianas.includes(target)||blinds.includes(target);
     const verb=vertical?(target.goal?'Subiendo':'Bajando'):(target.goal?'Abriendo':'Cerrando');
     notice(verb+' · '+target.name);return true;
   }
-  const polys=()=>[...hojas,...persianas].flatMap(o=>o.poly?[o.poly]:[]);
+  const polys=()=>[...actions].flatMap(o=>o.poly?[o.poly]:[]);
   let clock=0,lastAir=-1,lastSound=-1,audio=null,breezy=false;
   function mute(){audio?.stop();audio=null;lastSound=-1;}
   globalThis.document?.addEventListener('visibilitychange',()=>{if(document.hidden)mute();});
@@ -245,11 +261,12 @@ export function crearVentanas(T,{scene,data,casa,staticMeshes,mats,lightRuntimeO
     for(const o of actions){
       if(o.goal===o.t)continue;
       if(o.blind&&o.goal&&o.blind.t<.999)continue;
-      const motor=o.tipo==='persiana',rate=motor?.38:.93;
+      const motor=o.tipo==='persiana',panel=o.tipo==='celosia';
+      const rate=panel ? .32 : motor ? .38 : .93;
       const next=o.t+Math.sign(o.goal-o.t)*Math.min(dt*rate,Math.abs(o.goal-o.t));
       const proposal=motor?(o.height>2&&next<o.t?footprint(o.a,o.b,.05):null):o.bounds(next);
       if(proposal&&overlaps(player,radius+.005,proposal)){
-        if(!o.blocked)notice(motor?'Deja libre el paso de la persiana.':'Deja espacio para que gire la ventana.');
+        if(!o.blocked)notice(panel?'Sepárate de la guía de la celosía.':motor?'Deja libre el paso de la persiana.':'Deja espacio para que gire la ventana.');
         o.blocked=true;continue;
       }
       o.blocked=false;o.set(next);changed=true;
@@ -278,5 +295,5 @@ export function crearVentanas(T,{scene,data,casa,staticMeshes,mats,lightRuntimeO
     }
     return changed;
   }
-  return {hojas,persianas,at,toggle,adjust,opening,polys,tick,mute};
+  return {hojas,persianas,celosias,at,toggle,adjust,opening,polys,tick,mute};
 }

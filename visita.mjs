@@ -44,7 +44,7 @@ export function previewYaw({angle,turn=0},aspect){
 }
 export const destinations=['salon','comedor','cocina','terraza','dormitorio','estudio','vestidor','bano','juegos','infantil','entrada','lavadero','aseo','secundario','interior'];
 export function startIndex(name){
-  const alias=new Map([['kitchen','cocina'],['patio','infantil'],['parque','terraza'],['ala-j','terraza']]);
+  const alias=new Map([['kitchen','cocina'],['patio','infantil'],['celosias','terraza'],['parque','terraza'],['ala-j','terraza']]);
   return Math.max(0,destinations.indexOf(alias.get(name)??name));
 }
 const $=id=>document.getElementById(id);

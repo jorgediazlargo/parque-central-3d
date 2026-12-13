@@ -6,9 +6,9 @@
 // like the lightmaps. A mesh takes it only if its key, vertex count and positions match
 // the bake (the room module builds the same geometry every time); otherwise it keeps the probes.
 const MODES={day:0,dayoff:1,night:2};
-export function fetchVertexLight({url='./assets/salon-lino.json?v=7057bf78ff',bin='./assets/salon-lino.bin?v=45c683c93e'}={}){
+export function fetchVertexLight({url='./assets/salon-lino.json?v=4c97c72b63',bin='./assets/salon-lino.bin?v=50cbe36025'}={}){
   return Promise.all([fetch(url).then(r=>r.json()),fetch(bin).then(r=>r.arrayBuffer()),
-    fetch('./assets/tapiceria.bin?v=51c3b2c7a0').then(r=>r.ok?r.arrayBuffer():null)]);
+    fetch('./assets/tapiceria.bin?v=55a73f012d').then(r=>r.ok?r.arrayBuffer():null)]);
 }
 export async function applyVertexLight(THREE,{scene,lightmap,prefetched,url,bin}){
   const salon=scene.getObjectByName('room:salon');if(!salon||!lightmap.data.salonVertex)return 0;

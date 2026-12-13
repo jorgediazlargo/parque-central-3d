@@ -27,7 +27,7 @@
 // small stone cylinder in the middle becomes the wide, low taupe bowl of the render.
 
 import {oliveTree,treeAt} from '../olivo.mjs?v=3acefffeba';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=97b566e32e';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e8d40d70ab';
 import DATOS from '../datos/salon-comedor.json?v=dd6b2cc5ea' with {type:'json'};
 
 // All measures in datos/salon-comedor.json (parametros of this module), world metres:

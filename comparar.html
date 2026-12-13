@@ -16,27 +16,34 @@ span{position:absolute;top:3%;left:2%;font-size:12px;background:#1f1b168f;paddin
 @media(max-width:800px),(max-height:465px){main{width:96vw}header{flex-wrap:wrap;gap:8px;margin-bottom:12px}nav{gap:12px;font-size:14px;flex-wrap:wrap}footer{font-size:12px}a{white-space:nowrap}}
 </style>
 <main>
-<header><h1>Parque Central</h1><nav aria-label="Estancias"><button>Salón</button><button>Dormitorio principal</button><button>Infantil</button><button>Sofá</button><button>Trasera</button><button>Armarios</button><button>Camisa</button><button>Ducha</button><button>Inodoro</button><button>Baño secundario</button><button>Terraza</button></nav></header>
+<header><h1>Parque Central</h1><nav aria-label="Estancias"><button>Salón</button><button>Dormitorio principal</button><button>Infantil</button><button>Sofá</button><button>Unión</button><button>Trasera</button><button>Armarios</button><button>Camisa</button><button>Ducha</button><button>Inodoro</button><button>Baño secundario</button><button>Terraza</button></nav></header>
 <figure><img alt="Versión actual"><img alt="Versión anterior"><span>Antes</span><span>Ahora</span><i></i><input aria-label="Porcentaje de la versión anterior" type="range" min="0" max="100" value="43"></figure>
 <footer><div>Arrastra la línea para comparar las capturas del recorrido.<small id="credit" hidden><br>Terreno derivado de Ortofoto PNOA MA © IGN · CC BY 4.0</small></div><a href="./">Explorar en 3D ↗</a></footer>
 </main>
 <script type="module">
 const [after,before]=document.images,range=document.querySelector('input'),buttons=[...document.querySelectorAll('button')];
+let adjusted=false;
 function show(i){
-  const scene=['Salon','Dormitorio','Infantil','Sofa','Trasera','Armarios','Camisa','Ducha','Inodoro','Secundario','Terraza'][i];
+  const scene=['Salon','Dormitorio','Infantil','Sofa','Union','Trasera','Armarios','Camisa','Ducha','Inodoro','Secundario','Terraza'][i];
+  if(!adjusted){
+    // Deja la junta a la vista hasta que el visitante mueva el deslizador.
+    range.value=scene==='Sofa'||scene==='Union'?26:43;
+    range.parentElement.style.setProperty('--cut',range.value+'%');
+  }
   before.src='./antes/'+scene+'.webp';after.src='./antes/'+scene+'Nuevo.webp';
-  const start={Sofa:'salon',Trasera:'salon',Armarios:'vestidor',Camisa:'vestidor',Ducha:'bano',Inodoro:'bano'};
+  const start={Sofa:'salon',Union:'salon',Trasera:'salon',Armarios:'vestidor',Camisa:'vestidor',Ducha:'bano',Inodoro:'bano'};
   document.querySelector('a').href='./?v=5&start='+(start[scene]||scene.toLowerCase());
   if(scene==='Terraza')document.querySelector('a').href='./?start=parque';
   document.querySelector('#credit').hidden=scene!=='Terraza';
   buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
 }
 range.oninput=()=>{
+  adjusted=true;
   range.parentElement.style.setProperty('--cut',range.value+'%');
   const tags=document.querySelectorAll('span');
   tags[0].hidden=range.value<18;tags[1].hidden=range.value>82;
 };
-const views=['salon','dormitorio','infantil','sofa','trasera','armarios','camisa','ducha','inodoro','secundario','terraza'];
+const views=['salon','dormitorio','infantil','sofa','union','trasera','armarios','camisa','ducha','inodoro','secundario','terraza'];
 const select=()=>show(Math.max(0,views.indexOf(location.hash.slice(1))));
 buttons.forEach((b,i)=>b.onclick=()=>{history.replaceState(null,'','#'+views[i]);show(i)});
 window.addEventListener('hashchange',select);select();

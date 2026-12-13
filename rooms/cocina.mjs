@@ -50,7 +50,7 @@
 
 import {kitchenInteriors} from './interiores-cocina.mjs?v=cd361452d1';
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=97b566e32e';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e8d40d70ab';
 import {QUARTZITE,STONE_WHITE,pieceSeeds,slabLayout,slabStone,laminam} from './slab.mjs?v=e207247b7a';
 import {construir} from '../motor/construir.mjs?v=0d6cf5af10';
 import DATOS from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};

@@ -1,5 +1,5 @@
 import {Lens} from './optica.mjs?v=aa76140f22';
-import {solar} from './sol.mjs?v=185811a9af';
+import {solar} from './sol.mjs?v=1c0728f863';
 import * as THREE from './assets/three.module.js';
 
 // HDR post-processing after one multisampled scene render:

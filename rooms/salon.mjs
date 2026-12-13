@@ -31,9 +31,9 @@ import {tejido} from '../tejido.mjs?v=325531cedf';
 // stacked round cushions of nearly equal thickness with a deep joint, a taller, thicker back band.
 
 // Measures, cloths and the pieces built from data: datos/salon.json (parametros of this module; the shelved
-// recess and the sofa glb as objects built by motor/construir.mjs). sofa.glb's ?v= there changes with every rebuild.
+// recess and the sofa glb as objects built by motor/construir.mjs). sofa-lino.glb's ?v= there changes with every rebuild.
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
-import DATOS from '../datos/salon.json?v=28fc5a30f6' with {type:'json'};
+import DATOS from '../datos/salon.json?v=ce37f53b3f' with {type:'json'};
 const P=DATOS.parametros['rooms/salon.mjs'],OBJ=Object.fromEntries(DATOS.objetos.map(o=>[o.id,o]));
 export const modelURLs=[OBJ['glb-sofa'].url];
 export const textureURLs=['./assets/textures/lino.webp','./assets/textures/travertino-fino.webp',
@@ -371,35 +371,38 @@ export async function upholstery(ctx,source,{color,tile,detail,normal,mottle=.05
   return m;
 }
 
-// Oak plinth under the sofa (replaces the exported one, whose baked light left a black
-// band under the old overhang): set back from the upholstery so it reads as a shadowed
-// recess, vertex-darkened where the upholstery overhangs it and at its floor line.
-async function oakPlinth(ctx,boxes,{y0,y1}){
-  const T=ctx.THREE,b=new Builder(T),dir='./assets/polyhaven/white_oak_veneer/white_oak_veneer_';
-  for(const [x0,z0,x1,z1,rc=0] of boxes){
-    // Rounded in plan like the upholstery above it, so no square corner shows past it.
-    let g;
-    if(rc>0){
-      const sh=new T.Shape(),{outline}=rrect(x0,z0,x1,z1,rc,1,6);
-      outline.forEach(([x,z],i)=>i?sh.lineTo(x,-z):sh.moveTo(x,-z));
-      g=new T.ExtrudeGeometry(sh,{depth:y1-y0,bevelEnabled:false,curveSegments:1}).rotateX(-Math.PI/2).translate(0,y0,0);
-      g.deleteAttribute('uv');g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count*2),2));
-    }else g=new T.BoxGeometry(x1-x0,y1-y0,z1-z0).translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2).toNonIndexed();
-    const p=g.getAttribute('position'),n=g.getAttribute('normal'),uv=g.getAttribute('uv'),col=[];
-    for(let i=0;i<p.count;i++){
-      // Grain runs along the long side of each face; metric UVs.
-      const along=Math.abs(n.getX(i))>.5?p.getZ(i):p.getX(i);
-      uv.setXY(i,along/1.2,Math.abs(n.getY(i))>.5?(Math.abs(n.getX(i))>.5?p.getX(i):p.getZ(i))/1.2:p.getY(i)/1.2);
-      const t=(p.getY(i)-y0)/(y1-y0);
-      const ao=Math.abs(n.getY(i))>.5?(n.getY(i)>0?.5:.2):.72+.25*Math.max(0,Math.sin(Math.PI*(.15+.75*t)));
-      col.push(ao,ao,ao);
-    }
-    g.setAttribute('color',new T.Float32BufferAttribute(col,3));b.add(g);
+// A single L-shaped oak rail. The inside elbow and the space under the
+// joint are solid, even when viewed from immediately above the floor.
+async function oakPlinth(ctx,boxes,height){
+  const T=ctx.THREE,dir='./assets/polyhaven/white_oak_veneer/white_oak_veneer_';
+  const [[x0,z0,elbowX,z1],[,elbowZ,x1]]=boxes;
+  const shape=new T.Shape(),r=.012;
+  shape.moveTo(x0+r,-z0);
+  shape.lineTo(elbowX-r,-z0);
+  shape.quadraticCurveTo(elbowX,-z0,elbowX,-z0-r);
+  shape.lineTo(elbowX,-elbowZ);
+  shape.lineTo(x1-r,-elbowZ);
+  shape.quadraticCurveTo(x1,-elbowZ,x1,-elbowZ-r);
+  shape.lineTo(x1,-z1+r);
+  shape.quadraticCurveTo(x1,-z1,x1-r,-z1);
+  shape.lineTo(x0+r,-z1);
+  shape.quadraticCurveTo(x0,-z1,x0,-z1+r);
+  shape.lineTo(x0,-z0-r);
+  shape.quadraticCurveTo(x0,-z0,x0+r,-z0);
+  const g=new T.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:5}).rotateX(-Math.PI/2);
+  const {position:p,normal:n,uv}=g.attributes,col=[];
+  for(let i=0;i<p.count;i++){
+    const along=Math.abs(n.getX(i))>.5?p.getZ(i):p.getX(i);
+    const top=Math.abs(n.getY(i))>.5;
+    uv.setXY(i,along/1.2,(top?p.getZ(i):p.getY(i))/1.2);
+    const ao=top?.62:.87+.11*p.getY(i)/height;
+    col.push(ao,ao,ao);
   }
+  g.setAttribute('color',new T.Float32BufferAttribute(col,3));
   const [map,nor,rough]=await Promise.all(['diff_1k.webp','nor_gl_1k.webp','rough_1k.webp'].map((f,i)=>ctx.loadTexture(dir+f,{srgb:!i})));
   const m=new T.MeshStandardMaterial({map,normalMap:nor,roughnessMap:rough,roughness:1,color:'#f4e2c6',vertexColors:true});
   m.normalScale.setScalar(.5);
-  const mesh=new T.Mesh(b.build(),m);mesh.name='salon:peana';mesh.receiveShadow=true;
+  const mesh=new T.Mesh(g,m);mesh.name='salon:peana';mesh.receiveShadow=true;
   return mesh;
 }
 
@@ -595,7 +598,7 @@ async function shelvedNiche(ctx){
   return root;
 }
 
-// sofa_lino.py packs panel ID in green and seam/contact shade in blue.
+// sofa_lino.py packs panel ID in green and contact shade in blue.
 // Positions stay identical to both the diffuse and solar bakes.
 function tailored(T,mesh){
   const g=mesh.geometry,{position,color}=g.attributes;
@@ -642,49 +645,33 @@ function chairFrames(ctx){
 export async function apply(ctx){
   const T=ctx.THREE,{group}=ctx;
   // ---- L sofa (B01): main run against the west wall, chaise run along the south. ----
-  // Ronda 8, after render 1: an armless modular sofa. Each run is two upholstered blocks
-  // on a thin oak plinth: a deep back block from the plinth to 0.80 m (it also covers the baked
-  // shadow of the old back cushions on the wall) and one thick
-  // seat block (no separate base or loose cushions) with a large rounded edge and
-  // a soft fabric return. The back ends flush with the seat at the south end and stops
-  // short of it at the north end, where the seat runs on with a rounded end. Smooth
-  // ivory cotton-linen instead of bouclé; only knife-edge throw pillows are loose.
+  // Two armless modules meet along FX. The longer seat extends beyond
+  // its back at the terrace end. Only the four throw pillows are loose.
   // The upholstery itself comes from sofa-lino.glb, built by scripts/sofa_lino.py.
   const removed=ctx.removeExported({material:'linen',region:'salon',box:[[5.2,0,-8.4],[8.4,1.2,-4.7]]});
   const linen=await tejido(ctx,new T.MeshPhysicalMaterial({color:P.SOFA_WEAVE.color,vertexColors:true,
-    sheen:.42,sheenColor:'#f0e2d2',sheenRoughness:.76,roughness:.93,side:T.DoubleSide}),'tapiz',1,{strength:1.04,relief:.68});
+    sheen:.31,sheenColor:'#f0e2d2',sheenRoughness:.76,roughness:.93,side:T.DoubleSide}),'tapiz',1,{strength:.57,relief:.39});
   linen.defines={...linen.defines,SOFA_LINEN:1};
-  // The unrolled boxing has negative V, ending at the folded seam.
-  // A line of 4 mm lockstitches fades before it becomes subpixel.
-  const linenWeave=linen.onBeforeCompile,cacheKey=linen.customProgramCacheKey.bind(linen);
-  linen.onBeforeCompile=function(shader,renderer){
-    linenWeave.call(this,shader,renderer);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      vec2 clothMM=vMapUv*250.;
-      float pixel=max(fwidth(clothMM.y),.04);
-      float thread=1.-smoothstep(.15,.43+pixel*.5,abs(clothMM.y+6.));
-      float stitch=smoothstep(.03,.20,abs(fract(clothMM.x*.25)-.5));
-      diffuseColor.rgb*=1.-.26*thread*stitch*(1.-smoothstep(.45,1.8,pixel));`);
-  };
-  linen.customProgramCacheKey=()=>cacheKey()+'|linen-stitch';
   const {BX,FX,NZ,SZ,CX,CZ,PL,PI}=P.SOFA;
   const sofaGroup=await construir(OBJ['glb-sofa'],{THREE:T,mats:{'local:sofa':linen},loadModel:ctx.loadModel});
   tailored(T,sofaGroup.children[0]);
   group.add(sofaGroup);
-  // Thin oak plinth set back 2.5 cm from the upholstery (the exported one goes).
+  // The recessed plinth also defines the footprint of the contact shadow.
   const removedPlinth=ctx.removeExported({material:'wood',region:'salon',box:[[5.24,-.01,-8.3],[8.3,.095,-4.74]]});
-  const plinthBoxes=[[BX+PI,NZ+PI,FX-PI,SZ-PI,.08],[FX-PI,CZ+PI,CX-PI,SZ-PI,.07]];
-  const plinthMesh=await oakPlinth(ctx,plinthBoxes,{y0:0,y1:PL});
+  const plinthBoxes=[[BX+PI,NZ+PI,FX-PI,SZ-PI],[FX-PI,CZ+PI,CX-PI,SZ-PI]];
+  const plinthMesh=await oakPlinth(ctx,plinthBoxes,PL);
   const plinthGroup=new T.Group();plinthGroup.add(plinthMesh);group.add(plinthGroup);ctx.lightRuntimeObject(plinthGroup);
   // Under the sofa the nearest probes are inside the upholstery (no cover), so the
   // plinth fell back to the outdoor sky and sun and glowed. It samples the probes
-  // 30 cm up and in front of its face instead, where the room light is valid.
+  // at 28 cm above the floor and 24 cm out from the face, in the room.
   {const m=plinthMesh.material,prior=m.onBeforeCompile,key=m.customProgramCacheKey.bind(m);
     m.onBeforeCompile=(sh,r)=>{
       prior.call(m,sh,r);
-      sh.uniforms.probeStrength.value=.74;
-      sh.fragmentShader=sh.fragmentShader.replace(/lpWorld\+lpNormalW\*\.1(?=[,)])/g,'vec3(lpWorld.x,.34,lpWorld.z)+lpNormalW*.30');
+      sh.uniforms.probeStrength.value=.98;
+      const sample='vec3(lpWorld.x,.28,lpWorld.z)+lpNormalW*.24';
+      sh.fragmentShader=sh.fragmentShader
+        .replace(/lpWorld\+lpNormalW\*\.1(?=[,)])/g,sample)
+        .replace('liveObjectE(lpWorld,lpNormalW)','liveObjectE('+sample+',lpNormalW)');
     };
     m.customProgramCacheKey=()=>key()+'|salon-plinth';}
 

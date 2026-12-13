@@ -1,42 +1,43 @@
+import {soportal,footShadow} from './soportal.mjs?v=f44fdd064a';
 import {lavadero} from './lavadero.mjs?v=65130d6e7b';
 import {potFootprint} from './olivo.mjs?v=3acefffeba';
 import {installCulling} from './descarte.mjs?v=add71eec42';
 import {parkShadows} from './parc-shadow.mjs?v=67f0efc45a';
 import {parc} from './parc.mjs?v=c910e0909f';
 import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
-import {crearVentanas} from './ventanas.mjs?v=18e80eee1b';
+import {crearVentanas} from './ventanas.mjs?v=8e4992dda7';
 import {vida,portOpenings} from './vida.mjs?v=30beb6061a';
 import {attach,field,wireLamp} from './circuitos.mjs?v=7e42876a62';
 let ventanas,grifos,cotidianos,circuitos,localLight;
 import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=23f026151f';
-import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=a0ef53849c';
+import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=ab99116611';
+import {detallesObjetos} from './detalles-objetos.mjs?v=e8cf5f6ac2';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
-import {entorno} from './entorno.mjs?v=58837d4afe';
+import {entorno} from './entorno.mjs?v=32fb6b2396';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
 import {styling} from './styling.mjs?v=ae570abd1e';
-import {previewYaw,menu,startIndex} from './visita.mjs?v=b8dc81e283';
-import {solar, atmosphere, sunCamera, prepareCasters} from './sol.mjs?v=185811a9af';
+import {previewYaw,menu,startIndex} from './visita.mjs?v=9149c465a9';
+import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=1c0728f863';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=1df6393e54';
-import {Post} from './post.mjs?v=6df9c13f93';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=18bd64c550';
+import {Post} from './post.mjs?v=6fb7a2e904';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=25dd6ac563';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=d8ea90dbd7';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=014b392987';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=c1eb7eeb98';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=f9fd5067b1';
+import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=192f53cf5c';
 import {loadImageTexture,imagesReady} from './images.mjs?v=db405bdb4b';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=90ec2c566f';
 import {createVitrinas} from './vitrinas.mjs?v=ded16fb544';
 import {createMirrors} from './mirrors.mjs?v=802aa62062';
-import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=4e4108cf87';
+import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=7e2457a3f5';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
 import {crearVariantes} from './motor/variantes.mjs?v=a7e4063ffd';
 
@@ -103,8 +104,6 @@ $('lamps').disabled=true;  // until the house is lit (load)
 const syncLampsOption=()=>{$('lamps').closest('label').hidden=!variants.cumple('luces')||!lightmap?.data.dayOff;};syncLampsOption();
 function notice(text){$('notice').textContent=text;$('notice').classList.add('visible');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').classList.remove('visible'),2600);}
 
-// Terrace soffit (wall shader): pale by day only.
-const terraceDay={value:1};
 const porcelainMap={value:null},porcelainRough={value:null},recibidorCal={value:0},crosscutNormal={value:null},plasterMap={value:null},plasterNormal={value:null},limeMask={value:null},limeBox={value:new THREE.Vector4(0,0,1,1)};
 const PLASTER_TILE=.75;  // metres per plaster.webp tile (style_textures.py)
 // Clear glass: a faint tinted body, reflections (box-projected room probes) at full
@@ -200,11 +199,21 @@ function material(color,kind,roughness=.7){
           vec2 terraceAt=(houseWorld.xz-vec2(5.287,-10.647))/.889;
           vec2 terraceCell=floor(terraceAt),terraceF=fract(terraceAt);
           float terraceEdge=min(min(terraceF.x,1.0-terraceF.x),min(terraceF.y,1.0-terraceF.y));
-          float terraceJoint=1.0-smoothstep(.0035,.0035+max(fwidth(terraceEdge),1e-4)*1.5,terraceEdge);
+          float pixel=max(fwidth(terraceEdge)*.52,.0001);
+          float terraceJoint=(1.-smoothstep(.0012-pixel,.0012+pixel,terraceEdge))*min(1.,.0018/pixel);
           float terraceTone=hashHouse(terraceCell);
           float terraceMottle=sin(houseWorld.x*5.3+sin(houseWorld.z*3.1)*2.0)*sin(houseWorld.z*4.7+sin(houseWorld.x*2.3)*1.7);
-          vec3 terraceColour=vec3(.74,.735,.715)*(1.0+.09*(terraceTone-.5))*(1.0+.025*terraceMottle);
-          diffuseColor.rgb=mix(terraceColour,terraceColour*.55,terraceJoint);`);
+          vec3 terraceColour=vec3(.64,.663,.684)*(1.0+.042*(terraceTone-.5))*(1.0+.025*terraceMottle);
+          diffuseColor.rgb=mix(terraceColour,terraceColour*.67,terraceJoint);
+          ${footShadow}`);
+        shader.fragmentShader='uniform float skyScale;\n'+shader.fragmentShader
+          .replace('#include <lights_fragment_maps>','')
+          .replace('#include <opaque_fragment>',`
+            float openSide=1.-smoothstep(-10.68,-8.7,houseWorld.z);
+            vec3 fill=vec3(1.,.985,.97)*skyScale*(.92+.40*openSide)
+              +vec3(1.,.74,.51)*(.37*fieldLight.r+.46*fieldLight.g);
+            outgoingLight=reflectedLight.directDiffuse+reflectedLight.directSpecular+diffuseColor.rgb*fill;
+            #include <opaque_fragment>`);
       }
       if(kind==='stone')shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#ifdef USE_MAP\nvec2 stoneUv=vec2(.045,.25)+fract(vMapUv)*vec2(.26,.17);diffuseColor*=texture2D(map,stoneUv);\n#endif');
       if(kind==='wall'){
@@ -381,13 +390,12 @@ function material(color,kind,roughness=.7){
           normal=normalize(normal-peelGrad);}`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=.46;');
       }
       if(kind==='wall'){
-        shader.uniforms.terraceDay=terraceDay;shader.fragmentShader='uniform float terraceDay;\n'+shader.fragmentShader;
         let glow='float cove=0.0;';
         for(const i of data?.litCoves||[]){
           const [x0,z0,x1,z1,h]=data.coves[i];
           glow+=`{vec2 q=houseWorld.xz;vec2 lo=vec2(${x0.toFixed(5)},${z0.toFixed(5)}),hi=vec2(${x1.toFixed(5)},${z1.toFixed(5)});vec2 outer=max(max(lo-q,q-hi),vec2(0.0));float edge=min(min(abs(q.x-lo.x),abs(q.x-hi.x)),min(abs(q.y-lo.y),abs(q.y-hi.y)));cove+=exp(-edge*7.0-length(outer)*13.0-abs(houseWorld.y-${(h+.07).toFixed(3)})*6.0)*.42;}`;
         }
-        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',glow+'\noutgoingLight+=vec3(1.0,.62,.32)*cove;\n// Terrace soffit (photo): pale, lit by the terrace floor and the sky, which the bake does not carry out there.\nfloat terraceSoffit=step(2.465,houseWorld.y)*step(houseWorld.y,2.48)*step(houseNormal.y,-.5)*step(houseWorld.z,-8.65)*step(4.3,houseWorld.x)*step(houseWorld.x,14.4)*terraceDay;\noutgoingLight+=diffuseColor.rgb*vec3(1.0,.985,.95)*.85*terraceSoffit;\n#include <opaque_fragment>');
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',glow+'\noutgoingLight+=vec3(1.0,.62,.32)*cove;\n#include <opaque_fragment>');
       }
     };m.customProgramCacheKey=()=>kind||'plain';
   if(['fabric','linen','rug'].includes(kind))m.defines={USE_UV:''};
@@ -758,7 +766,7 @@ async function exterior(loading){
 }
 // The seasonal renderer sets the sun direction and intensity before the first frame.
 function outdoorLight(night){
-  const {sky,sun}=outdoor;terraceDay.value=night?0:1;solar.skyScale.value=night?0:1;
+  const {sky,sun}=outdoor;solar.skyScale.value=night?0:1;
   composer.settings.maxExposure=2.6;composer.settings.shadowAdapt=0;
   sky.color.set(night?'#3a4866':'#e4ecf3');sky.groundColor.set(night?'#1a1712':'#8a7f70');sky.intensity=night?.22:1.9;
   solar.seasonSun.value=0;
@@ -817,12 +825,13 @@ function liveSky(refreshPanel=true){
   composer.settings.maxExposure=timeOfDay.night?2.6:12;
   composer.settings.shadowAdapt=timeOfDay.night?0:.32;
   const direct=!timeOfDay.night&&sun.front;
+  skySunDirection.value.fromArray(sun.dir);
   solar.seasonSun.value=direct?1:0;
   wing(liveClock.mode,true,timeOfDay.night,sky.scale);
   const light=outdoor.sun;
   if(!timeOfDay.night){
     const t=Math.max(0,Math.sin(sun.alt*Math.PI/180));
-    light.position.copy(light.target.position).addScaledVector(new THREE.Vector3(...sun.dir),55);
+    light.position.copy(light.target.position).addScaledVector(skySunDirection.value,55);
     Object.assign(light.shadow.camera,{left:-11.6,right:11.6,bottom:-11.6,top:11.6,near:1,far:75});
     light.shadow.camera.updateProjectionMatrix();
     light.color.setRGB(1,.53+.4*Math.min(1,t*2),.27+.54*Math.min(1,t*2));
@@ -927,29 +936,39 @@ function step(){
   noise.connect(filter).connect(gain).connect(audioCtx.destination);noise.start(now);noise.stop(now+duration);
   noise.onended=()=>{noise.disconnect();filter.disconnect();gain.disconnect();};
 }
+// Keep the control under the same aim while the screen travels out of
+// the centre of view. Release it on looking away, moving or pausing.
+const screenAim=new THREE.Ray();
 function updateTarget(){
   raycaster.setFromCamera({x:0,y:0},camera);
   const hits=raycaster.intersectObjects([...staticMeshes.filter(shown),...grifos.hits.filter(shown),...circuitos.hits.filter(shown),...toiletLids,...doors.filter(d=>d.active!==false).flatMap(d=>d.groups)],true);
-  // The closest surface must be an movable part, preventing interaction through walls.
+  const previous=target;
   target=circuitos.at(hits[0])||ventanas.at(hits[0])||hits[0]?.object.userData.grifo||hits[0]?.object.userData.media||hits[0]?.object.userData.lid||hits[0]?.object.userData.door||hits[0]?.object.userData.curtain||hits[0]?.object.userData.leafAt?.(hits[0].point)||fronts.at(hits[0])||null;
+  const ray=raycaster.ray;
+  if(!target&&previous?.tipo==='celosia'&&screenAim.direction.dot(ray.direction)>.9994&&
+      screenAim.origin.distanceToSquared(ray.origin)<.003&&(!hits[0]||hits[0].point.z<=previous.a[1])){
+    target=previous;
+  }else if(target?.tipo==='celosia')screenAim.copy(ray);
   $('interaction').hidden=!target||!playing;
-  const dim=target?.percent!==undefined,opening=ventanas.opening(target);
+  const dim=target?.percent!==undefined,opening=ventanas.opening(target),sliding=target?.tipo==='celosia';
   const control=dim||opening!==undefined;
   const panel=$('dimmer');
   panel.hidden=!playing||!control;
   if(control){
-    const type=dim?'intensidad':'apertura';
+    const type=dim?'intensidad':sliding?'posición':'apertura';
     if(panel.dataset.type!==type){
       panel.dataset.type=type;
-      $('lessLight').setAttribute('aria-label','Reducir '+type);
-      $('moreLight').setAttribute('aria-label','Aumentar '+type);
+      $('lessLight').setAttribute('aria-label',sliding?'Mover a la izquierda':'Reducir '+type);
+      $('moreLight').setAttribute('aria-label',sliding?'Mover a la derecha':'Aumentar '+type);
+      $('lessLight').textContent=sliding?'←':'−';
+      $('moreLight').textContent=sliding?'→':'+';
     }
-    const caption=(dim?'Intensidad':'Apertura')+' · '+(dim?target.percent:opening)+' %';
+    const caption=(dim?'Intensidad':sliding?'Posición':'Apertura')+' · '+(dim?target.percent:opening)+' %';
     const value=panel.querySelector('span');
     if(value.textContent!==caption)value.textContent=caption;
   }
   if(target){
-    const verbs=dim||target.media?['Encender','Apagar']:target.tipo==='persiana'||target.name.startsWith('Estor')?['Subir','Bajar']:['Abrir','Cerrar'];
+    const verbs=sliding?['A la derecha','A la izquierda']:dim||target.media?['Encender','Apagar']:target.tipo==='persiana'||target.name.startsWith('Estor')?['Subir','Bajar']:['Abrir','Cerrar'];
     $('interaction').querySelector('span').textContent=verbs[+(target.goal>.5)]+' · '+label(target.name);
     $('touchDoor').textContent=verbs[+(target.goal>.5)];
   }else $('touchDoor').textContent='Interactuar';
@@ -1094,7 +1113,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=67741e1270').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=5ad6f52d64').then(m=>{
       liveModule=m;
       return mobile||/[?&](editar|edicion|avatar)(=|&|$)/.test(location.search)?null:m.preloadField();
     });
@@ -1123,6 +1142,9 @@ async function load(){performance.mark('casa:inicio');
     const casa=await plans;
     const lightRuntimeObject=g=>lightObject(g,lighting);
     joinery({group:scene,data,staticMeshes,lightRuntimeObject});
+    soportal({scene,data,staticMeshes,lightRuntimeObject,glass:mats.glass,maps:{
+      plaster:plasterMap.value,normal:plasterNormal.value,stone:mats.kitchenCrosscut.map,roughness:mats.wall.roughnessMap
+    }});
     mejorarFachada(THREE,scene,data,mats,lightRuntimeObject,casa);
     ventanas=crearVentanas(THREE,{scene,data,casa,staticMeshes,mats,lightRuntimeObject,curtains,doors,notice});
     detallesTextiles(THREE,scene,lightObject,lighting);
@@ -1173,7 +1195,9 @@ async function load(){performance.mark('casa:inicio');
     visit.choose(startIndex(start),params.get('cerca')==='1');
     // Close views of the return without changing the route or its room markers.
     if(start==='patio')showRoom({x:16.21,y:1.66,z:-9.05,angle:-35,fov:40,shift:-.09});
-    if(start==='ala-j')showRoom({x:7.55,y:1.66,z:-10.42,angle:-41,fov:50,shift:-.085});
+    // Keep the morning sun above J clear of the header and solar panel.
+    if(start==='ala-j')showRoom({x:7.55,y:1.66,z:-10.42,angle:-55,fov:50,shift:.035});
+    if(start==='celosias')showRoom({x:7.44,y:1.55,z:-9.40,angle:34,fov:68,shift:-.075});
     // Capture the opening room and its neighbours at full resolution now.
     // Finish the distant tiles with the same per-frame queue used by the
     // lighting controls. Pinned reference shots always get the entire atlas.
@@ -1202,7 +1226,7 @@ async function load(){performance.mark('casa:inicio');
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }
 }
-if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=3e6f5a0233').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
+if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=a19770296b').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
 load();
 
 function framePreview(){

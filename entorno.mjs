@@ -1,4 +1,4 @@
-import {solar} from './sol.mjs?v=185811a9af';
+import {solar} from './sol.mjs?v=1c0728f863';
 import * as T from './assets/three.module.js';
 import {wings,attic,balconies} from './soleamiento.mjs?v=1f02e64c4b';
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
@@ -44,7 +44,7 @@ export function entorno(scene){
   function shell(points,lo,hi,group,color){
     add(extrusion(points,lo,hi),color,group);
   }
-  const bronze=0x59483b,frame=0x383432,beige=0xe7dcd0,railGlass=0xa6c0c6;
+  const facadeWhite=0xf7f3ec,bronze=0x59483b,frame=0x383432,beige=0xe7dcd0,railGlass=0xa6c0c6;
   const storey=2.93,levels=13;
   // Follow an edge in plan. On the building outline positive
   // depth is always towards the air, including both sides of the recess.
@@ -124,7 +124,7 @@ export function entorno(scene){
   }
 
   const outline=wings[0];
-  shell(outline,-levels*storey,2.9,base,0xf7f3ec);
+  shell(outline,-levels*storey,2.9,base,facadeWhite);
   shell(outline,2.9,3.9,edge,0xf9f7ee);
   const sides=outline.map((p,i)=>face(p,outline[(i+1)%outline.length]));
   const [front,diagonal,landing,core]=sides,west=sides.at(-1),loggia=sides.at(-2);
@@ -133,10 +133,10 @@ export function entorno(scene){
   // below the floor. Neither addition crosses a window or the walkable area.
   const flat=[[0,0],[0,-9.73],[5.514,-9.73],[5.514,-8.57],[13.017,-8.57],
     [13.017,-9.76],balconies[1].points[0],[18.632,0]];
-  solid(flat,-levels*storey,-.2,0xf7f3ec);
+  solid(flat,-levels*storey,-.2,facadeWhite);
   const roof=[flat[0],flat[1],[4.399,-9.73],[4.399,-10.879],
     [14.334,-10.879],[14.334,-9.76],flat[6],flat[7]];
-  solid(roof,2.60,2.90,0xf7f3ec);
+  solid(roof,2.60,2.90,facadeWhite);
   const ownFront=face(flat[6],flat[5]);
   // Only dress the faces exposed to the apartment. The party walls and
   // lift core do not have rows of apartment windows.
@@ -194,7 +194,7 @@ export function entorno(scene){
     railing(side,2.9);
   }
   finish(roofRail);
-  shell(attic,2.9,5.8,upper,0x937763);
+  shell(attic,2.9,5.8,upper,facadeWhite);
   for(const [i,count] of [[0,2],[4,2]]){
     const [x,z]=attic[i],[u,v]=attic[(i+1)%attic.length],a=Math.atan2(v-z,u-x),w=Math.hypot(u-x,v-z)/count;
     for(let k=0;k<count;k++){
@@ -211,7 +211,7 @@ export function entorno(scene){
   // Sky fill on the opposite facade, outside the indoor light grid.
   for(const [color,m] of materials){
     m.emissive.copy(m.color);
-    if(color===0xf7f3ec||color===0xf9f7ee||color===0xeee7db||color===beige||color===bronze){
+    if(color===facadeWhite||color===0xf9f7ee||color===0xeee7db||color===beige||color===bronze){
       // Approximate sky occlusion in the deep return outside the GI grid.
       // Keep the modulation in world space so it stays put as the viewer moves.
       m.onBeforeCompile=shader=>{
@@ -325,7 +325,7 @@ export function entorno(scene){
     dusk.value=night?1:0;
     solar.cloudNight.value=dusk.value;
     for(const [color,m] of materials){
-      const stone=[0xf7f3ec,0xf9f7ee,0xeee7db,beige].includes(color);
+      const stone=[facadeWhite,0xf9f7ee,0xeee7db,beige].includes(color);
       m.emissiveIntensity=night?.035:(stone?1.54:1.88)*(.08+.92*sky);
     }
     for(const group of [base,upper,edge])for(const mesh of group.children)mesh.castShadow=cast&&mesh.geometry.type==='ExtrudeGeometry';

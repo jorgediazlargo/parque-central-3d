@@ -34,7 +34,7 @@
 // With the option off nothing here is loaded and no shader changes (liveHooks.on false, no
 // LIVE_LIGHT define): the tour is the baked one, pixel for pixel.
 import * as THREE from './assets/three.module.js';
-import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=1df6393e54';
+import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=18bd64c550';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -741,7 +741,7 @@ function fieldKey(scene){
 export async function preloadField(){
   if(!globalThis.DecompressionStream)return null;
   try{
-    const r=await fetch('./assets/solar-inicial.bin.gz?v=5049a697d5');
+    const r=await fetch('./assets/solar-inicial.bin.gz?v=7d340e565e');
     if(!r.ok)return null;
     const buffer=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     let offset=0;

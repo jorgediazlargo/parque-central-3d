@@ -3,6 +3,8 @@
 import {aMetros} from './motor/datos.mjs?v=297a1df945';
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
 
+import {parapet,glassStart} from './celosias.mjs?v=675b08e880';
+
 const bronze='#967250',rubber='#302b26',black='#171514',steel='#aba59a';
 const materials=new WeakMap();
 
@@ -218,26 +220,18 @@ function threshold(b,d,mats){
   }
 }
 
-// Glass is already 18 mm thick. Follow the three glass collision footprints
-// (skip the 40 mm cap rail) to add a clamped shoe and polished panel seams.
-function balustrade(b,poly){
-  const xs=poly.map(p=>p[0]),zs=poly.map(p=>p[1]),dx=Math.max(...xs)-Math.min(...xs),dz=Math.max(...zs)-Math.min(...zs);
-  if(Math.abs(Math.min(dx,dz)-.018)>.001)return;
-  const alongX=dx>dz,L=Math.max(dx,dz),x=Math.min(...xs)+dx/2,z=Math.min(...zs)+dz/2;
-  const strip=(color,w,h,d,u,y,v)=>b.box(color,alongX?w:d,h,alongX?d:w,
-    x+(alongX?u:v),y,z+(alongX?v:u));
-  strip('#594431',L,.107,.051,0,.043,0);
-  strip(rubber,L,.006,.029,0,.098,0);
-  strip('#a78a61',L,.003,.041,0,1.133,0);
-  for(const s of [-1,1]){
-    strip('#9b805b',L,.008,.013,0,.096,s*.021);
-    strip('#514535',L,.005,.006,0,1.099,s*.013);
-  }
-  const n=Math.ceil(L/1.26);
-  for(let i=1;i<n;i++){
-    const u=L*(i/n-.5);
-    for(const s of [-1,1])strip('#64807b',.0016,.998,.0184,u+s*.002,.6,0);
-    strip('#332e27',.002,.036,.0412,u,1.117,0);
+// Glass runs from the closed corner to the right return, held from below.
+function balustrade(b,floor){
+  const [[,edge],[right],[,back]]=floor;
+  for(const [front,L] of [[true,right-glassStart],[false,back-edge]]){
+    const x=front?right-L/2:right,z=front?edge:edge+L/2;
+    const strip=(color,w,h,d,u,y)=>b.box(color,front?w:d,h,front?d:w,
+      x+(front?u:0),y,z+(front?0:u));
+    strip('#766453',L,.036,.045,0,parapet+.018);
+    strip(rubber,L,.004,.025,0,parapet+.038);
+    strip('#a7b3a8',L,.002,.018,0,1.10);
+    const n=Math.ceil(L/1.26),h=1.10-parapet-.04;
+    for(let i=1;i<n;i++)strip('#83958e',.002,h,.0184,L*(i/n-.5),1.10-h/2);
   }
 }
 
@@ -245,7 +239,7 @@ export function mejorarFachada(T,scene,data,mats,lightRuntimeObject,casa){
   const b=batch(T,scene);
   for(const f of casa.huecos)if(f.tipo==='ventana')windowStops(b,f);
   for(const d of data.doors)if(d.frame)threshold(b,d,mats);
-  for(const c of data.colliders)if(c.name==='Barandilla')balustrade(b,c.poly);
+  balustrade(b,data.floors[3]);
   const fixed=b.finish('Carpinterías y barandilla');
   if(fixed)lightRuntimeObject(fixed);
 }

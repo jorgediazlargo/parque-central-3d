@@ -1,5 +1,5 @@
 import {alloyShader} from './acabados.mjs?v=42b27ab1ee';
-import {bouncePars,diskFilter} from './sol.mjs?v=185811a9af';
+import {bouncePars,diskFilter} from './sol.mjs?v=1c0728f863';
 import * as THREE from './assets/three.module.js';
 
 // Shared lighting for every surface of the house, baked or not.
