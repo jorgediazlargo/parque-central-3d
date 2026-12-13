@@ -6,15 +6,22 @@
 // like the lightmaps. A mesh takes it only if its key, vertex count and positions match
 // the bake (the room module builds the same geometry every time); otherwise it keeps the probes.
 const MODES={day:0,dayoff:1,night:2};
-export function fetchVertexLight({url='./assets/salon-lino.json?v=686103290f',bin='./assets/salon-lino.bin?v=5d9d7c3c22'}={}){
+export function fetchVertexLight({url='./assets/salon-lino.json?v=7057bf78ff',bin='./assets/salon-lino.bin?v=45c683c93e'}={}){
   return Promise.all([fetch(url).then(r=>r.json()),fetch(bin).then(r=>r.arrayBuffer()),
-    fetch('./assets/tapiceria.bin?v=f90661e4ec').then(r=>r.ok?r.arrayBuffer():null)]);
+    fetch('./assets/tapiceria.bin?v=51c3b2c7a0').then(r=>r.ok?r.arrayBuffer():null)]);
 }
 export async function applyVertexLight(THREE,{scene,lightmap,prefetched,url,bin}){
   const salon=scene.getObjectByName('room:salon');if(!salon||!lightmap.data.salonVertex)return 0;
   const [data,buffer,detail]=await (prefetched||fetchVertexLight({url,bin}));
   if(data.houseContextSha256!==lightmap.data.contextSha256||data.encoding!==lightmap.data.encoding)return 0;
-  const offsets={60454:0,4598:60454,1541:65052};
+  // Surface pass follows the Cycles mesh order, skipping the oak plinth.
+  const offsets=new Map();
+  let total=0;
+  for(const m of data.meshes){
+    if(![0,2,17].includes(Number(m.key.split('#')[1])))continue;
+    offsets.set(m.key,total);
+    total+=m.count;
+  }
   const byKey=new Map(data.meshes.map(m=>[m.key,m]));
   const mode={value:0},PI_RANGE=(data.range*Math.PI).toFixed(4);
   const meshes=[];let k=0;
@@ -34,9 +41,9 @@ export async function applyVertexLight(THREE,{scene,lightmap,prefetched,url,bin}
     if(mean.some((v,a)=>Math.abs(v/pos.count-m.mean[a])>1.6e-3)||m.first.some((p,i)=>Math.abs(pos.getX(i)-p[0])+Math.abs(pos.getY(i)-p[1])+Math.abs(pos.getZ(i)-p[2])>3e-3)){console.warn('Luz por vértice: geometría distinta en',key);continue;}
     const geo=mesh.geometry,n=m.count*4;
     ['vlDay','vlOff','vlNight'].forEach((name,i)=>geo.setAttribute(name,new THREE.BufferAttribute(new Uint8Array(buffer,m.offset+i*n,n),4,true)));
-    const local=detail?.byteLength===66593*8&&m.count in offsets;
+    const local=detail?.byteLength===total*8&&offsets.has(key);
     if(local){
-      const samples=new Uint16Array(detail,offsets[m.count]*8,n);
+      const samples=new Uint16Array(detail,offsets.get(key)*8,n);
       geo.setAttribute('giSurface',new THREE.Float32BufferAttribute(Float32Array.from(samples,v=>THREE.DataUtils.fromHalfFloat(v)),4));
     }
     const wrap=source=>{

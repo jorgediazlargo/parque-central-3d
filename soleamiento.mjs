@@ -1,14 +1,22 @@
-// Geometric solar centre, azimuth clockwise from true north. Valencia, 2026.
+// Geometric solar centre, azimuth clockwise from true north. Valencia.
 // Solar longitude, obliquity and equation of time following Meeus / NOAA.
-// Madrid offset is evaluated at local noon (all relevant hours are after DST switches).
 const rad=Math.PI/180,lat=39.46*rad,lon=-.38,offsets=new Map();
+const madrid={timeZone:'Europe/Madrid',hourCycle:'h23',hour:'2-digit'};
+const localHour=new Intl.DateTimeFormat('es-ES',madrid);
+const localDate=new Intl.DateTimeFormat('es-ES',{...madrid,year:'numeric',month:'numeric',day:'numeric',minute:'2-digit'});
+export function valenciaNow(now=new Date()){
+  const {year,month,day,hour,minute}=Object.fromEntries(localDate.formatToParts(now).map(p=>[p.type,+p.value]));
+  return {year,month,day,minutes:hour*60+minute};
+}
 export const seasons={invierno:[12,21,720],primavera:[3,20,450],verano:[6,21,480],otono:[9,23,495]};
 export const bearing=11.3;
 export const clock=m=>[Math.floor(Math.round(m)/60),Math.round(m)%60].map(n=>String(n).padStart(2,'0')).join(':');
-export function sunAt(month,minutes,day=15,orientation=bearing){
-  const noon=Date.UTC(2026,month-1,day,12);
-  if(!offsets.has(noon))offsets.set(noon,+new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',hour:'2-digit',hourCycle:'h23'}).format(noon)-12);
-  const local=minutes-60*offsets.get(noon);
+export function sunAt(month,minutes,day=15,orientation=bearing,year=2026){
+  const noon=Date.UTC(year,month-1,day,12);
+  // Use the pre-transition offset before 03:00 on clock change days.
+  const base=minutes<180?noon-12*3600000:noon;
+  if(!offsets.has(base))offsets.set(base,+localHour.format(base)-(minutes<180?0:12));
+  const local=minutes-60*offsets.get(base);
   const t=(noon/86400000-10957.5+(local-720)/1440)/36525;
   const L=((280.46646+t*(36000.76983+.0003032*t))%360)*rad;
   const m=(357.52911+t*(35999.05029-.0001537*t))*rad;
@@ -28,12 +36,12 @@ export function sunAt(month,minutes,day=15,orientation=bearing){
   return {alt,az,dir,front:alt>0&&dir[2]<-1e-6};
 }
 const daylightByDate=new Map();
-export function daylight(month,day=15){
-  const key=Date.UTC(2026,month-1,day);
+export function daylight(month,day=15,year=2026){
+  const key=Date.UTC(year,month-1,day);
   if(daylightByDate.has(key))return daylightByDate.get(key);
   const cross=(a,b)=>{for(let i=0;i<24;i++){
     const m=(a+b)/2;
-    (sunAt(month,m,day).alt>-.833)===(sunAt(month,a,day).alt>-.833)?a=m:b=m;
+    (sunAt(month,m,day,bearing,year).alt>-.833)===(sunAt(month,a,day,bearing,year).alt>-.833)?a=m:b=m;
   }return (a+b)/2};
   const result=Object.freeze({rise:cross(180,720),set:cross(720,1380)});
   daylightByDate.set(key,result);
@@ -153,11 +161,11 @@ export function access(sun,windows,mode='attic',roof=true,trace=null){
   return out;
 }
 export function daily(state,windows,roof=true){
-  const {month,day,orientation,mode}=state,{rise,set}=daylight(month,day);
+  const {year,month,day,orientation,mode}=state,{rise,set}=daylight(month,day,year);
   const data={front:[],dining:[],salon:[],floor:[],child:[],childFloor:[]};
   const add=(arr,m)=>{if(arr.length&&arr.at(-1)[1]===m)arr.at(-1)[1]+=5;else arr.push([m,m+5])};
   for(let m=Math.floor(rise/5)*5;m<set;m+=5){
-    const s=sunAt(month,m+2.5,day,orientation);
+    const s=sunAt(month,m+2.5,day,orientation,year);
     if(!s.front)continue;
     add(data.front,m);
     const {salon,comedor,infantil}=access(s,windows,mode,roof);

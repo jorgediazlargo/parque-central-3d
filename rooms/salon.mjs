@@ -33,7 +33,7 @@ import {tejido} from '../tejido.mjs?v=325531cedf';
 // Measures, cloths and the pieces built from data: datos/salon.json (parametros of this module; the shelved
 // recess and the sofa glb as objects built by motor/construir.mjs). sofa.glb's ?v= there changes with every rebuild.
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
-import DATOS from '../datos/salon.json?v=bdfeb7609f' with {type:'json'};
+import DATOS from '../datos/salon.json?v=28fc5a30f6' with {type:'json'};
 const P=DATOS.parametros['rooms/salon.mjs'],OBJ=Object.fromEntries(DATOS.objetos.map(o=>[o.id,o]));
 export const modelURLs=[OBJ['glb-sofa'].url];
 export const textureURLs=['./assets/textures/lino.webp','./assets/textures/travertino-fino.webp',
@@ -595,27 +595,16 @@ async function shelvedNiche(ctx){
   return root;
 }
 
-// The GLB contains the simulated foam, upholstery and sewn cushions.
-// Green on unshaded vertices identifies independent panels. Convert to
-// reflectance before the same mesh goes into the visibility pass and Three.
+// sofa_lino.py packs panel ID in green and seam/contact shade in blue.
+// Positions stay identical to both the diffuse and solar bakes.
 function tailored(T,mesh){
   const g=mesh.geometry,{position,color}=g.attributes;
-  const {SZ,CX,PL}=P.SOFA, smooth=T.MathUtils.smoothstep;
   const rgb=new Float32Array(position.count*3);
-  const tones=[[1,.984,.96],[.82,.74,.625],[.99,.972,.93],[.91,.891,.842]];
+  const tones=P.COJINES.map(c=>c.tono);
   for(let i=0;i<position.count;i++){
-    const value=color.getX(i),panel=value>.999?Math.round(color.getY(i)*10):10;
-    const cushion=panel>=5&&panel<=8;
-    const y=position.getY(i);
-    // The seat contact stored in the cloth also extended through the back,
-    // even on the aisle side. Keep it only where the blocks actually meet.
-    const rear=smooth(position.getZ(i)-SZ,-.18,-.086);
-    const end=smooth(position.getX(i)-CX,-.09,-.032);
-    const rim=1-.12*Math.exp(-Math.max(0,y-PL)/.016);
-    const c=cushion?(.55+.45*smooth(y,.413,.493)):T.MathUtils.lerp(value,rim,Math.max(rear,end));
-    const tint=cushion?tones[panel-5]:[1,1,1];
-    if(cushion)position.setY(i,y-.009*(1-T.MathUtils.smoothstep(y,.43,.61)));
-    for(let k=0;k<3;k++)rgb[3*i+k]=c*tint[k];
+    const panel=Math.round(color.getY(i)*10);
+    const tint=tones[panel-5],shade=color.getZ(i);
+    for(let k=0;k<3;k++)rgb[3*i+k]=shade*(tint?.[k]??1);
   }
   g.setAttribute('color',new T.BufferAttribute(rgb,3));
 }
@@ -660,17 +649,26 @@ export async function apply(ctx){
   // a soft fabric return. The back ends flush with the seat at the south end and stops
   // short of it at the north end, where the seat runs on with a rounded end. Smooth
   // ivory cotton-linen instead of bouclé; only knife-edge throw pillows are loose.
-  // The upholstery itself comes from sofa-lino.glb, finished by scripts/caida.py.
+  // The upholstery itself comes from sofa-lino.glb, built by scripts/sofa_lino.py.
   const removed=ctx.removeExported({material:'linen',region:'salon',box:[[5.2,0,-8.4],[8.4,1.2,-4.7]]});
   const linen=await tejido(ctx,new T.MeshPhysicalMaterial({color:P.SOFA_WEAVE.color,vertexColors:true,
-    sheen:.42,sheenColor:'#f0e2d2',sheenRoughness:.76,roughness:.93,side:T.DoubleSide}),'tapiz',1,{strength:.88,relief:.57});
+    sheen:.42,sheenColor:'#f0e2d2',sheenRoughness:.76,roughness:.93,side:T.DoubleSide}),'tapiz',1,{strength:1.04,relief:.68});
   linen.defines={...linen.defines,SOFA_LINEN:1};
+  // The unrolled boxing has negative V, ending at the folded seam.
+  // A line of 4 mm lockstitches fades before it becomes subpixel.
+  const linenWeave=linen.onBeforeCompile,cacheKey=linen.customProgramCacheKey.bind(linen);
+  linen.onBeforeCompile=function(shader,renderer){
+    linenWeave.call(this,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 clothMM=vMapUv*250.;
+      float pixel=max(fwidth(clothMM.y),.04);
+      float thread=1.-smoothstep(.15,.43+pixel*.5,abs(clothMM.y+6.));
+      float stitch=smoothstep(.03,.20,abs(fract(clothMM.x*.25)-.5));
+      diffuseColor.rgb*=1.-.26*thread*stitch*(1.-smoothstep(.45,1.8,pixel));`);
+  };
+  linen.customProgramCacheKey=()=>cacheKey()+'|linen-stitch';
   const {BX,FX,NZ,SZ,CX,CZ,PL,PI}=P.SOFA;
-  // Ronda 9: blocks and pillows simulated as sewn cloth in Blender (scripts/sofa_blender.py),
-  // already in world metres; fabric UVs in metres from the unsimulated cloth. COLOR_0 is
-  // only a smooth contact term (plinth, back, next block); no baked occlusion (it read
-  // as grey stains): the contact-occlusion pass and the probes do the rest.
-  // The glb's first mesh, out of its scene, COLOR_0 to grey, in the linen, in a Group (datos/salon.json glb-sofa).
   const sofaGroup=await construir(OBJ['glb-sofa'],{THREE:T,mats:{'local:sofa':linen},loadModel:ctx.loadModel});
   tailored(T,sofaGroup.children[0]);
   group.add(sofaGroup);

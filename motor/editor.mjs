@@ -38,8 +38,8 @@
 //   puede editar: el panel lo dice. Un dato construido varias veces (p. ej. el zócalo de cada cama) admite
 //   material, no posición.
 import * as THREE from '../assets/three.module.js';
-import CASA from '../datos/casa.json?v=a93ca4223d' with {type:'json'};
-import SALON from '../datos/salon.json?v=bdfeb7609f' with {type:'json'};
+import CASA from '../datos/casa.json?v=3babedfb0f' with {type:'json'};
+import SALON from '../datos/salon.json?v=28fc5a30f6' with {type:'json'};
 import COMEDOR from '../datos/salon-comedor.json?v=dd6b2cc5ea' with {type:'json'};
 import SUITE from '../datos/suite.json?v=2bb47f579f' with {type:'json'};
 import BANO from '../datos/suite-bano.json?v=119c3c1a79' with {type:'json'};
@@ -49,7 +49,7 @@ import JUEGOS from '../datos/estudio-juegos.json?v=327a141844' with {type:'json'
 import NINAS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
 import COCINA from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};
 import INSTALACIONES from '../datos/instalaciones.json?v=98d27a0500' with {type:'json'};
-import VARIANTES from '../datos/variantes.json?v=816a45bef3' with {type:'json'};
+import VARIANTES from '../datos/variantes.json?v=ade62b168b' with {type:'json'};
 
 const ARCHIVOS={casa:CASA,salon:SALON,'salon-comedor':COMEDOR,suite:SUITE,'suite-bano':BANO,
   'suite-vestidor':VESTIDOR,estudio:ESTUDIO,'estudio-juegos':JUEGOS,ninas:NINAS,

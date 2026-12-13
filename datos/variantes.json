@@ -1,24 +1,18 @@
 {
  "version":1,
  "almacen":"parque-atardecer",
- "ordenAlmacen":["noche","luces","pantallaCompleta","altura","tiempoReal"],
+ "ordenAlmacen":["luces","pantallaCompleta","altura"],
  "menu":"#menu .settings",
- "ordenMenu":["noche","luces","tiempoReal","pantallaCompleta","altura"],
+ "ordenMenu":["luces","pantallaCompleta","altura"],
  "nota":"url: parámetros que dan esa variante hoy (app.js); otros parámetros: start=kitchen (punto de partida)",
  "grupos":[
-  {"id":"tiempoReal","etiqueta":"Luz en tiempo real","control":"checkbox","elemento":"tiempoReal","ajuste":"tiempoReal","url":"tiempoReal","defecto":false,"menu":true,"parametros":{"hora":"HH:MM (por defecto la hora actual)","mes":"1..12 (día 15, hora de Valencia; por defecto este mes)"},"urlOtro":true,"detalle":"toda la casa"},
-  {"id":"noche","etiqueta":"Noche","control":"checkbox","elemento":"night","ajuste":"night","url":"noche","defecto":false,"menu":true,"tecla":"N","nota":"?noche sin valor = 1","urlOtro":true},
-  {"id":"luces","etiqueta":"Luces encendidas","control":"checkbox","elemento":"lamps","ajuste":"lamps","url":"luces","defecto":true,"menu":true,"tecla":"L","nota":"solo de día (requiere) y si hay bake sin luces (lightmap.data.dayOff, en app.js); de noche, todas encendidas","urlOtro":true,"oculto":true,"requiere":{"noche":false}},
+  {"id":"luces","etiqueta":"Luces encendidas","control":"checkbox","elemento":"lamps","ajuste":"lamps","url":"luces","defecto":true,"menu":true,"tecla":"L","nota":"Requiere el mapa sin lámparas (lightmap.data.dayOff).","urlOtro":true,"oculto":true},
   {"id":"altura","etiqueta":"Altura de vista","control":"select","elemento":"eye","ajuste":"eye","url":"altura","defecto":1.69,"menu":true,"urlNumero":100,"normalizar":"defecto"},
   {"id":"pantallaCompleta","etiqueta":"Pantalla completa","control":"checkbox","elemento":"fullscreen","ajuste":"fullscreen","url":null,"defecto":false,"menu":true,"tecla":"F","marcado":false},
   {"id":"recibidor","etiqueta":"Recibidor","control":null,"elemento":null,"ajuste":null,"url":null,"defecto":"cal","menu":false,"nota":"siempre en cal desde el 19/11/2026 (sin casilla ni parámetro); «roble» es el plano"},
   {"id":"edicion","etiqueta":"Edición","control":"select","url":"edicion","defecto":"","menu":false}
  ],
  "variantes":[
-  {"grupo":"tiempoReal","id":"tiempoReal-no","valor":false,"etiqueta":"Luz en tiempo real (no)","url":{"tiempoReal":"0"},"overrides":[]},
-  {"grupo":"tiempoReal","id":"tiempoReal-si","valor":true,"etiqueta":"Luz en tiempo real","url":{"tiempoReal":"1"},"overrides":[{"op":"set","target":"estado.luz.tiempoReal","value":true}]},
-  {"grupo":"noche","id":"noche-no","valor":false,"etiqueta":"Noche (no)","url":{"noche":"0"},"overrides":[]},
-  {"grupo":"noche","id":"noche-si","valor":true,"etiqueta":"Noche","url":{"noche":"1"},"overrides":[{"op":"set","target":"estado.luz.noche","value":true}]},
   {"grupo":"luces","id":"luces-si","valor":true,"etiqueta":"Luces encendidas","url":{"luces":"1"},"overrides":[]},
   {"grupo":"luces","id":"luces-no","valor":false,"etiqueta":"Luces apagadas","url":{"luces":"0"},"overrides":[{"op":"set","target":"estado.luz.lamparas","value":false}]},
   {"grupo":"altura","id":"altura-169","valor":1.69,"etiqueta":"Adulto · 1,80 m","url":{"altura":"180"},"overrides":[]},

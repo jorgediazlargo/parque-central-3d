@@ -2,7 +2,7 @@ import {accessories} from './accesorios.mjs?v=f964ea8d66';
 // Final detailing of loose objects and mixers. Called after styling() to leave
 // both the salon vertex bake and the original lightmapped ornaments intact.
 import {runningWater} from './agua.mjs?v=0606e206a6';
-import {makeContext} from './rooms.mjs?v=4074d43fb3';
+import {makeContext} from './rooms.mjs?v=fa8f816792';
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
 
 function replace(mesh,g){

@@ -1,5 +1,5 @@
 import {Lens} from './optica.mjs?v=aa76140f22';
-import {air,solar} from './sol.mjs?v=dba9f56aa2';
+import {solar} from './sol.mjs?v=185811a9af';
 import * as THREE from './assets/three.module.js';
 
 // HDR post-processing after one multisampled scene render:
@@ -50,8 +50,7 @@ export class Post{
       vec3 viewPos(vec2 uv){vec2 ds=vec2(textureSize(depthTex,0));uv=(floor(uv*ds)+.5)/ds;float d=texture2D(depthTex,uv).r;vec4 v=projInv*vec4(uv*2.0-1.0,d*2.0-1.0,1.0);return v.xyz/v.w;}`;
     // SAO: 16 samples on a rotated spiral within aoRadius metres; normal from depth.
     // Output r = visibility (1 = open), g = view depth (for the bilateral blur).
-    this.aoMat=mat(`${air}
-${viewPos}uniform vec2 texel,projScale;uniform float radius,bias,intensity,samplePhase;varying vec2 vUv;
+    this.aoMat=mat(`${viewPos}uniform vec2 texel,projScale;uniform float radius,bias,intensity,samplePhase;varying vec2 vUv;
       void main(){
         float d=texture2D(depthTex,vUv).r;
         if(d>=1.0){gl_FragColor=vec4(1.0,1e4,0.0,1.0);return;}
@@ -60,7 +59,7 @@ ${viewPos}uniform vec2 texel,projScale;uniform float radius,bias,intensity,sampl
         // flat walls. The park has its own contact and directional shadows.
         float contact=1.-smoothstep(20.,48.,-p.z);
         float noise=fract(samplePhase+52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-        if(contact<=0.){gl_FragColor=vec4(1.,-p.z,shaft(p,noise),1.);return;}
+        if(contact<=0.){gl_FragColor=vec4(1.,-p.z,0.,1.);return;}
         vec3 px=viewPos(vUv+vec2(texel.x,0.0)),nx=viewPos(vUv-vec2(texel.x,0.0));
         vec3 py=viewPos(vUv+vec2(0.0,texel.y)),ny=viewPos(vUv-vec2(0.0,texel.y));
         vec3 dx=abs(px.z-p.z)<abs(nx.z-p.z)?px-p:p-nx,dy=abs(py.z-p.z)<abs(ny.z-p.z)?py-p:p-ny;
@@ -75,8 +74,8 @@ ${viewPos}uniform vec2 texel,projScale;uniform float radius,bias,intensity,sampl
           float f=1./(1.+vv*3.4/(radius*radius)); f*=1.-smoothstep(.65,2.1,vv/(radius*radius));
           occ+=f*max(dot(v,n)/sqrt(vv+3.6e-5)-bias,0.0);
         }
-        gl_FragColor=vec4(exp2(-occ/16.0*intensity*1.72*contact),-p.z,shaft(p,noise),1.0);
-      }`,{depthTex:{value:null},projInv:{value:new THREE.Matrix4()},sunVP:{value:new THREE.Matrix4()},eyeToWorld:{value:new THREE.Matrix4()},sunDepth:{value:null},haze:{value:0},samplePhase:solar.samplePhase,shadeDrawn:solar.shadeDrawn,texel:{value:new THREE.Vector2()},projScale:{value:new THREE.Vector2()},radius:{value:aoRadius},bias:{value:aoBias},intensity:{value:aoIntensity}});
+        gl_FragColor=vec4(exp2(-occ/16.0*intensity*1.72*contact),-p.z,0.,1.0);
+      }`,{depthTex:{value:null},projInv:{value:new THREE.Matrix4()},samplePhase:solar.samplePhase,texel:{value:new THREE.Vector2()},projScale:{value:new THREE.Vector2()},radius:{value:aoRadius},bias:{value:aoBias},intensity:{value:aoIntensity}});
     this.aoBlur=mat(`uniform sampler2D src;uniform vec2 dir;varying vec2 vUv;
       void main(){
         vec3 c=texture2D(src,vUv).rgb;float sum=c.r,w=1.0,light=c.b;
@@ -256,16 +255,13 @@ ${viewPos}uniform vec2 texel,projScale;uniform float radius,bias,intensity,sampl
     const {sceneRT,history,aoRT,mips}=moving?this.motion:this.full;
     this.final.uniforms.resolution.value.set(sceneRT.width,sceneRT.height);
     solar.samplePhase.value=this.lens.begin(sceneRT.width,sceneRT.height,
-      this.first||r.shadowMap.needsUpdate||this.lastHaze!==s.haze,s.ao&&s.optics!==false,solar.shadeDrawn.value);
-    this.lastHaze=s.haze;
+      this.first||r.shadowMap.needsUpdate,s.ao&&s.optics!==false,solar.shadeDrawn.value);
     r.setRenderTarget(sceneRT);r.render(this.scene,this.camera);
     const src=history.texture,ao=s.ao;
     // Contact occlusion (half resolution), unless the quality level turned it off.
     const [aoA,aoB]=aoRT;
     if(ao>0){
       const ao=this.aoMat.uniforms,P=this.camera.projectionMatrix.elements;
-      ao.sunVP.value.copy(this.sun.shadow.matrix);ao.sunDepth.value=this.sun.shadow.map?.texture||this.noAO;
-      ao.eyeToWorld.value.copy(this.camera.matrixWorld);ao.haze.value=s.haze||0;
       ao.depthTex.value=sceneRT.depthTexture;ao.projInv.value.copy(this.camera.projectionMatrixInverse);
       ao.texel.value.set(1/aoA.width,1/aoA.height);ao.projScale.value.set(P[0]*.5,P[5]*.5);ao.radius.value=s.aoRadius;ao.bias.value=s.aoBias;ao.intensity.value=s.aoIntensity;
       this.pass(this.aoMat,aoA);

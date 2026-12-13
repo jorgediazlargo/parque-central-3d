@@ -1,0 +1,112 @@
+.studying h1,.studying .kicker{display:none}
+#estudioSol{
+  --gold:#ffda9d;--muted:#d0c6b9;--line:#fff2;--top:clamp(86px,12vh,130px);
+  position:absolute;top:var(--top);right:var(--pad);width:min(394px,94vw);
+  max-height:calc(100dvh - var(--top) - var(--bottom) - 70px);
+  padding:0 20px 14px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+  background:linear-gradient(155deg,#362f27f5,#201d1af5 65%);backdrop-filter:blur(24px);
+  border:1px solid #fff3;border-radius:22px;box-shadow:0 12px 48px #18141a30;
+  font-size:13px;font-variant-numeric:tabular-nums;color-scheme:dark;scroll-padding-block:60px 10px
+}
+#estudioSol :focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+#estudioSol button:disabled{opacity:.35;cursor:default}
+#estudioSol :is(small,p){display:block;font-size:12px;color:var(--muted);line-height:1.45}
+#estudioSol :is(input,summary,select){cursor:pointer;accent-color:var(--gold)}
+#estudioSol a,#seasonReset{color:var(--gold);text-decoration:underline;text-underline-offset:3px}
+#estudioSol :is(select,input[type=date]){background:#ffffff0c;color:inherit;border:1px solid var(--line);border-radius:8px;font:inherit;padding:7px;max-width:62%}
+#estudioSol option{color:#fff;background:#352e27}
+.solarHead,.solarDate,.sunRead,.monthNav,.scaleMarks,#seasonResults button,#estudioSol label,#estudioSol summary{display:flex;align-items:center;justify-content:space-between}
+.solarHead{gap:7px;padding:13px 0;margin-right:-6px}
+.solarHead h2{margin:0 auto 0 0;font-size:27px}
+#seasonNow{color:var(--gold);border:1px solid #ffda9d66;padding:0 13px;border-radius:22px;gap:6px;min-height:36px}
+#seasonNow svg,#calendarToggle svg:first-child{width:17px;height:17px}
+#seasonClose,.solarDate>button:not(#calendarToggle),.monthNav button{border-radius:50%;width:38px;height:38px;flex:none}
+#seasonClose{color:var(--muted)}
+.seasons{display:flex;gap:2px;background:#120d094f;padding:3px;border-radius:24px}
+.seasons button{font-size:12px;min-height:34px;padding:0 5px;border-radius:20px;flex:1}
+.seasons [aria-pressed=true],#solarDays [aria-pressed=true]{color:#302418;background:#ffdfae;font-weight:500}
+.solarDate{margin:9px 0 0;border-bottom:1px solid var(--line);padding-bottom:8px}
+#calendarToggle{border-radius:10px;font-size:14px;min-height:40px;flex:1;gap:8px}
+#calendarToggle svg,.sunRead svg{color:var(--gold)}
+#calendarToggle[aria-expanded=true] .down{transform:rotate(180deg)}
+.solarDate:has([aria-expanded=true]) :is(#prevDay,#nextDay){display:none}
+.sunRead{padding:12px 0 0;text-align:center}
+.sunRead button{flex-direction:column;gap:2px;color:var(--muted);font-size:12px;width:25%;padding:5px 0;border-radius:10px}
+.sunRead b{font-size:14px;font-weight:500;color:#fffaf0}
+#seasonClock{display:block;font:48px/1.05 Georgia,serif;letter-spacing:-1.6px}
+.timeControls{display:flex;align-items:flex-start;gap:4px;margin:0 -6px}
+.timeControls button{width:36px;height:38px;border-radius:50%;font-size:20px}
+.solarScale{position:relative;flex:1;min-width:0}
+#seasonBar{position:absolute;inset:16px 9px auto;height:6px;border-radius:6px;background:linear-gradient(90deg,#626683,#9999b5 var(--rise),#ffad6e var(--rise),#fff1c8 55%,#ffa474 var(--set),#8788aa var(--set),#595c7b)}
+#seasonBar i{position:absolute;height:3px;background:var(--gold);top:10px;border-radius:2px}
+#seasonTime{display:block;position:relative;appearance:none;background:transparent;margin:0;height:38px;width:100%}
+#seasonTime::-webkit-slider-thumb{appearance:none;width:18px;height:18px;border:3px solid white;border-radius:50%;background:#c88a44;box-shadow:0 1px 5px #0008}
+#seasonTime::-moz-range-thumb{width:12px;height:12px;border:3px solid white;border-radius:50%;background:#c88a44;box-shadow:0 1px 5px #0008}
+.scaleMarks{color:var(--muted);font-size:11px;margin-top:-3px}
+#nightLamps{color:var(--gold);text-decoration:underline;text-underline-offset:3px;padding:4px}
+.solarReport{color:#f5e4ce;text-align:center;padding:11px 0 14px;line-height:1.35}
+#seasonStatus.lit,#seasonResults .lit b{color:var(--gold)}
+#estudioSol details{border-top:1px solid var(--line)}
+#estudioSol summary{min-height:41px;list-style:none;font-weight:500;gap:5px}
+#estudioSol summary::-webkit-details-marker{display:none}
+#estudioSol summary:after{content:'';flex:none;width:7px;height:7px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 5px 4px auto}
+#estudioSol details[open] summary:after{transform:rotate(225deg);margin-bottom:-4px}
+#seasonResults{padding-bottom:6px}
+#seasonResults button{width:100%;border-radius:7px;min-height:31px;text-align:left;gap:6px;font-size:12px}
+#seasonResults b{font-weight:400;color:var(--muted);text-align:right;text-wrap:balance}
+#seasonResults span{flex:none}
+#seasonResults span:before,#monthSummary.hasSun:before{display:inline-block;content:'';border-radius:50%;width:6px;height:6px;background:#fff3;margin:0 8px 1px 1px}
+#seasonResults .lit span:before,#monthSummary.hasSun:before{background:#ffbf78;box-shadow:0 0 8px #fbc58377}
+#estudioSol label{margin:8px 0 12px;gap:6px}
+#noRoof{margin-top:5px}
+#seasonReset{min-height:38px}
+#rayPlan svg{width:100%;height:auto;fill:revert;stroke:none;background:#191918;border-radius:10px;margin-bottom:8px}
+#rayDetail small{margin-bottom:14px}
+#estudioSol #seasonPosition{margin-bottom:12px}
+.monthNav{margin:6px 0;gap:7px}
+#estudioSol #solarMonth{margin-left:auto;background:none;border:0;font-size:16px}
+#solarYear{margin-right:auto;font-size:15px}
+.weekdays,#solarDays{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.weekdays{text-align:center;font-size:11px;color:var(--muted);margin:10px 0}
+#solarDays button{height:40px;position:relative;border-radius:12px;font-size:14px}
+#solarDays [aria-current=date]{box-shadow:inset 0 0 0 1px var(--gold)}
+#solarDays .sunDay:after{content:'';position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:#ffbf78}
+#solarDays [aria-pressed=true]:after{background:#784919}
+#monthSummary{text-align:center;padding:12px 0;border-bottom:1px solid var(--line)}
+@media(hover:hover){
+  #estudioSol button:enabled:not([aria-pressed=true]):hover{background-color:#ffffff12}
+  #estudioSol summary:hover{color:var(--gold)}
+}
+@media(max-width:850px){
+  #estudioSol{--top:80px;right:3vw;padding-inline:15px;max-height:calc(100dvh - var(--top) - var(--bottom) - 136px)}
+}
+@media(max-width:375px){
+  #estudioSol{padding-inline:11px}
+  .solarHead h2{font-size:22px}
+  #seasonNow{padding:0 8px}
+  .seasons button{font-size:11px;padding:0 3px}
+  #calendarToggle{font-size:12px;gap:5px}
+  #seasonClock{font-size:40px}
+  #seasonResults b{max-width:48%}
+}
+@media(max-height:700px){
+  .studying .hero,.studying .tour{display:none}
+  #estudioSol{max-height:calc(100dvh - var(--top) - 12px)}
+}
+@media(pointer:coarse){
+  #seasonResults button,.seasons button,#seasonNow,#solarDays button{min-height:40px}
+}
+
+@media(max-width:600px){
+  .studying .hero,.studying .tour{display:none}
+  #estudioSol{
+    --gap:max(10px,env(safe-area-inset-bottom));top:auto;bottom:var(--gap);
+    max-height:min(65dvh,calc(100dvh - var(--top) - var(--gap)));padding-bottom:6px
+  }
+  #estudioSol:has(#solarCalendar:not([hidden])){max-height:calc(100dvh - var(--top) - var(--gap))}
+  .solarHead{padding:9px 0}
+  .solarDate{margin-top:5px;padding-bottom:5px}
+  .sunRead{padding-top:6px}
+  #estudioSol summary{min-height:42px}
+  .solarReport{padding:8px 0 11px}
+}

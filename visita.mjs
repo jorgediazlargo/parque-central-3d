@@ -49,7 +49,7 @@ export function startIndex(name){
 }
 const $=id=>document.getElementById(id);
 const number=n=>String(n).padStart(2,'0');
-export function menu({data,go,mode,setMode}){
+export function menu({data,go}){
   let current=0,detail=false;
   function setDetail(value){
     detail=value;
@@ -104,15 +104,6 @@ export function menu({data,go,mode,setMode}){
     });
   });
   document.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>$(b.dataset.show).showModal());
-  const labels={tarde:'Atardecer',dia:'Día',noche:'Noche',hora:'Estudio solar'};
-  function sync(){
-    const m=mode();$('light').querySelector('span').textContent=labels[m];
-    $('light').firstElementChild.innerHTML=m==='noche'?'<path d="M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z"/>':
-      m==='tarde'?'<path d="M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 3v3M4 7l2 2m12 0 2-2M2 12l1.5.5m17 0L22 12"/>':
-      '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>';
-    document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(m===b.dataset.mode)));
-  }
-  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{$('lighting').close();setMode(b.dataset.mode);sync();});
   document.querySelectorAll('[data-show],#next,#prev,#closeups').forEach(b=>b.disabled=false);
   document.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.target.matches?.('input,select,textarea')||
@@ -120,8 +111,7 @@ export function menu({data,go,mode,setMode}){
     if(e.code==='ArrowRight')choose(current+1,detail);
     if(e.code==='ArrowLeft')choose(current-1,detail);
   });
-  sync();
-  return {choose,sync,position:(x,z)=>{
+  return {choose,position:(x,z)=>{
     setDetail(false);
     const i=views.findIndex(([label])=>label===$('room').textContent);
     current=i>=0?i:views.reduce((best,_,j)=>Math.hypot(x-views[j][1],z-views[j][2])<Math.hypot(x-views[best][1],z-views[best][2])?j:best,0);

@@ -1,5 +1,5 @@
 import {alloyShader} from './acabados.mjs?v=42b27ab1ee';
-import {bouncePars,bounceLight,diskFilter} from './sol.mjs?v=dba9f56aa2';
+import {bouncePars,diskFilter} from './sol.mjs?v=185811a9af';
 import * as THREE from './assets/three.module.js';
 
 // Shared lighting for every surface of the house, baked or not.
@@ -333,7 +333,7 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={
   }
   fs=fs.replace('#include <common>','#include <common>\n'+bouncePars)
     .replace(/(reflectedLight\.direct(?:Diffuse|Specular)\*=)1\.0-(inside|lpCover);/g,'$1mix(1.0-$2,1.0,max(golden,seasonSun));')
-    .replace('#include <lights_fragment_end>',bounceLight+`
+    .replace('#include <lights_fragment_end>',`
       // Only indirect room light is scaled. The actual sun and its shadows
       // are evaluated separately, and the sky still reaches an unlit room.
       vec3 zone=lpWorld+.085*lpNormalW;

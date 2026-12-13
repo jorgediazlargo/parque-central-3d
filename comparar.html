@@ -27,7 +27,7 @@ function show(i){
   before.src='./antes/'+scene+'.webp';after.src='./antes/'+scene+'Nuevo.webp';
   const start={Sofa:'salon',Trasera:'salon',Armarios:'vestidor',Camisa:'vestidor',Ducha:'bano',Inodoro:'bano'};
   document.querySelector('a').href='./?v=5&start='+(start[scene]||scene.toLowerCase());
-  if(scene==='Terraza')document.querySelector('a').href='./?start=parque&sol=0&noche=0&tiempoReal=0';
+  if(scene==='Terraza')document.querySelector('a').href='./?start=parque';
   document.querySelector('#credit').hidden=scene!=='Terraza';
   buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
 }

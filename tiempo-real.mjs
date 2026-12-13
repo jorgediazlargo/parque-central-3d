@@ -1,4 +1,4 @@
-// Luz en tiempo real (?tiempoReal=1). Desktop caches separate sky and fixture irradiance
+// Luz estacional. Desktop caches separate sky and fixture irradiance
 // in a surface atlas and a volume. Phones shade per pixel with two sets of bounce probes.
 // Date, time and orientation scale the sky without restarting either solver.
 // A direct link may reuse the initial field from scripts/precalcular-luz.mjs.
@@ -10,7 +10,7 @@
 //   0.8 MB). Glass, sheers and LEDs stay out of it; LEDs go to an emission volume (14 cm, 1.6 MB). The build is sliced over frames (the tour keeps
 //   running). Door leaves are voxelized apart: when one stops moving only its region of the field
 //   is redone (≈ 30 ms), so a closed door blocks the light and the probes and an open one lets
-//   them through. Reopening the solar study rebuilds the field for the current doors.
+//   them through.
 // - Rooms: data.rooms boxes plus the entrance and the bedrooms' hall, grouped in light zones
 //   (rooms open to each other share one: day zone, suite...). A fixture or window lights only
 //   pixels of its own zone (no light through walls without tracing every lamp). The live light
@@ -34,7 +34,7 @@
 // With the option off nothing here is loaded and no shader changes (liveHooks.on false, no
 // LIVE_LIGHT define): the tour is the baked one, pixel for pixel.
 import * as THREE from './assets/three.module.js';
-import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=6de65fd2a3';
+import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=85263e3ed0';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -620,7 +620,7 @@ void main(){
 }`;
 
 // ---------------------------------------------------------------- the sun over Valencia
-import {sunAt,daylight,bearing} from './soleamiento.mjs?v=9f0661e338';
+import {sunAt,daylight,bearing} from './soleamiento.mjs?v=1f02e64c4b';
 export {sunAt,daylight};
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 const mix3=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
@@ -741,7 +741,7 @@ function fieldKey(scene){
 export async function preloadField(){
   if(!globalThis.DecompressionStream)return null;
   try{
-    const r=await fetch('./assets/solar-inicial.bin.gz?v=eb0c12c617');
+    const r=await fetch('./assets/solar-inicial.bin.gz?v=0498b12d13');
     if(!r.ok)return null;
     const buffer=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     let offset=0;
@@ -1258,7 +1258,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   // not modelled live).
   const state={month:new Date().getMonth()+1,minutes:13*60,night:false,lamps:true,calib:1.25,lampGain:1.35};
   function applySky(){
-    const sun=sunAt(state.month,state.minutes,state.day,state.orientation),sky=state.night?{scale:0,color:DAY}:skyFor(sun.alt,sun.az,state.orientation);
+    const sun=sunAt(state.month,state.minutes,state.day,state.orientation,state.year),sky=state.night?{scale:0,color:DAY}:skyFor(sun.alt,sun.az,state.orientation);
     const hadLamps=uniforms.liveLamps.value>0;
     uniforms.liveSky.value.set(...sky.color.map(c=>finite(c*sky.scale*SKY*state.calib)));
     uniforms.liveLamps.value=state.night||state.lamps?state.lampGain:0;uniforms.liveSheer.value=state.night?1:Math.max(.03,finite(sky.scale,10));

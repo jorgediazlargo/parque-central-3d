@@ -1,6 +1,6 @@
-import {solar} from './sol.mjs?v=dba9f56aa2';
+import {solar} from './sol.mjs?v=185811a9af';
 import * as T from './assets/three.module.js';
-import {wings,attic,balconies} from './soleamiento.mjs?v=9f0661e338';
+import {wings,attic,balconies} from './soleamiento.mjs?v=1f02e64c4b';
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
 
 // Urban massing from the inset at floor 13. Fenestration is illustrative.

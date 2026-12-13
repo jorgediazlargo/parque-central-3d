@@ -2,7 +2,7 @@ import {lavadero} from './lavadero.mjs?v=65130d6e7b';
 import {potFootprint} from './olivo.mjs?v=3acefffeba';
 import {installCulling} from './descarte.mjs?v=add71eec42';
 import {parkShadows} from './parc-shadow.mjs?v=67f0efc45a';
-import {parc} from './parc.mjs?v=27d183bc30';
+import {parc} from './parc.mjs?v=c910e0909f';
 import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
 import {crearVentanas} from './ventanas.mjs?v=18e80eee1b';
 import {vida,portOpenings} from './vida.mjs?v=30beb6061a';
@@ -12,31 +12,31 @@ import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=23f026151f';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=a0ef53849c';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=528782989a';
-import {seasons,bearing,clock} from './soleamiento.mjs?v=9f0661e338';
-import {entorno} from './entorno.mjs?v=92999b29f3';
-import {initSolar} from './panel-sol.mjs?v=d632bdf3f5';
+import {detallesObjetos} from './detalles-objetos.mjs?v=04e8b33e7b';
+import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
+import {entorno} from './entorno.mjs?v=58837d4afe';
+import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
 import {styling} from './styling.mjs?v=ae570abd1e';
-import {previewYaw,menu,startIndex} from './visita.mjs?v=296428a3e4';
-import {solar, atmosphere, motes, sunCamera, prepareCasters, indirect} from './sol.mjs?v=dba9f56aa2';
+import {previewYaw,menu,startIndex} from './visita.mjs?v=b8dc81e283';
+import {solar, atmosphere, sunCamera, prepareCasters} from './sol.mjs?v=185811a9af';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=6de65fd2a3';
-import {Post} from './post.mjs?v=34bc1d10ce';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=85263e3ed0';
+import {Post} from './post.mjs?v=6df9c13f93';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=89c4eac090';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=fac4d808bd';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=014b392987';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=c1eb7eeb98';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=4074d43fb3';
+import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=fa8f816792';
 import {loadImageTexture,imagesReady} from './images.mjs?v=db405bdb4b';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=90ec2c566f';
 import {createVitrinas} from './vitrinas.mjs?v=ded16fb544';
 import {createMirrors} from './mirrors.mjs?v=802aa62062';
-import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=3db492119b';
+import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=4e4108cf87';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
 import {crearVariantes} from './motor/variantes.mjs?v=a7e4063ffd';
 
@@ -57,28 +57,24 @@ let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
 // Las preferencias solo afectan a la visita y la iluminación.
 // Respect reduced motion for head bob. The audio control also covers the exterior and shutter motors.
-const variants=crearVariantes(await fetch('./datos/variantes.json?v=816a45bef3').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
+const variants=crearVariantes(await fetch('./datos/variantes.json?v=ade62b168b').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
 const settings=variants.ajustes;
 try{settings.sound=JSON.parse(localStorage.getItem('parque-atardecer')||'{}').sound!==false;}catch{}
 $('ambience').checked=settings.sound;
 $('ambience').onchange=()=>{settings.sound=$('ambience').checked;variants.guardar();if(!settings.sound)ventanas?.mute();};
-let warm=new URLSearchParams(location.search).get('sol')!=='0';
 eye=settings.eye;
 const seasonKey=new URLSearchParams(location.search).get('estacion');
 const initialSeason=Object.hasOwn(seasons,seasonKey)?seasons[seasonKey]:null;
-const liveClock={month:new Date().getMonth()+1,day:15,minutes:new Date().getHours()*60+new Date().getMinutes(),orientation:bearing,mode:'attic'};
+const [month,day,minutes]=initialSeason??seasons.verano;
+const liveClock={year:2026,month,day,minutes,orientation:bearing,mode:'attic'};
+if(seasonKey==='ahora')Object.assign(liveClock,valenciaNow());
 let solarPanel,wing;
-if(initialSeason){
-  [liveClock.month,liveClock.day,liveClock.minutes]=initialSeason;
-  settings.night=false;settings.tiempoReal=true;
-}
 {const q=new URLSearchParams(location.search),h=q.get('hora')?.match(/^(\d{1,2}):?(\d{2})?$/),m=+q.get('mes');
-  if(h)liveClock.minutes=+h[1]*60+(+h[2]||0);
+  if(h&&+h[1]<24&&+(h[2]||0)<60)liveClock.minutes=+h[1]*60+(+h[2]||0);
   if(Number.isInteger(m)&&m>=1&&m<=12){liveClock.month=m;liveClock.day=15}}
-variants.conectar({noche:()=>setLight(),luces:()=>setLight(),tiempoReal:on=>setLiveLight(on),pantallaCompleta:on=>{if(!on)screenMode.exit();},
+variants.conectar({luces:()=>setLight(),pantallaCompleta:on=>{if(!on)screenMode.exit();},
   altura:h=>{eye=h;if(camera)camera.position.y=eye;$('eyeMeta').textContent=eyeMeta();}});
 $('eyeMeta').textContent=eyeMeta();
-if(initialSeason){$('night').checked=false;$('tiempoReal').checked=true;}
 function eyeMeta(){return 'Ojos a '+eye.toFixed(2).replace('.',',')+' m';}
 // Pantalla completa: Entrar fills the screen with the whole page (menu and prompts stay on
 // top) when the option is on, and F switches it while walking. Walking full screen hides the
@@ -102,8 +98,8 @@ for(const type of ['fullscreenchange','webkitfullscreenchange'])document.addEven
   // Switching screens can drop the capture (or it was refused): full screen lets it back without a click.
   if(playing&&!mobile&&!document.pointerLockElement)Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{});
 });
-$('night').disabled=$('lamps').disabled=$('tiempoReal').disabled=true;  // until the house is lit (load)
-// Luces encendidas: by day only (at night they are all on), once there is a bake without them.
+$('lamps').disabled=true;  // until the house is lit (load)
+// The lamp switch is available once the unlit bake has loaded.
 const syncLampsOption=()=>{$('lamps').closest('label').hidden=!variants.cumple('luces')||!lightmap?.data.dayOff;};syncLampsOption();
 function notice(text){$('notice').textContent=text;$('notice').classList.add('visible');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').classList.remove('visible'),2600);}
 
@@ -760,31 +756,26 @@ async function exterior(loading){
   dome.frustumCulled=false;dome.renderOrder=10;scene.add(dome);outdoor.dome=dome.material;outdoor.city={value:tex};outdoor.horizon=[tex,night];atmosphere(dome.material,outdoor.city);
   outdoorLight(timeOfDay.night);
 }
-// Base daylight, with optional solar study or artistic sunset. At night a faint cool moonlight
-// and sky, the backdrop graded for night. Indoors everything takes the bake or probes.
+// The seasonal renderer sets the sun direction and intensity before the first frame.
 function outdoorLight(night){
   const {sky,sun}=outdoor;terraceDay.value=night?0:1;solar.skyScale.value=night?0:1;
   composer.settings.maxExposure=2.6;composer.settings.shadowAdapt=0;
   sky.color.set(night?'#3a4866':'#e4ecf3');sky.groundColor.set(night?'#1a1712':'#8a7f70');sky.intensity=night?.22:1.9;
-  const sunset=warm&&!night&&!settings.tiempoReal;
-  outdoor.parkSun?.(sunset);solar.golden.value=sunset?1:0;solar.seasonSun.value=0;
-  sunCamera(sun,mobile);wing?.('attic',false,night);
-  sun.color.setRGB(1,.58,.29);sun.intensity=sunset?23.75:0;
+  solar.seasonSun.value=0;
+  sunCamera(sun,mobile);
+  sun.intensity=0;
   if(night){sun.color.set('#a9bde0');sun.intensity=.18;}
   renderer.shadowMap.needsUpdate=true;
   scene.background.set(night?'#06080f':'#c4d7de');
-  Object.assign(composer.settings,outdoor.post[night?1:0],{haze:sunset?1.5:0,bloom:sunset?.25:.14,base:sunset?.52:.5,saturation:sunset?1.08:1});
-  if(sunset)Object.assign(composer.settings,{key:.32,contrast:.62,vignette:.31,white:[1.035,1.016,.986]});
+  Object.assign(composer.settings,outdoor.post[night?1:0],{haze:0,bloom:.14,base:.5,saturation:1});
   tune();
   if(outdoor.dome){
-    outdoor.dome.color.setRGB(...(sunset?[9.5,7.3,5.25]:night?[1,1,1]:[3.4,3.4,3.4]));
+    outdoor.dome.color.setRGB(...(night?[1,1,1]:[3.4,3.4,3.4]));
     outdoor.city.value=outdoor.horizon[Number(night)];
     outdoor.dome.map=outdoor.skies[Number(night)];
   }
 }
-// The bake for the settings: night (every light on), day with the lights (as baked) or
-// the daylight alone (Luces encendidas unticked).
-const lightMode=()=>settings.night?'night':settings.lamps||!lightmap.data.dayOff?'day':'dayoff';
+const lightMode=()=>settings.lamps||!lightmap.data.dayOff?'day':'dayoff';
 // Unlit, the LED strips stop glowing and the curtain pockets stop washing the sheers.
 const pocketPower=[];
 function lampGlow(on){
@@ -793,47 +784,43 @@ function lampGlow(on){
   lighting.uniforms.pocketB.value.forEach((v,i)=>{pocketPower[i]??=v.y;v.y=on?pocketPower[i]:0;});
 }
 let timeSwitch=Promise.resolve();
-function setLight(){
-  visit?.sync();
+function setLight(mode=lightMode()){
   timeSwitch=timeSwitch.then(async()=>{
-    const mode=lightMode(),night=mode==='night';
     if(!ready||mode===lightmap.mode)return;
-    notice(night?'Encendiendo las luces…':night===timeOfDay.night?(mode==='day'?'Encendiendo las luces…':'Apagando las luces…'):'Amaneciendo…');
+    notice(mode==='dayoff'?'Apagando las luces…':'Encendiendo las luces…');
     await lightmap.setMode(mode);
     lampGlow(mode!=='dayoff');
-    if(night!==timeOfDay.night){
-      timeOfDay.night=night;outdoorLight(night);
-      await Promise.all([...timeOfDay.listeners].map(fn=>fn(night)));
-    }
     liveSky();
     if(live)liveRecapture();else reflections.capture(renderer,scene);
     renderer.shadowMap.needsUpdate=true;idle(reportShaderErrors);
-    notice(night?'Noche · todas las luces encendidas':mode==='day'?'Día':'Día · luces apagadas');
+    notice(mode==='dayoff'?'Luces apagadas':'Luces encendidas');
   }).catch(e=>{
     console.error(e);notice('No se ha podido cambiar la luz.');
-    variants.fijar('noche',timeOfDay.night);variants.fijar('luces',lightmap.mode!=='dayoff');
+    variants.fijar('luces',lightmap.mode!=='dayoff');
   }).finally(syncLampsOption);
   return timeSwitch;
 }
 
-// Luz en tiempo real (menu, tiempo-real.mjs): the salon, dining room and kitchen lit in the shader
-// every frame instead of the bake. Loaded on first use; off, every material is back on its
-// baked program. Its sky follows the Hora slider (sunrise to sunset of the month), Noche and
-// Luces encendidas (the house's own options) switch it to night and its fixtures on or off.
-let live=null,liveModule=null,liveLight=null;  // live: the controller while the option is on
-const liveUI={hour:$('rtHour'),text:$('rtHourText'),month:$('rtMonth')};
+// A single solar clock drives the scene and the seasonal panel.
+let live=null,liveModule=null;
 function liveSky(refreshPanel=true){
   if(!live)return;
-  const {sun,sky}=live.set({...liveClock,night:settings.night,lamps:settings.lamps});
+  // A dark sky changes the exterior independently of the user's lamp switch.
+  const {sun,sky}=live.set({...liveClock,night:lightmap.mode==='night',lamps:settings.lamps});
+  const night=sky.scale===0;
+  if(night!==timeOfDay.night){
+    timeOfDay.night=night;outdoorLight(night);
+    for(const fn of timeOfDay.listeners)fn(night);
+  }
   // Allow the eye to adapt when looking into an interior lit only by
   // reflected daylight. The metering curve stays unchanged in bright rooms.
-  composer.settings.maxExposure=settings.night?2.6:12;
-  composer.settings.shadowAdapt=settings.night?0:.32;
-  const direct=!settings.night&&sun.front;
+  composer.settings.maxExposure=timeOfDay.night?2.6:12;
+  composer.settings.shadowAdapt=timeOfDay.night?0:.32;
+  const direct=!timeOfDay.night&&sun.front;
   solar.seasonSun.value=direct?1:0;
-  wing(liveClock.mode,true,settings.night,sky.scale);
+  wing(liveClock.mode,true,timeOfDay.night,sky.scale);
   const light=outdoor.sun;
-  if(!settings.night){
+  if(!timeOfDay.night){
     const t=Math.max(0,Math.sin(sun.alt*Math.PI/180));
     light.position.copy(light.target.position).addScaledVector(new THREE.Vector3(...sun.dir),55);
     Object.assign(light.shadow.camera,{left:-11.6,right:11.6,bottom:-11.6,top:11.6,near:1,far:75});
@@ -845,17 +832,8 @@ function liveSky(refreshPanel=true){
     outdoor.dome.color.setRGB(...sky.color.map(c=>c*(.14+3.26*sky.scale)));
   }
   renderer.shadowMap.needsUpdate=true;
-  liveUI.text.textContent=settings.night?'Noche · luces interiores encendidas':
-    clock(liveClock.minutes)+' · '+liveClock.day+'/'+liveClock.month+' · altura '+sun.alt.toFixed(1)+'° · azimut '+sun.az.toFixed(1)+'°';
   if(refreshPanel&&solarPanel&&!$('estudioSol').hidden)solarPanel.refresh();
 }
-function syncLiveClock(){
-  if(!liveModule)return;
-  const {rise,set}=liveModule.daylight(liveClock.month,liveClock.day),a=rise-25,b=set+25;
-  liveClock.minutes=Math.min(b,Math.max(a,liveClock.minutes));
-  liveUI.hour.value=String(Math.round((liveClock.minutes-a)/(b-a)*1000));liveUI.month.value=String(liveClock.month);
-}
-liveUI.hour.oninput=()=>{if(!liveModule)return;const {rise,set}=liveModule.daylight(liveClock.month,liveClock.day),a=rise-25,b=set+25;liveClock.minutes=a+(b-a)*(+liveUI.hour.value/1000);liveSky();};
 // Do not photograph the previous lighting while a door or the slider is moving.
 let captureAfter=Infinity,liveDoors=0;
 const pendingRooms=new Set();
@@ -886,38 +864,13 @@ function refreshLiveReflections(time){
   }
   if(!pendingRooms.size)captureAfter=Infinity;
 }
-liveUI.month.onchange=()=>{liveClock.month=+liveUI.month.value;liveClock.day=15;syncLiveClock();liveSky();liveRecapture();};
-liveUI.hour.onchange=liveRecapture;
 async function enableLive(initial){
   scene.updateMatrixWorld(true);
-  liveModule??=await import('./tiempo-real.mjs?v=b963e9ec66');
-  if(liveLight){liveLight.wake?.();await liveLight.rebuild();}else liveLight=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile,refreshPicking,initial,mode:lightmap.mode});
-  live=liveLight;Object.assign(lighting.uniforms,live.uniforms);
-  live.quality(quality.index);syncLiveClock();liveSky();
+  live=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile,refreshPicking,initial,mode:lightmap.mode});
+  Object.assign(lighting.uniforms,live.uniforms);
+  live.quality(quality.index);liveSky();
   liveModule.setLiveDefine(scene,true);
   for(let i=0;i<8;i++)live.frame(camera.position);
-}
-function setLiveLight(on){
-  visit?.sync();
-  $('rtPanel').hidden=!on;
-  if(!on)solarPanel?.show(false);
-  timeSwitch=timeSwitch.then(async()=>{
-    if(!ready||!!live===on)return;
-    outdoorLight(timeOfDay.night);
-    notice(on?'Calculando la luz en tiempo real…':'Volviendo a la luz horneada…');
-    await new Promise(r=>setTimeout(r,30));
-    if(on){
-      await enableLive();
-    }else{
-      liveModule.setLiveDefine(scene,false);liveLight?.sleep?.();
-    }
-    await reflections.compile(renderer,scene,camera,composer.sceneRT);
-    if(on)liveRecapture();
-    else{live=null;captureAfter=Infinity;pendingRooms.clear();reflectedActive='';clearTimeout(liveDoors);reflections.capture(renderer,scene);}
-    idle(reportShaderErrors);
-    notice(on?'Luz en tiempo real en toda la casa':'Luz horneada');
-  }).catch(e=>{console.error(e);notice('No se ha podido cambiar la luz en tiempo real.');});
-  return timeSwitch;
 }
 // Link errors, reported as three would at first draw (renderer.debug.checkShaderErrors).
 const checkedPrograms=new Set();
@@ -1012,7 +965,7 @@ function frame(time){
     renderer.shadowMap.needsUpdate=true;composer.first=true;
   }
   const mediaChanged=cotidianos.step(dt);
-  for(const s of cotidianos.screens)s.wash.value=settings.night?.023:solar.golden.value?.11:.078;
+  for(const s of cotidianos.screens)s.wash.value=timeOfDay.night?.023:.078;
   // Do not blend the retracting roller or a dark monitor with 32 older
   // exposures. Camera adaptation remains independent of object motion.
   if(mediaChanged)composer.lens.count=0;
@@ -1077,7 +1030,7 @@ function frame(time){
   }
   wallMirrors?.update(camera);
   if(avatar){avatar.root.visible=playing;if(playing)avatar.update(dt||1/60,{x:player[0],z:player[1],yaw,pitch,eye});}
-  outdoor.dust?.(time/1000);wing?.tick?.(time/1000);outdoor.traffic?.(solar.cloudTime.value);
+  wing?.tick?.(time/1000);outdoor.traffic?.(solar.cloudTime.value);
   renderer.info.reset();
   const moving=playing&&!quality.fixed&&time<movingUntil;
   live?.frame(camera.position,moving);
@@ -1106,12 +1059,11 @@ addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||(!playing&&e.target.matches?.('input,select,textarea')))return;
   if(!playing&&ready&&!document.querySelector('dialog[open]')&&['KeyW','KeyA','KeyS','KeyD'].includes(e.code))enter();
   if(!playing)return;
-  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','KeyN','KeyF'].includes(e.code))e.preventDefault();
+  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','KeyF'].includes(e.code))e.preventDefault();
   if(e.key==='+'||e.key==='=')adjustTarget(.1);
   if(e.key==='-')adjustTarget(-.1);
   keys.add(e.code);if(e.code==='KeyE'&&!e.repeat)interact();
   if(e.code==='KeyP'&&!e.repeat)toggleProjection(cotidianos.screenHere(player));
-  if(e.code==='KeyN'&&!e.repeat)variants.poner('noche',!timeOfDay.night);
   if(e.code==='KeyL'&&!e.repeat&&variants.cumple('luces')&&lightmap.data.dayOff)variants.poner('luces',!settings.lamps);
   if(e.code==='KeyF'&&!e.repeat&&screenMode.supported){variants.fijar('pantallaCompleta',!screenMode.on);if(settings.fullscreen)screenMode.enter();else screenMode.exit();}
 });
@@ -1142,24 +1094,24 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=settings.tiempoReal?import('./tiempo-real.mjs?v=b963e9ec66').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=3a6e05509a').then(m=>{
       liveModule=m;
       return mobile||/[?&](editar|edicion|avatar)(=|&|$)/.test(location.search)?null:m.preloadField();
-    }):null;
-    solarStart?.catch(()=>{}); // handled when the scene is complete
+    });
+    solarStart.catch(()=>{}); // handled when the scene is complete
     const get=(url,read)=>fetch(url,{priority:'high'}).then(r=>{if(!r.ok)throw Error('No se ha podido descargar el modelo.');return read(r);});
     const house=Promise.all([get('./assets/house.json?v=57d95f35b7',r=>r.json()),get('./assets/house.bin?v=3d5f678295',r=>r.arrayBuffer())]);
-    const surfaceMaps=loadSurfaceMaps(),views=loadViews(),sunVolume=indirect();
+    const surfaceMaps=loadSurfaceMaps(),views=loadViews();
     const vertexLight=fetchVertexLight();
-    const plans=get('./datos/casa.json?v=a93ca4223d',r=>r.json());
+    const plans=get('./datos/casa.json?v=3babedfb0f',r=>r.json());
     for(const kind of ['fabric','linen','rug']){textile(kind);textileNormal(kind);}
     preloadRooms();prepareBedding();
-    for(const p of [surfaceMaps,views,sunVolume,plans,vertexLight])p.catch(()=>{});  // reported where awaited
-    const bake=fetchLightmap(settings.night?'night':settings.lamps?'day':'dayoff');
+    for(const p of [surfaceMaps,views,plans,vertexLight])p.catch(()=>{});  // reported where awaited
+    const bake=fetchLightmap(timeOfDay.night?'night':settings.lamps?'day':'dayoff');
     const [json,buffer]=await house;
     const progress=window.loadProgress;progress?.stage(.1);
     data=json;performance.mark('casa:modelo');
-    timeOfDay.night=settings.night;await Promise.all([initScene(buffer,bake),sunVolume]);progress?.stage(.35);await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);progress?.stage(.5);performance.mark('casa:escena');
+    await initScene(buffer,bake);progress?.stage(.35);await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);progress?.stage(.5);performance.mark('casa:escena');
     lightmap.syncTextures();
     // Per-room refinements (rooms/<id>.mjs); a failing module is logged and skipped.
     roomStatus=await applyRooms({scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,curtains,lighting,timeOfDay,fronts});
@@ -1202,30 +1154,21 @@ async function load(){performance.mark('casa:inicio');
     const park=parc(scene,outdoor.ground,outdoor.dome.color,solar,outdoor.city);
     outdoor.traffic=park.userData.update;
     outdoor.parkSun=parkShadows(renderer,park,mobile);
-    outdoor.parkSun(solar.golden.value);
-    wing=entorno(scene);wing("attic",false,settings.night);
+    wing=entorno(scene);wing("attic",false,timeOfDay.night);
     for(const c of curtains)if(c.name.startsWith('Estor'))for(const mesh of c.meshes)mesh.castShadow=true;
-    if(!mobile&&!matchMedia('(prefers-reduced-motion: reduce)').matches)outdoor.dust=motes(scene,outdoor.sun,camera);
-    const maps=Promise.all([beddingReady(),imagesReady(),lightmap.loaded,lightmap.sharp]);
-    if(solarStart){
-      // A direct solar visit never renders the other set of materials.
-      // Set up the field before compiling, using the final model transforms.
-      await maps;
-      await enableLive(await solarStart);
-      $('rtPanel').hidden=false;
-    }
+    await Promise.all([beddingReady(),imagesReady(),lightmap.loaded,lightmap.sharp]);
+    await enableLive(await solarStart);
     const compiled=reflections.compile(renderer,scene,camera,composer.sceneRT);
     composer.compile();performance.mark('casa:materiales');
-    await maps;progress?.stage(.85);uploadTextures();await compiled;
+    progress?.stage(.85);uploadTextures();await compiled;
     performance.mark('casa:texturas');
     renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
-    visit=menu({data,go:showRoom,mode:()=>settings.night?'noche':settings.tiempoReal?'hora':warm?'tarde':'dia',setMode:changeSky});
+    visit=menu({data,go:showRoom});
     const params=new URLSearchParams(location.search);
     solarPanel=initSolar({state:liveClock,casa,data,choose:visit.choose,onChange:()=>{
-      if(settings.night)variants.poner('noche',false);
-      syncLiveClock();liveSky(false);liveRecapture();
+      liveSky(false);liveRecapture();
     }});
-    if(initialSeason)solarPanel.show(true);
+    if(initialSeason||seasonKey==='ahora')solarPanel.show(true);
     const start=params.get('start');
     visit.choose(startIndex(start),params.get('cerca')==='1');
     // Close views of the return without changing the route or its room markers.
@@ -1250,7 +1193,7 @@ async function load(){performance.mark('casa:inicio');
     installCulling(scene,camera,kitchenColliders(data));
     if(!live&&pendingRooms.size)captureAfter=performance.now()+80;
     ready=true;progress?.done();
-    $('night').disabled=$('lamps').disabled=$('tiempoReal').disabled=false;syncLampsOption();
+    $('lamps').disabled=false;syncLampsOption();
     requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.remove('loading')));
     $('enter').disabled=false;$('enter').textContent='Entrar en casa';requestAnimationFrame(frame);
     idle(reportShaderErrors);
@@ -1259,30 +1202,9 @@ async function load(){performance.mark('casa:inicio');
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }
 }
-if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=9d09f0022d').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
+if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=3e6f5a0233').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
 load();
 
-function changeSky(name){
-  if(name==='hora'){
-    if(settings.night)variants.poner('noche',false);
-    if(!settings.tiempoReal){
-      [liveClock.month,liveClock.day,liveClock.minutes]=seasons.verano;
-      variants.poner('tiempoReal',true);
-    }
-    solarPanel.show(true);
-    return;
-  }
-  solarPanel.show(false);
-  const wasWarm=warm;
-  if(name!=='noche')warm=name==='tarde';
-  if(settings.tiempoReal)variants.poner('tiempoReal',false);
-  if(settings.night!==(name==='noche'))variants.poner('noche',name==='noche');
-  else if(warm!==wasWarm){
-    timeSwitch=timeSwitch.then(()=>{
-      outdoorLight(settings.night);reflections.capture(renderer,scene);composer.first=true;
-    });
-  }
-}
 function framePreview(){
   const {fov,shift}=preview;
   camera.rotation.x=(preview.tilt||0)*Math.PI/180;
@@ -1302,13 +1224,8 @@ function showRoom(pose){
 }
 
 function tune(){
-  const ev=+$('ev').value,power=+$('shafts').value;
+  const ev=+$('ev').value;
   $('evText').textContent=(ev>0?'+':'')+ev.toFixed(1).replace('.',',')+' EV';
-  $('shaftText').textContent=power+' %';
-  $('shafts').disabled=!solar.golden.value||!composer?.settings.ao;
-  if(composer){
-    composer.settings.base=(solar.golden.value?.52:.5)*Math.pow(2,ev);
-    composer.settings.haze=solar.golden.value*.015*power;
-  }
+  if(composer)composer.settings.base=.5*Math.pow(2,ev);
 }
-$('ev').oninput=$('shafts').oninput=tune;
+$('ev').oninput=tune;

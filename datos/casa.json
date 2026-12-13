@@ -17,7 +17,7 @@
  "estado":{
   "id":"estado",
   "uniformes":{"recibidorCal":1},
-  "luz":{"bake":null,"noche":false,"lamparas":true,"tiempoReal":false},
+  "luz":{"bake":null,"noche":false,"lamparas":true,"tiempoReal":true},
   "vista":{"ojos":1.69,"pantallaCompleta":true}
  },
  "parametros":{
