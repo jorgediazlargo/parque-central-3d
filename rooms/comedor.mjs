@@ -6,10 +6,9 @@
 // for a back and baked light on a coarse atlas, so their upholstery read as faceted and
 // blotchy. They are rebuilt at the same places as smooth parametric upholstery (round
 // seat cushion, curved band back with rounded ends, slim dark legs whose rear pair
-// rises into the back), with metric UVs for the shared linen and probe light. Contact
-// shadows (soft decals) settle the chairs and the table pedestals on the porcelain.
+// rises into the back), with metric UVs for the shared linen and probe light.
 // Round 6: about 2.3k triangles per chair (analytic normals keep them smooth) and all
-// six merged into one mesh per material; the decals are one mesh too.
+// six merged into one mesh per material.
 //
 // Round 7 (render 2):
 // - F05 has no wall light in the dining room (its light is the cove and the pendant
@@ -17,8 +16,7 @@
 // - Table top rebuilt (the exported one had stretched, vertical grain on its edge):
 //   100 x 237 cm, R 10 cm corners, crisp 2 cm edge with a rounded arris and an
 //   undercut below, oak veneer running the length on the top and round the edge.
-// - Contact: chairs darken where they tuck under the top and on their undersides
-//   (vertex occlusion); deeper shadow under the top and at the pedestals.
+// - Contact at the chairs and pedestals comes from the shared light solver.
 //
 // Table (15 Oct, plan over renders 24 Oct): the B01 rectangle of 100 x 237 cm with
 // R 10 cm corners (not the racetrack of renders 2 and 2a), at the execution project's
@@ -26,8 +24,8 @@
 // pedestals become oak ones, slim under the top and flaring to the floor; and the
 // small stone cylinder in the middle becomes the wide, low taupe bowl of the render.
 
-import {oliveTree,treeAt} from '../olivo.mjs?v=3acefffeba';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e8d40d70ab';
+import {oliveTree} from '../olivo.mjs?v=3acefffeba';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=f2f063ca25';
 import DATOS from '../datos/salon-comedor.json?v=dd6b2cc5ea' with {type:'json'};
 
 // All measures in datos/salon-comedor.json (parametros of this module), world metres:
@@ -79,36 +77,11 @@ export async function apply(ctx){
       metal.push([legGeo,chair.clone().multiply(rod(THREE,[px-.035,0,pz*1.06],[px+.006,BACK.y,pz]))]);
     }
   }
-  const clothGeo=merge(THREE,cloth);occlude(THREE,clothGeo);
+  const clothGeo=merge(THREE,cloth);fabric.vertexColors=false;
   const chairs=new THREE.Group();chairs.name='comedor:sillas';
   chairs.add(new THREE.Mesh(clothGeo,fabric),new THREE.Mesh(merge(THREE,metal),legs));
   chairs.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
   ctx.group.add(chairs);ctx.lightRuntimeObject(chairs);
-
-  // Contact shadows: soft decals just above the floor, one mesh (opacity per decal in
-  // the vertex alpha).
-  const decals=[],plane=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-  const decal=(x,z,w,d,opacity,y=.0015)=>{
-    const g=plane.clone().scale(w,1,d).translate(x,y,z);
-    g.setAttribute('color',new THREE.Float32BufferAttribute(new Array(4).fill([1,1,1,opacity]).flat(),4));
-    decals.push(g);
-  };
-  for(const [x,z,side] of CHAIRS){
-    decal(x+side*.02,z,.60,.56,.36);
-    const cos=side<0?1:-1;
-    for(const sz of [-1,1]){
-      decal(x+cos*.165,z+sz*.165,.075,.075,.7);
-      const [px,pz]=[BACK.r*Math.cos(Math.PI+sz*48*Math.PI/180),BACK.r*Math.sin(Math.PI+sz*48*Math.PI/180)];
-      decal(x+cos*(px-.035),z+cos*pz*1.06,.075,.075,.7);
-    }
-  }
-  for(const [x,z] of PEDESTALS){decal(x,z,.62,.62,.5);decal(x,z,.44,.44,.55);}
-  decal(BOWL.x,BOWL.z,BOWL.foot*3.2,BOWL.foot*3.2,.5,TOP.y1+.0012);
-  decal((TABLE.x0+TABLE.x1)/2,(TABLE.z0+TABLE.z1)/2,(TABLE.x1-TABLE.x0)*1.25,(TABLE.z1-TABLE.z0)*1.1,.34);
-  decal(...treeAt,.49,.49,.48);
-  decal(...treeAt,.29,.29,.72);
-  const shadow=new THREE.Mesh(merge(THREE,decals.map(g=>[g,null]),['position','uv','color']),new THREE.MeshBasicMaterial({map:shadowTexture(THREE),color:'#1c140d',vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,toneMapped:true}));
-  shadow.renderOrder=-1;shadow.name='comedor:sombra';ctx.group.add(shadow);
 
   table(ctx);
   oliveTree(ctx);
@@ -163,7 +136,7 @@ function table(ctx){
   const oak=oakMaterial(ctx),top=new THREE.Mesh(g,oak);top.name='comedor:mesa';
 
   // Pedestals: slim oak columns under the top that flare into a wide foot, grain
-  // running up; darker high up, in the shadow of the top.
+  // running up.
   const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
   const {top:rt,waist,foot,neck}=PEDESTAL,col=[];
   for(let i=0;i<=24;i++){
@@ -173,13 +146,8 @@ function table(ctx){
   const toe=col[col.length-1][0];
   col.push([toe-.004,.0025],[toe-.012,0]);
   const stem=lathe(THREE,profile(col),40,1,(p,a)=>[a*.06,p.y]);
-  const shade=g=>{
-    const p=g.getAttribute('position'),c=new Float32Array(p.count*3);
-    for(let i=0;i<p.count;i++)c[i*3]=c[i*3+1]=c[i*3+2]=.62+.38*smooth((TOP.y0-.05-p.getY(i))/.5);
-    g.setAttribute('color',new THREE.BufferAttribute(c,3));return g;
-  };
-  const stems=shade(merge(THREE,PEDESTALS.map(([x,z])=>[stem,new THREE.Matrix4().makeTranslation(x,0,z)])));
-  const legOak=ctx.cloneMaterial(oak);legOak.vertexColors=true;
+  const stems=merge(THREE,PEDESTALS.map(([x,z])=>[stem,new THREE.Matrix4().makeTranslation(x,0,z)]));
+  const legOak=ctx.cloneMaterial(oak);
   const pedestals=new THREE.Mesh(stems,legOak);pedestals.name='comedor:pies mesa';
 
   // Bowl: wide and low, matte taupe stoneware (inside, over the rim, outside, foot).
@@ -205,7 +173,7 @@ function oakMaterial(ctx){
   m.onBeforeCompile=function(shader,renderer){
     prev.call(this,shader,renderer);
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-      diffuseColor.rgb=mix(diffuse*texture2D(map,vMapUv,5.0).rgb,diffuseColor.rgb,${FIGURE.toFixed(2)});`);
+      diffuseColor.rgb=mix(diffuse*texture2D(map,vMapUv,3.8).rgb,diffuseColor.rgb,${Math.max(.78,FIGURE).toFixed(2)});`);
   };
   const finish=m.onBeforeCompile;
   m.onBeforeCompile=function(sh,r){
@@ -219,32 +187,6 @@ function oakMaterial(ctx){
   };
   m.customProgramCacheKey=()=>key+'-comedorOak';
   return m;
-}
-
-// Vertex occlusion of the merged upholstery (world space): undersides and the seat
-// edge darken; seats tucked under the table top lose most of the ceiling light.
-function occlude(THREE,g){
-  const p=g.getAttribute('position'),n=g.getAttribute('normal'),col=new Float32Array(p.count*3);
-  const s=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ny=n.getY(i);
-    let ao=1;
-    if(y<.5){ao=ny<-.5?.5:.62+.38*s(SEAT.bottom+.01,SEAT.top-.01,y);}
-    else ao=.8+.2*s(BACK.y-BACK.height*.8,BACK.y+BACK.height*.9,y);
-    if(y<TOP.y0){
-      const inside=insideTop(x,z);
-      ao*=1-.4*s(-.05,.12,inside);
-    }
-    col[i*3]=col[i*3+1]=col[i*3+2]=ao;
-  }
-  g.setAttribute('color',new THREE.BufferAttribute(col,3));
-}
-
-// Signed distance inside the table top outline (positive under the top).
-function insideTop(x,z){
-  const cx=(TABLE.x0+TABLE.x1)/2,cz=(TABLE.z0+TABLE.z1)/2,hx=(TABLE.x1-TABLE.x0)/2,hz=(TABLE.z1-TABLE.z0)/2,R=TOP.r;
-  const dx=Math.max(0,Math.abs(x-cx)-(hx-R)),dz=Math.max(0,Math.abs(z-cz)-(hz-R));
-  return R-Math.hypot(dx,dz);
 }
 
 // Concatenates [geometry, matrix|null] pairs (non-indexed or indexed) into one geometry.
@@ -354,12 +296,4 @@ function back(THREE){
   const perim=2*(thick+height)*1.75;
   const uvOf=(u,v)=>[2*span*r*warp(u),perim*v];
   return parametric(THREE,(u,v)=>P(warp(u),v),nu,18,uvOf,(u)=>{const a=Math.PI+(span-2*span*warp(u));const s=u<.5?1:-1;return [-Math.sin(a)*s,0,Math.cos(a)*s];});
-}
-
-function shadowTexture(THREE){
-  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
-  const grad=g.createRadialGradient(64,64,0,64,64,64);
-  for(const [s,a] of [[0,1],[.35,.78],[.6,.4],[.82,.12],[1,0]])grad.addColorStop(s,`rgba(255,255,255,${a})`);
-  g.fillStyle=grad;g.fillRect(0,0,128,128);
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
 }

@@ -48,10 +48,11 @@
 // is Laminam «Taj Mahal» porcelain (DNA finish: matte, slightly textured), as are the
 // vanity tops of the three baths. Slab layout shared with them in rooms/slab.mjs.
 
+import {planar} from '../reflejos.mjs?v=1c7de40f9f';
 import {kitchenInteriors} from './interiores-cocina.mjs?v=cd361452d1';
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=e8d40d70ab';
-import {QUARTZITE,STONE_WHITE,pieceSeeds,slabLayout,slabStone,laminam} from './slab.mjs?v=e207247b7a';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=f2f063ca25';
+import {QUARTZITE,STONE_WHITE,pieceSeeds,slabLayout,slabStone,laminam} from './slab.mjs?v=642da960b2';
 import {construir} from '../motor/construir.mjs?v=0d6cf5af10';
 import DATOS from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};
 
@@ -104,10 +105,13 @@ export async function apply(ctx){
         float recess=(1.0-cheek)*step(${(frontZ-.03).toFixed(3)},houseWorld.z);
         float body=mix(1.0,1.1,recess)*mix(.8,1.0,smoothstep(.02,.22,houseWorld.y));
         diffuseColor.rgb*=houseWorld.y>.875?1.9:mix(1.0,body,vert);
-        // The narrow shadow of the raised glass falls on the slab only.
+        #ifndef LIVE_LIGHT
+        // Contact of the raised glass in the baked fallback.
         vec2 rimDist=abs(houseWorld.xz-vec2(9.59855,-2.11005))-vec2(.32985,.25224);
         float contact=(1.-smoothstep(.0,.005,length(max(rimDist,vec2(0.)))))*step(.899,houseWorld.y);
-        diffuseColor.rgb*=1.-.33*contact;`:`
+        diffuseColor.rgb*=1.-.33*contact;
+        #endif
+        `:`
         diffuseColor.rgb*=mix(1.5,${curve(WALL_GAIN,'houseWorld.y')},vert);
         // Warm golden band under the slot, a calmer cream below (render 9).
         diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(1.0),vec3(1.05,.98,.86),smoothstep(1.8,2.1,houseWorld.y)),vert);`}}`,
@@ -131,6 +135,7 @@ export async function apply(ctx){
       const m=piece.material,prior=m.onBeforeCompile;m.color.set('#202224');m.roughness=.113;m.metalness=0;
       m.onBeforeCompile=(shader,r)=>{
         prior.call(m,shader,r);
+        planar(shader,'hob');
         shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
           vec2 hPos=lpWorld.xz;
           float zoneLine=min(min(abs(length(hPos-vec2(9.4445,-2.2051))-.105),abs(length(hPos-vec2(9.7513,-2.015))-.105)),
@@ -160,7 +165,9 @@ export async function apply(ctx){
           vec3 enamel=vec3(.017,.020,.023)*overhead*mix(.48,1.,border);
           vec3 hob=enamel;
           #ifdef USE_ENVMAP
-            hob+=min(getIBLRadiance(geometryViewDir,normal,.102),vec3(2.4))*(.037+.23*fGlass);
+            vec3 glassEnv=getIBLRadiance(geometryViewDir,normal,.102);
+            if(reflEnabled>.5)glassEnv=surfaceReflection(glassEnv,lpWorld,inverseTransformDirection(normal,viewMatrix),.065);
+            hob+=min(glassEnv,vec3(5.))*(.042+.31*fGlass);
           #endif
           float polish=(1.-smoothstep(.00022,.00022+footprint,abs(lip-.0026)))*min(1.,.00068/footprint);
           hob+=overhead*.068*polish;
@@ -180,20 +187,29 @@ export async function apply(ctx){
 // --- Contact shadows in the floor ---------------------------------------------------------
 // The kitchen floor keeps its baked light and material; its own copy multiplies the light
 // by an analytic occlusion: the island footprint (cheeks and the recessed carcass under
-// the overhang). The stools' shadow is in the bake (dump_runtime.py).
+// the overhang). The stools' broad shadow is in the bake. Only resolve
+// the last few millimetres of ambient contact around each actual glide.
 function floorContact(ctx){
-  const {THREE}=ctx,P=(x,y)=>ctx.plan(x,y).map(v=>v.toFixed(4));
-  const box=(x0,y0,x1,y1)=>{const [a,b]=P(x0,y0),[c,d]=P(x1,y1);return `vec4(${a},${b},${c},${d})`;};
+  const plan=(x,y)=>ctx.plan(x,y).map(v=>v.toFixed(4));
+  const box=(x0,y0,x1,y1)=>{const [a,b]=plan(x0,y0),[c,d]=plan(x1,y1);return `vec4(${a},${b},${c},${d})`;};
+  const centres=STOOLS.map(([x0,x1])=>plan((x0+x1)/2,STOOL_Y));
   const rects=[box(563.12,ISLAND.y0,576.58,ISLAND.y1),box(702.41,ISLAND.y0,715.87,ISLAND.y1),box(576.58,ISLAND.front,702.41,ISLAND.y1)];
   const code=`
+    #ifndef LIVE_LIGHT
     float cocinaAO=1.0;
     {vec2 q=houseWorld.xz;
     float d=1e3;
     ${rects.map(r=>`{vec4 r=${r};vec2 c=(r.xy+r.zw)*.5,h=abs(r.zw-r.xy)*.5;vec2 o=abs(q-c)-h+.12;d=min(d,length(max(o,0.0))+min(max(o.x,o.y),0.0)-.12);}`).join('\n')}
     d=max(d,0.0);
     cocinaAO*=1.0-.38*exp(-d/.04)-.15*exp(-d/.25);
+    vec2 legs=vec2(${P.TABURETE.L.toFixed(5)});
+    float footD=1e3;
+    ${centres.map(([x,z])=>`footD=min(footD,length(abs(q-vec2(${x},${z}))-legs));`).join('\n')}
+    cocinaAO*=1.-.53*exp(-max(0.,footD-.012)/.009);
     }
-    bakedE*=cocinaAO;radiance*=cocinaAO;`;
+    bakedE*=cocinaAO;radiance*=cocinaAO;
+    #endif
+  `;
   for(const piece of ctx.splitExported({material:'floor',region:'kitchen',box:[[7.3,-.2,-3.66],[13.4,.2,-.2]]})){
     const m=piece.material,prior=m.onBeforeCompile;
     m.onBeforeCompile=(shader,r)=>{
@@ -208,8 +224,7 @@ function floorContact(ctx){
 // Owner, 18/11/2026: the stools of render 9, not G12 / J02's oak ones. A round upholstered
 // seat (Ø 40 cm, top at 0,70) with a low upholstered back band round its rear half on a
 // bronze hoop, four straight bronze legs (Ø 19 mm) and a footrest frame at 0,27. Four, on
-// the B01 footprints (the render has five on a longer island). Their floor shadow is in
-// the bake now (dump_runtime.py), so the floor shader no longer fakes it.
+// the B01 footprints (the render has five on a longer island).
 async function stools(ctx){
   const {THREE}=ctx;
   // Drop the exported stools: upholstery (kitchenFabric) and frames (kitchenBronze).

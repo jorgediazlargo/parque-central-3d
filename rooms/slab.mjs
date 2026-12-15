@@ -3,6 +3,7 @@
 // kitchen) and by cocina.mjs, bano.mjs and instalaciones.mjs (Laminam «Taj Mahal» of the
 // lavadero and the three vanity tops). Maps: scripts/cocina_textures.py.
 
+import {planar} from '../reflejos.mjs?v=1c7de40f9f';
 const hash=r=>{const x=Math.sin(r*12.9898+78.233)*43758.5453;return x-Math.floor(x);};
 
 // Taj Mahal quartzite (kitchen): 2 cm, polished. The photo is taken as one whole 320 x 240
@@ -86,6 +87,7 @@ export function slabStone(m,{map,shade='',key,normal=null,relief=0}){
   m.onBeforeCompile=(shader,r)=>{
     prior.call(m,shader,r);
     seedVertex(shader);
+    if(!normal)planar(shader,'island');
     if(normal)shader.uniforms.crosscutNormal={value:normal};
     shader.vertexShader='attribute vec3 slabCentre,slabB;\nattribute vec4 slabA;\nvarying vec3 vSlabCentre,vSlabB;\nvarying vec4 vSlabA;\n'
       +shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSlabCentre=slabCentre;vSlabA=slabA;vSlabB=slabB;');

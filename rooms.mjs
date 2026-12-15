@@ -1,9 +1,9 @@
 import * as THREE from './assets/three.module.js';
 import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
-import {lightObject} from './lighting.mjs?v=18bd64c550';
-import {preloadRolls} from './tejido.mjs?v=325531cedf';
-import {loadImageTexture,prefetchImage} from './images.mjs?v=db405bdb4b';
-import {clothMaps} from './bedding.mjs?v=c1eb7eeb98';
+import {lightObject} from './lighting.mjs?v=3a07b3e32a';
+import {preloadRolls} from './tejido.mjs?v=6d233d0af9';
+import {loadImageTexture,prefetchImage} from './images.mjs?v=8117fdbcd3';
+import {clothMaps} from './bedding.mjs?v=5ed1bdf560';
 import {cropReflection} from './mirrors.mjs?v=802aa62062';
 import {createCurtain,createBlind} from './curtains.mjs?v=c717459465';
 
@@ -170,9 +170,13 @@ export function preloadRooms(ids=ROOM_IDS){
     modules.set(id,module);
   }
 }
-export async function applyRooms(base,ids=ROOM_IDS){
+export async function applyRooms(base,ids=ROOM_IDS,onProgress){
   const status={};preloadRooms(ids);
-  await Promise.all(ids.map(async id=>{
+  // Keep the module requests concurrent. Report both the synchronous setup
+  // and the completion of each room's asynchronous models and materials.
+  let steps=0;
+  const advance=()=>onProgress?.(++steps/(2*ids.length));
+  async function apply(id){
     try{
       const module=await modules.get(id);
       await module.apply(makeContext({...base,id}));
@@ -181,6 +185,13 @@ export async function applyRooms(base,ids=ROOM_IDS){
       status[id]='error: '+(e?.message||e);
       console.error(`[rooms/${id}] failed:`,e);
     }
-  }));
+    await advance();
+  }
+  const pending=[];
+  for(const id of ids){
+    pending.push(apply(id));
+    await advance();
+  }
+  await Promise.all(pending);
   return status;
 }

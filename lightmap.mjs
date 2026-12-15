@@ -1,6 +1,6 @@
 import * as THREE from './assets/three.module.js';
-import {textile,textileNormal,textileNormalScale} from './textiles.mjs?v=014b392987';
-import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs?v=18bd64c550';
+import {textile,textileNormal,textileNormalScale} from './textiles.mjs?v=3bf5800d88';
+import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs?v=3a07b3e32a';
 
 // Irradiance baked for the whole dwelling in one Cycles solution (scripts/bake_house.py).
 // Each house.bin vertex gets a lightmap UV: (page + u) / 2 and v, with 1,1 for surfaces
@@ -162,7 +162,7 @@ export async function loadLightmap(renderer,sourceHash,lighting,{upCoves=[],pref
         // Luz en tiempo real (tiempo-real.mjs): the live irradiance replaces the bake in its area.
         float liveW=liveWeight(lpWorld);vec3 liveE=vec3(0.0);
         bakedE*=liveBakedGain(lpWorld,lpNormalW);
-        if(liveW>0.0){vec4 liveE4=liveSurfaceEU(lpWorld,lpNormalW,vLightMapUv,vLiveUv);liveE=liveE4.rgb;liveW*=liveE4.a;bakedE=mix(bakedE,liveE,liveW);}
+        if(liveW>0.0){vec4 liveE4=liveSurfaceEU(lpWorld,lpNormalW,vLightMapUv,vLiveUv);liveE=liveE4.rgb;liveW*=liveE4.a;liveResolved=liveW;bakedE=mix(bakedE,liveE,liveW);}
         #endif
         `:''}// Texels the bake never wrote (outside every island: a few faces of mixed
         // orientation or slivers past the margin) read exactly black; they take the
@@ -178,7 +178,7 @@ export async function loadLightmap(renderer,sourceHash,lighting,{upCoves=[],pref
         // perturbed normal.
         {float flatLum=dot(getIBLIrradiance(nonPerturbedNormal),vec3(.2126,.7152,.0722));
         float bumpLum=dot(iblIrradiance,vec3(.2126,.7152,.0722));
-        bakedE*=flatLum>1e-4?clamp(sqrt(bumpLum/flatLum),.75,1.35):1.0;}
+        bakedE*=flatLum>1e-4?clamp(bumpLum/flatLum,.58,1.6):1.0;}
         #endif
         // Warm LED contribution at the recessed ceiling. Rebalance the
         // existing baked falloff after white balance for the low afternoon sun.

@@ -677,7 +677,7 @@ function landscape(T){
 }
 
 // Ground the small, unbaked pieces with a single soft mask per group.
-function contacts(T,parent,points){
+function contacts(T,parent,points,outdoor=false){
   const pos=[],rgb=[],idx=[];
   for(const [x,y,z,rx,rz] of points){
     const base=pos.length/3;
@@ -696,7 +696,7 @@ function contacts(T,parent,points){
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(rgb,4));geo.setIndex(idx);
   const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({transparent:true,vertexColors:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
-  mesh.name='Objetos · sombras de apoyo';mesh.userData.shadowOnly=true;
+  mesh.name='Objetos · sombras de apoyo';mesh.userData.shadowOnly=true;mesh.userData.outdoor=outdoor;
   parent.add(mesh);
 }
 
@@ -1054,9 +1054,9 @@ export function vida({THREE:T,scene,data,lighting,lightObject,staticMeshes,getPl
   closet(T,root,data);children(T,root);terrace(T,root);
   desk(T,root,print,controls);
   contacts(T,root,[[18.17,.45,-7.84,.127,.106],[18.14,.45,-6.32,.132,.157],
-    [13.294,.74,-7.487,.132,.16],[15.4,.52,-7.065,.233,.084],
-    [11.61,.38,-10.44,.151,.151],[5.748,.75,-9.51,.086,.086],
-    [8.86,.75,-9.72,.103,.103],...pots.map(([x,z,s])=>[x,-.01,z,.261*s,.261*s])]);
+    [13.294,.74,-7.487,.132,.16],[15.4,.52,-7.065,.233,.084]]);
+  contacts(T,root,[[11.61,.38,-10.44,.151,.151],[5.748,.75,-9.51,.086,.086],
+    [8.86,.75,-9.72,.103,.103],...pots.map(([x,z,s])=>[x,-.01,z,.261*s,.261*s])],true);
   const points=data.installations.ceilingPoints;
   const screens=ports.map(port=>projection(T,root,points[port.point],port,print,controls,obstacles,getPlayer,staticMeshes));
   function screenHere([x,z]){

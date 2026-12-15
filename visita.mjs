@@ -43,7 +43,21 @@ export function previewYaw({angle,turn=0},aspect){
   return (angle+weight*turn)*Math.PI/180;
 }
 export const destinations=['salon','comedor','cocina','terraza','dormitorio','estudio','vestidor','bano','juegos','infantil','entrada','lavadero','aseo','secundario','interior'];
+// Inspection links share the ordinary tour controls and its room index.
+export const floorViews={
+  suelo:{room:'salon',x:10.25,y:.36,z:-4.13,angle:0,tilt:-23,fov:54,shift:0},
+  piedra:{room:'salon',x:10.47,y:1.28,z:-3.56,angle:0,tilt:-32,fov:57,shift:0},
+  junta:{room:'salon',x:10.25,y:.255,z:-4.13,angle:8,tilt:-51,fov:38,shift:0},
+  isla:{room:'cocina',x:10.36,y:.41,z:-4.67,angle:177,tilt:-20,fov:51,shift:0},
+  tarima:{room:'dormitorio',x:2.78,y:.41,z:-6.18,angle:7,tilt:-24,fov:52,shift:0}
+};
+export const inspectionViews={
+  ...floorViews,
+  almohadas:{room:'dormitorio',x:2.78,y:1.2,z:-6.18,angle:57,tilt:0,fov:22,shift:-.408},
+  mesilla:{room:'dormitorio',x:1.19,y:1.23,z:-6.42,angle:103,tilt:-26,fov:53,shift:0}
+};
 export function startIndex(name){
+  if(Object.hasOwn(inspectionViews,name))return destinations.indexOf(inspectionViews[name].room);
   const alias=new Map([['kitchen','cocina'],['patio','infantil'],['celosias','terraza'],['parque','terraza'],['ala-j','terraza']]);
   return Math.max(0,destinations.indexOf(alias.get(name)??name));
 }

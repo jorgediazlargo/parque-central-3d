@@ -708,8 +708,9 @@ export async function apply(ctx){
   const sg=new THREE.BufferGeometry();
   sg.setAttribute('position',new THREE.BufferAttribute(P,3));sg.setAttribute('color',new THREE.BufferAttribute(C,4));
   sg.setAttribute('uv',new THREE.BufferAttribute(U,2));sg.setIndex(I);sg.computeBoundingSphere();
-  add(sg,new THREE.MeshBasicMaterial({color:0xffffff,map:shadowAtlas(THREE),vertexColors:true,transparent:true,depthWrite:false,
+  const shadow=add(sg,new THREE.MeshBasicMaterial({color:0xffffff,map:shadowAtlas(THREE),vertexColors:true,transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,toneMapped:false,side:THREE.DoubleSide}),{renderOrder:1});
+  shadow.userData.shadowOnly=true;
 
   // Probe light and room reflections for everything lit (not the haze or shadows).
   ctx.lightRuntimeObject(group);

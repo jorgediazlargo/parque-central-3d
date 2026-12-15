@@ -21,7 +21,7 @@
 import {addSanitarios} from './sanitarios.mjs?v=7a1504bb70';
 import BANO from '../datos/suite-bano.json?v=119c3c1a79' with {type:'json'};
 import {construir,valor,material} from '../motor/construir.mjs?v=0d6cf5af10';
-import {laminam} from './slab.mjs?v=e207247b7a';
+import {laminam} from './slab.mjs?v=642da960b2';
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
 
 const DATOS=BANO.parametros['rooms/bano.mjs'],S=DATOS.S;
@@ -126,6 +126,7 @@ export async function apply(ctx){
     g.globalCompositeOperation='source-over';
     const img=g.getImageData(0,0,w,h);for(let i=0;i<img.data.length;i+=4){const a=img.data[i+3];img.data[i]=img.data[i+1]=img.data[i+2]=a;img.data[i+3]=255;}
     g.filter='none';g.putImageData(img,0,0);t.needsUpdate=true;
+    shadow.userData.shadowOnly=true;
     group.add(shadow);
   }
 
@@ -154,6 +155,7 @@ export async function apply(ctx){
   const contact=(x,y,z,rx,rz,opacity,map=blobTex)=>{
     const m=new THREE.Mesh(new THREE.PlaneGeometry(2*rx,2*rz),new THREE.MeshBasicMaterial({color:0x000000,alphaMap:map,transparent:true,
       opacity,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+    m.userData.shadowOnly=true;
     m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.renderOrder=1;group.add(m);shadows.push(m);return m;
   };
 

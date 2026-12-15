@@ -1,4 +1,4 @@
-import {mesilla} from '../mesilla.mjs?v=b7b64c4080';
+import {mesilla} from '../mesilla.mjs?v=eb0386dd4c';
 // Room module: dormitorio. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/dormitorio.json).
@@ -10,7 +10,7 @@ import {mesilla} from '../mesilla.mjs?v=b7b64c4080';
 
 // Measures and pieces: datos/suite.json (parametros and objetos, built with motor/construir.mjs),
 // imported as a JSON module (fetched with this module while the house loads).
-import {tejido} from '../tejido.mjs?v=325531cedf';
+import {tejido} from '../tejido.mjs?v=6d233d0af9';
 import SUITE from '../datos/suite.json?v=2bb47f579f' with {type:'json'};
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
 const P=SUITE.parametros['rooms/dormitorio.mjs'];
@@ -25,8 +25,8 @@ const RUG=P.RUG;
 // The shared oak veneer map with its grain contrast raised (×1.75 around the mean).
 function oakGrain(THREE,source){
   const img=source?.image;if(!img?.width)return null;
-  const N=img.width,M=img.height,c=document.createElement('canvas');c.width=N;c.height=M;
-  const g=c.getContext('2d');g.drawImage(img,0,0);
+  const N=Math.min(1536,img.width),M=N,c=document.createElement('canvas');c.width=N;c.height=M;
+  const g=c.getContext('2d');g.drawImage(img,0,0,N,M);
   const im=g.getImageData(0,0,N,M),d=im.data,mean=[0,0,0];
   for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)mean[k]+=d[i+k];
   for(let k=0;k<3;k++)mean[k]/=d.length/4;
@@ -50,7 +50,7 @@ function rand(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;retu
 const VENEER=P.VENEER;
 function veneerSheet(THREE,source){
   const img=source?.image;if(!img?.width)return null;
-  const PX=2048,PY=1024,mx=PX/VENEER.W,my=PY/VENEER.H,r=rand(23);
+  const PX=Math.min(img.width*2,4096),PY=PX/2,mx=PX/VENEER.W,my=PY/VENEER.H,r=rand(23);
   const c=document.createElement('canvas');c.width=PX;c.height=PY;const g=c.getContext('2d');
   const t=document.createElement('canvas'),tg=t.getContext('2d');
   const seg=1.1,ov=.15,edges=[0];
@@ -99,20 +99,6 @@ function veneerUv(THREE,geo,box,isBase){
   }
   geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
 }
-// Alpha ramp for contact shadow strips: opaque at the plane's bottom edge (v = 0), soft.
-function edgeFade(THREE){
-  const c=document.createElement('canvas');c.width=4;c.height=64;const g=c.getContext('2d');
-  const gr=g.createLinearGradient(0,64,0,0);gr.addColorStop(0,'#fff');gr.addColorStop(.25,'#7a7a7a');gr.addColorStop(1,'#000');
-  g.fillStyle=gr;g.fillRect(0,0,4,64);return new THREE.CanvasTexture(c);
-}
-
-function radialShadow(THREE){
-  const N=64,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');
-  const grad=g.createRadialGradient(N/2,N/2,0,N/2,N/2,N/2);
-  grad.addColorStop(0,'rgba(0,0,0,1)');grad.addColorStop(.5,'rgba(0,0,0,.55)');grad.addColorStop(1,'rgba(0,0,0,0)');
-  g.fillStyle=grad;g.fillRect(0,0,N,N);return new THREE.CanvasTexture(c);
-}
-
 export async function apply(ctx){
   const {THREE}=ctx;
 
@@ -172,10 +158,8 @@ export async function apply(ctx){
   const sheet=veneerSheet(THREE,ctx.mats.wood.map);
   const headboard=ctx.splitExported({material:'wood',box:P.CABECERO.caja});
   const base=ctx.splitExported({material:'wood',box:P.BANCADA.caja});
-  let panel=null;
   for(const [pieces,tint,isBase] of [[headboard,P.CABECERO.tinte,false],[base,P.BANCADA.tinte,true]]){
     const box=new THREE.Box3();for(const p of pieces){p.geometry.computeBoundingBox();box.union(p.geometry.boundingBox);}
-    if(!isBase)panel=box;
     for(const piece of pieces){
       const m=piece.material;m.color.set(tint);
       if(!sheet)continue;
@@ -185,21 +169,10 @@ export async function apply(ctx){
       m.needsUpdate=true;
     }
   }
-  // Soft contact shadow where the 4.5 cm panel stands off the wall (top and both ends),
-  // so it sits in the plaster instead of reading as a sticker.
-  // Data: suite-cabecero-sombra-* over the panel's box (wallX, alto: its top, W, cz, zN/zS: its ends).
-  if(panel&&!panel.isEmpty()){
-    const texturas={fade:edgeFade(THREE)};
-    const v={wallX:panel.min.x+.0015,alto:panel.max.y,W:panel.max.z-panel.min.z,cz:(panel.max.z+panel.min.z)/2,zS:panel.max.z,zN:panel.min.z};
-    // Plane v (the fade) runs up for the top strip, away from the panel for the ends.
-    for(const id of ['suite-cabecero-sombra-arriba','suite-cabecero-sombra-sur','suite-cabecero-sombra-norte'])
-      ctx.group.add(construir(preparar(objeto(id),v),{THREE,texturas}));
-  }
-
   // 6. Nightstand props of render 3 (tops at y 0.49): left, a stoneware bud vase with a
   // branch and two books; right, a low ceramic bowl. Lathes and boxes, a few hundred
-  // triangles in all, probe lit, with soft contact shadows.
-  // Data: suite-objetos-mesillas (vase, books and bowl; the branch is code) and suite-sombra-*.
+  // triangles in all, lit by the room.
+  // Data: suite-objetos-mesillas (vase, books and bowl; the branch is code).
   const top=P.TOP,v={top},cctx={THREE,texturas:{}};
   const spec=objeto('suite-objetos-mesillas'),props=new THREE.Group();props.name=spec.nombre;
   for(const o of spec.hijos){
@@ -221,8 +194,6 @@ export async function apply(ctx){
     props.add(stemMesh,leafMesh);
   }
   ctx.group.add(props);await mesilla(ctx);ctx.lightRuntimeObject(props);
-  cctx.texturas.blob=radialShadow(THREE);
-  for(const id of ['suite-sombra-jarron','suite-sombra-libros','suite-sombra-cuenco'])ctx.group.add(construir(preparar(objeto(id),v),cctx));
   // 7. Use metric swatches on the master bed only. The dressing has been
   // built by masterBedding and receives its probe lighting after applyRooms.
   const bedding=ctx.scene.getObjectByName('Ropa de cama');

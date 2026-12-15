@@ -1,47 +1,63 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#211c17"><link rel="manifest" href="./manifest.webmanifest?v=fd0990caa8"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Parque Central · Recorrido</title><meta name="description" content="Recorrido de la vivienda en primera persona."><link rel="stylesheet" href="./style.css?v=4742c87839">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cpath d='M2 45V21a18 18 0 0 1 36 0v24H2ZM8 45V21a12 12 0 0 1 24 0v24M14 45V21a6 6 0 0 1 12 0v24M20 45V20' fill='none' stroke='%23ae8051' stroke-width='3'/%3E%3C/svg%3E">
-<link rel="preload" href="./assets/house.bin?v=3d5f678295" as="fetch" crossorigin fetchpriority="high">
+<script>
+window.houseReady=Promise.all(['./assets/house.json?v=57d95f35b7','./assets/house.bin?v=3d5f678295'].map(async(url,i)=>{
+  const response=await fetch(url,{priority:'high'});
+  if(!response.ok)throw Error('No se ha podido descargar el modelo.');
+  return i?response.arrayBuffer():response.json();
+}));
+window.houseReady.catch(()=>{});
+</script>
 <link rel="stylesheet" href="./solar.css?v=0caedd9adc">
 <!-- The whole module graph and the house data start downloading with the page (app.js load). -->
-<link rel="modulepreload" href="./app.js?v=d9ab527fe1"><link rel="modulepreload" href="./assets/three.module.js"><link rel="modulepreload" href="./assets/three.core.js"><link rel="modulepreload" href="./assets/Reflector.js"><link rel="modulepreload" href="./lighting.mjs?v=18bd64c550"><link rel="modulepreload" href="./post.mjs?v=6fb7a2e904"><link rel="modulepreload" href="./salon.mjs?v=a68cd3a486"><link rel="modulepreload" href="./lightmap.mjs?v=d8ea90dbd7"><link rel="modulepreload" href="./kitchen.mjs?v=b9b650fbe8"><link rel="modulepreload" href="./textiles.mjs?v=014b392987"><link rel="modulepreload" href="./bedding.mjs?v=c1eb7eeb98"><link rel="modulepreload" href="./cloth-maps.mjs?v=13691be8ab"><link rel="modulepreload" href="./physics.mjs?v=c8307dd0a4"><link rel="modulepreload" href="./rooms.mjs?v=192f53cf5c"><link rel="modulepreload" href="./images.mjs?v=db405bdb4b"><link rel="modulepreload" href="./assets/jsm/loaders/GLTFLoader.js"><link rel="modulepreload" href="./assets/jsm/utils/BufferGeometryUtils.js"><link rel="modulepreload" href="./motor/variantes.mjs?v=a7e4063ffd">
-<link rel="preload" href="./datos/variantes.json?v=ade62b168b" as="fetch" crossorigin fetchpriority="high"><link rel="preload" href="./assets/house.json?v=57d95f35b7" as="fetch" crossorigin fetchpriority="high"><link rel="preload" href="./assets/house-light.json?v=9e88134b14" as="fetch" crossorigin fetchpriority="high"><link rel="preload" href="./assets/house-light.bin?v=6f1a46df34" as="fetch" crossorigin fetchpriority="high"><script>
+<link rel="modulepreload" href="./app.js?v=c284d00246"><link rel="modulepreload" href="./assets/three.module.js"><link rel="modulepreload" href="./assets/three.core.js"><link rel="modulepreload" href="./assets/Reflector.js"><link rel="modulepreload" href="./lighting.mjs?v=3a07b3e32a"><link rel="modulepreload" href="./post.mjs?v=77eceb9b2a"><link rel="modulepreload" href="./salon.mjs?v=a68cd3a486"><link rel="modulepreload" href="./lightmap.mjs?v=17f19f4066"><link rel="modulepreload" href="./kitchen.mjs?v=b9b650fbe8"><link rel="modulepreload" href="./textiles.mjs?v=3bf5800d88"><link rel="modulepreload" href="./bedding.mjs?v=5ed1bdf560"><link rel="modulepreload" href="./cloth-maps.mjs?v=13691be8ab"><link rel="modulepreload" href="./physics.mjs?v=c8307dd0a4"><link rel="modulepreload" href="./rooms.mjs?v=6a3bbe01e2"><link rel="modulepreload" href="./images.mjs?v=8117fdbcd3"><link rel="modulepreload" href="./assets/jsm/loaders/GLTFLoader.js"><link rel="modulepreload" href="./assets/jsm/utils/BufferGeometryUtils.js"><link rel="modulepreload" href="./motor/variantes.mjs?v=a7e4063ffd">
+<link rel="preload" href="./datos/variantes.json?v=ade62b168b" as="fetch" crossorigin fetchpriority="high"><link rel="preload" href="./assets/house-light.json?v=9e88134b14" as="fetch" crossorigin fetchpriority="high"><link rel="preload" href="./assets/house-light.bin?v=6f1a46df34" as="fetch" crossorigin fetchpriority="high"><script>
 // Resource Timing reports completed local downloads without piping each
 // binary through a second JS stream or replacing the browser's Response.
 (()=>{
-const EXPECTED_BYTES=77e6,DOWNLOAD_SHARE=.4,MILESTONES=[.1,.35,.5,.7,.85,1];
-let loaded=0,known=0,stage=0,stageAt=performance.now(),shown=0,last=0,timer=0;
+// Downloads overlap scene construction. Only use bytes for the initial
+// estimate. The remaining percentages come from completed work in load().
+let loaded=0,known=0,shown=0,lastYield=0,finished=false;
 const $=id=>document.getElementById(id);
-function paint(force){
-  const now=performance.now();if(!force&&now-last<80)return;last=now;
-  const download=Math.min(loaded/Math.max(EXPECTED_BYTES,known),1);
-  // Between milestones (shader compilation takes seconds) it creeps towards the next one.
-  const next=MILESTONES.find(m=>m>stage)??1,creep=stage>=1?0:(next-stage)*.9*(1-Math.exp(-(now-stageAt)/8000));
-  const value=Math.max(shown,Math.min(download*DOWNLOAD_SHARE+(stage+creep)*(1-DOWNLOAD_SHARE),stage>=1?1:.99));shown=value;
-  const pct=Math.floor(value*100),bar=$('loadbar');if(!bar)return;
-  bar.firstElementChild.style.transform='scaleX('+value+')';bar.setAttribute('aria-valuenow',pct);
-  $('loadtext').textContent=(stage>=.5||download>=1?'Preparando la casa… ':'Descargando… ')+pct+' %';
-  const enter=$('enter');if(enter&&enter.disabled&&!enter.dataset.failed)enter.textContent='Cargando vivienda… '+pct+' %';
+function paint(percent){
+  const pct=Math.floor(percent),bar=$('loadbar');
+  if(finished||!bar||pct<=shown)return;
+  shown=pct;
+  bar.firstElementChild.style.transform='scaleX('+(pct/100)+')';
+  bar.setAttribute('aria-valuenow',pct);
+  $('loadtext').textContent=(pct<8?'Descargando… ':'Preparando la casa… ')+pct+' %';
+  const enter=$('enter');
+  if(enter?.disabled)enter.textContent='Cargando vivienda… '+pct+' %';
 }
 function count(entries){
   for(const entry of entries)if(entry.initiatorType==='fetch'||entry.initiatorType==='link'){
     known+=entry.encodedBodySize;
     loaded+=entry.decodedBodySize;
   }
-  paint();
+  // The initial model is about 25 MB. Only its parsed result earns 8%.
+  paint(Math.min(7,loaded/25e6*7));
 }
 const downloads=new PerformanceObserver(list=>count(list.getEntries()));
 downloads.observe({type:'resource',buffered:true});
 function stop(){
-  clearInterval(timer);
   count(downloads.takeRecords());
   downloads.disconnect();
+  finished=true;
+  $('loadbar').hidden=$('loadtext').hidden=true;
 }
-timer=setInterval(()=>paint(false),250);
 window.loadProgress={
-  stage(v){if(v>stage){stage=v;stageAt=performance.now();}paint(true);},  // 0..1 of the work after the download
-  done(){stop();stage=1;paint(true);const bar=$('loadbar');if(bar)bar.hidden=true;const t=$('loadtext');if(t)t.hidden=true;},
-  fail(){stop();const bar=$('loadbar');if(bar)bar.hidden=true;const t=$('loadtext');if(t)t.hidden=true;const e=$('enter');if(e)e.dataset.failed='1';},
+  stage(percent){
+    paint(Math.min(99,percent));
+    // Let the browser paint between CPU/GPU batches without waiting for
+    // animation frames in a background tab or delaying small tasks.
+    const now=performance.now();
+    if(now-lastYield<80||finished)return;
+    lastYield=now;
+    return globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));
+  },
+  done(){paint(100);stop();},
+  fail(){stop();$('enter').dataset.failed='1';},
   get bytes(){return {loaded,known};}
 };
 })();
@@ -72,8 +88,8 @@ window.loadProgress={
  <div class="hero">
    <div class="kicker"><i></i>RECORRIDO VIRTUAL</div>
    <h1>Parque Central</h1>
-   <div class="actions"> <div id="loadbar" role="progressbar" aria-label="Carga de la vivienda" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><div id="loadtext" aria-live="off">Descargando… 0 %</div>
- <button id="enter" disabled>Cargando vivienda…</button>
+   <div class="actions"> <div id="loadbar" role="progressbar" aria-label="Carga de la vivienda" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="transform:scaleX(0)"></i></div><div id="loadtext" aria-live="off">Descargando… 0 %</div>
+ <button id="enter" disabled>Cargando vivienda… 0 %</button>
      <button class="help" data-show="guide"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2.5"/><path d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15h8"/></svg>Controles</button>
    </div>
    <div id="error" role="alert" hidden></div>
@@ -178,5 +194,5 @@ window.loadProgress={
  </dialog>
 </section>
 <div id="touch" hidden><div id="joystick" aria-label="Control de movimiento"><i></i></div><button id="touchDoor">Abrir / cerrar</button></div>
-<script type="module" src="./app.js?v=d9ab527fe1"></script>
+<script type="module" src="./app.js?v=c284d00246"></script>
 </body></html>

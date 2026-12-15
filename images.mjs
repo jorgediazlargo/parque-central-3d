@@ -5,14 +5,15 @@ import * as THREE from './assets/three.module.js';
 // uploads in a tenth of that, with the same texels (checked one by one for every map).
 // A bitmap ignores flipY at upload, so the orientation is set when it is decoded:
 // flipY false gives what TextureLoader uploads with texture.flipY = false. Code that
-// draws texture.image into a canvas (rooms/dormitorio.mjs, mats.wood) expects an
-// upright <img>: those maps keep TextureLoader.
+// draws the flipped bitmap onto a canvas preserves that orientation on upload.
+import {surfaceURL} from './materiales.mjs?v=9ed1fd01a1';
 const bitmaps=new Map();
 // One immutable source per decoded bitmap. Three shares the GPU allocation
 // when sampling parameters match, while each material keeps its own UVs.
 const sources=new WeakMap(),pending=new Set();
 export function imagesReady(){return Promise.all(pending);}
 function decode(url,flipY){
+  url=surfaceURL(url);
   const key=(flipY?'flip:':'none:')+url;
   if(!bitmaps.has(key)){
     const manager=THREE.DefaultLoadingManager;manager.itemStart(url);
@@ -22,20 +23,28 @@ function decode(url,flipY){
   }
   return bitmaps.get(key);
 }
+// Link synchronous placeholders and asynchronous users of the same request
+// before any clone can capture the wrong Source.
+function makeTexture(request){
+  let source=sources.get(request);
+  if(!source){
+    source=new THREE.Source();
+    sources.set(request,source);
+    request.then(bitmap=>{source.data=bitmap;source.needsUpdate=true;},()=>{});
+  }
+  const t=new THREE.Texture();t.flipY=false;t.source=source;
+  return t;
+}
 // Resolves to a new texture (its own wrap, repeat, colour space) once decoded.
 export async function loadImageTexture(url,{flipY=true}={}){
-  const bitmap=await decode(url,flipY);
-  let source=sources.get(bitmap);
-  if(!source){source=new THREE.Source(bitmap);sources.set(bitmap,source);}
-  const t=new THREE.Texture();t.flipY=false;t.source=source;t.needsUpdate=true;
+  const request=decode(url,flipY),t=makeTexture(request);
+  await request;t.needsUpdate=true;
   return t;
 }
 // TextureLoader.load equivalent: the texture now, its image when decoded.
 export function imageTexture(url,{flipY=true}={}){
-  const t=new THREE.Texture();t.flipY=false;
-  // This texture can be cloned before decoding ends. Clones already share
-  // its source, so populate that source in place and keep its identity.
-  const ready=decode(url,flipY).then(b=>{t.image=b;t.needsUpdate=true;},e=>console.error(e));
+  const request=decode(url,flipY),t=makeTexture(request);
+  const ready=request.then(()=>{t.needsUpdate=true;},e=>console.error(e));
   pending.add(ready);ready.then(()=>pending.delete(ready));
   return t;
 }

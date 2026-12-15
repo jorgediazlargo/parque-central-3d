@@ -236,7 +236,7 @@ export async function apply(ctx){
   // No slope factor: seen edge-on it pushed the stack shade in front of the closed doors.
   const shelfShadow=multiply(falloff(.55,.55));shelfShadow.side=THREE.DoubleSide;shelfShadow.polygonOffsetFactor=0;
   const floorShadow=multiply(falloff(.55,.9));floorShadow.side=THREE.DoubleSide;
-  add('Vestidor sombra zocalo',quadsGeo(shadowQuads.floor),floorShadow,false);
+  add('Vestidor sombra zocalo',quadsGeo(shadowQuads.floor),floorShadow,false).userData.shadowOnly=true;
 
   // --- Wardrobe interiors: the strips light them from above -------------------------
   for(const piece of INTERIORS.length?ctx.splitExported({material:'wood',region:'shared',box:INTERIORS}):[]){
@@ -331,7 +331,7 @@ export async function apply(ctx){
   }
   // --- Shoes (19/11/2026) -------------------------------------------------------------
   await addShoes(ctx,THREE,group,rnd,shadowQuads.shelf);
-  add('Vestidor sombra baldas',quadsGeo(shadowQuads.shelf),shelfShadow,false);
+  add('Vestidor sombra baldas',quadsGeo(shadowQuads.shelf),shelfShadow,false).userData.shadowOnly=true;
 }
 
 // Real shoes in the shoe rows: loafers, sneakers with laces, Chelsea boots and pumps

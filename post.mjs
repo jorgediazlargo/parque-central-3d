@@ -1,13 +1,11 @@
-import {Lens} from './optica.mjs?v=aa76140f22';
+import {sourceUniforms} from './geometria-luz.mjs?v=15bdc0f7ef';
+import {contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=c78973c525';
+import {Lens} from './optica.mjs?v=eb225bc8b6';
 import {solar} from './sol.mjs?v=1c0728f863';
 import * as THREE from './assets/three.module.js';
 
 // HDR post-processing after one multisampled scene render:
-//  1. contact occlusion: scalable ambient obscurance (SAO) from the resolved depth at
-//     half resolution, small radius, two depth-aware blur passes, and a depth-aware
-//     (joint bilateral) upsampling in the composite. The bake carries the
-//     room-scale shading; this only adds the contact darkening its texels are too coarse
-//     for (feet, plinths, cushions, props added at runtime);
+//  1. view-dependent diffuse exchange at contact, with bilateral reconstruction;
 //  2. metering: centre-weighted log-average luminance of a 64² copy (mipmapped to 1 texel);
 //  3. adaptation: a 1×1 target eases the exposure toward the metered value, only part of
 //     the way, so dark rooms stay darker than bright ones (as in a photograph);
@@ -32,9 +30,9 @@ function resize({sceneRT,history,aoRT,mips},w,h){
 
 export class Post{
   constructor(renderer,scene,camera,{bloom=.15,threshold=.95,knee=.7,key=.40,adapt=.35,minExposure=.55,maxExposure=2.6,base=.5,grain=.018,vignette=.30,
-    white=[1.03,1,.95],saturation=1.0,contrast=.5,ao=1,aoRadius=.30,aoBias=.03,aoIntensity=3.2}={}){
+    white=[1.03,1,.95],saturation=1.0,contrast=.5,ao=1,aoRadius=1.08,aoBias=.028}={}){
     Object.assign(this,{renderer,scene,camera});
-    this.settings={bloom,threshold,knee,key,adapt,minExposure,maxExposure,base,grain,vignette,white,saturation,contrast,ao,aoRadius,aoBias,aoIntensity};
+    this.settings={bloom,threshold,knee,key,adapt,minExposure,maxExposure,base,grain,vignette,white,saturation,contrast,ao,aoRadius,aoBias};
     this.lens=new Lens(camera,scene);
     this.full=buffers(4);this.sceneRT=this.full.sceneRT;
     // Match the first scene pass to reuse Metal pipelines on the first turn.
@@ -44,49 +42,13 @@ export class Post{
     this.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2));this.quad.frustumCulled=false;
     this.quadScene=new THREE.Scene();this.quadScene.add(this.quad);this.quadCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     const mat=(fragmentShader,uniforms,extra={})=>new THREE.ShaderMaterial({uniforms,vertexShader:quadVertex,fragmentShader,depthTest:false,depthWrite:false,toneMapped:false,...extra});
-    const viewPos=`uniform sampler2D depthTex;uniform mat4 projInv;
-      // Reconstruct at the centre of the depth texel actually read (nearest): otherwise
-      // grazing planes self-occlude by slope × sub-texel offset and show vertical stripes.
-      vec3 viewPos(vec2 uv){vec2 ds=vec2(textureSize(depthTex,0));uv=(floor(uv*ds)+.5)/ds;float d=texture2D(depthTex,uv).r;vec4 v=projInv*vec4(uv*2.0-1.0,d*2.0-1.0,1.0);return v.xyz/v.w;}`;
-    // SAO: 16 samples on a rotated spiral within aoRadius metres; normal from depth.
-    // Output r = visibility (1 = open), g = view depth (for the bilateral blur).
-    this.aoMat=mat(`${viewPos}uniform vec2 texel,projScale;uniform float radius,bias,intensity,samplePhase;varying vec2 vUv;
-      void main(){
-        float d=texture2D(depthTex,vUv).r;
-        if(d>=1.0){gl_FragColor=vec4(1.0,1e4,0.0,1.0);return;}
-        vec3 p=viewPos(vUv);
-        // Beyond the apartment, depth quantization destabilises normals on
-        // flat walls. The park has its own contact and directional shadows.
-        float contact=1.-smoothstep(20.,48.,-p.z);
-        float noise=fract(samplePhase+52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-        if(contact<=0.){gl_FragColor=vec4(1.,-p.z,0.,1.);return;}
-        vec3 px=viewPos(vUv+vec2(texel.x,0.0)),nx=viewPos(vUv-vec2(texel.x,0.0));
-        vec3 py=viewPos(vUv+vec2(0.0,texel.y)),ny=viewPos(vUv-vec2(0.0,texel.y));
-        vec3 dx=abs(px.z-p.z)<abs(nx.z-p.z)?px-p:p-nx,dy=abs(py.z-p.z)<abs(ny.z-p.z)?py-p:p-ny;
-        vec3 n=normalize(cross(dx,dy));
-        vec2 ssR=projScale*radius/max(-p.z,.05);
-        float occ=0.0;
-        for(int i=0;i<16;i++){
-          float a=(float(i)+.5)/16.0;float ang=a*38.3994+noise*6.2832;
-          a*=.29+1.14*a;
-          vec2 off=vec2(cos(ang),sin(ang))*a*ssR;
-          vec3 v=viewPos(vUv+off)-p;float vv=dot(v,v);
-          float f=1./(1.+vv*3.4/(radius*radius)); f*=1.-smoothstep(.65,2.1,vv/(radius*radius));
-          occ+=f*max(dot(v,n)/sqrt(vv+3.6e-5)-bias,0.0);
-        }
-        gl_FragColor=vec4(exp2(-occ/16.0*intensity*1.72*contact),-p.z,0.,1.0);
-      }`,{depthTex:{value:null},projInv:{value:new THREE.Matrix4()},samplePhase:solar.samplePhase,texel:{value:new THREE.Vector2()},projScale:{value:new THREE.Vector2()},radius:{value:aoRadius},bias:{value:aoBias},intensity:{value:aoIntensity}});
-    this.aoBlur=mat(`uniform sampler2D src;uniform vec2 dir;varying vec2 vUv;
-      void main(){
-        vec3 c=texture2D(src,vUv).rgb;float sum=c.r,w=1.0,light=c.b;
-        for(int i=-4;i<=4;i++){
-          if(i==0)continue;
-          vec3 s=texture2D(src,vUv+dir*float(i)).rgb;
-          float k=exp(-float(i*i)/12.5)*exp(-abs(s.g-c.g)/(.011*c.g+.003));
-          sum+=s.r*k;light+=s.b*k;w+=k;
-        }
-        gl_FragColor=vec4(sum/w,c.g,light/w,1.0);
-      }`,{src:{value:null},dir:{value:new THREE.Vector2()}});
+    this.emptyField=new THREE.DataTexture(new Uint32Array(1),1,1,THREE.RedIntegerFormat,THREE.UnsignedIntType);
+    this.emptyField.internalFormat='R32UI';this.emptyField.needsUpdate=true;
+    this.aoMat=mat(contactShader,{depthTex:{value:null},src:{value:null},projInv:{value:new THREE.Matrix4()},
+      cameraToWorld:{value:camera.matrixWorld},closeField:{value:this.emptyField},closeDims:{value:new THREE.Vector3()},
+      closeOrigin:{value:new THREE.Vector3()},closeScale:{value:0},closeShift:{value:3},rayCount:{value:0},
+      samplePhase:solar.samplePhase,projScale:{value:new THREE.Vector2()},radius:{value:aoRadius},bias:{value:aoBias}});
+    this.aoBlur=mat(filterShader,{src:{value:null},dir:{value:new THREE.Vector2()}});
     this.meter=mat(`uniform sampler2D src;varying vec2 vUv;
       void main(){
         vec3 c=texture2D(src,vUv).rgb;float l=dot(c,vec3(.2126,.7152,.0722));
@@ -134,27 +96,12 @@ export class Post{
       vertexShader:quadVertex,depthTest:false,depthWrite:false,
       fragmentShader:`uniform float weight,aoStrength;uniform sampler2D src,aoTex,depthTex;
         uniform mat4 projInv;uniform vec2 aoTexel;varying vec2 vUv;
-        // Joint bilateral upsampling of the half-resolution occlusion: of its four nearest
-        // texels, those at another depth than this pixel (their g = view depth) weigh
-        // nothing, so a pillow in front of the back cushion keeps a clean edge instead of
-        // the half-resolution stair-steps and dark fringe of a plain bilinear read.
-        float viewZ(vec2 uv){float d=texture2D(depthTex,uv).r;if(d>=1.0)return 1e4;vec4 v=projInv*vec4(uv*2.0-1.0,d*2.0-1.0,1.0);return -v.z/v.w;}
-        vec2 aoUp(vec2 uv){
-          float z=viewZ(uv);vec2 q=uv/aoTexel-.5,f=fract(q),b=(floor(q)+.5)*aoTexel;vec2 sum=vec2(0.);float w=0.0;
-          for(int j=0;j<2;j++)for(int i=0;i<2;i++){
-            vec3 t=texture2D(aoTex,b+vec2(float(i),float(j))*aoTexel).rgb;
-            float k=(i==0?1.0-f.x:f.x)*(j==0?1.0-f.y:f.y)*exp(-abs(t.g-z)/(.008*z+.003))+1e-6;
-            sum+=t.rb*k;w+=k;
-          }
-          return sum/w;
-        }
-
+        ${resolveShader}
         void main(){
-          vec2 info=aoStrength>0.?aoUp(vUv):vec2(1.,0.);
           vec4 sampleHDR=texture2D(src,vUv);
-          vec3 colour=sampleHDR.rgb*info.x+info.y*vec3(1.,.79,.57);
+          vec3 colour=aoStrength>0.?contact(vUv,sampleHDR):sampleHDR.rgb;
           // The street marks moving lanes in alpha. Ignore transparency
-          // within the apartment and retain its full 32-sample lens.
+          // within the apartment and retain its full temporal integration.
           float traffic=sampleHDR.a<.99&&viewZ(vUv)>24.?1.-sampleHDR.a:0.;
           gl_FragColor=vec4(colour,max(weight,traffic));
         }`,
@@ -166,6 +113,7 @@ export class Post{
         time:{value:0},resolution:{value:new THREE.Vector2()},depthTex:{value:null},projInv:{value:new THREE.Matrix4()},aoTexel:{value:new THREE.Vector2(1,1)},white:{value:new THREE.Vector3(...white)},saturation:{value:saturation},contrast:{value:contrast},aoStrength:{value:ao},showAO:{value:0}},
       vertexShader:quadVertex,depthTest:false,depthWrite:false,
       fragmentShader:`uniform sampler2D src,bloomTex,aoTex,exposure,depthTex;uniform mat4 projInv;uniform vec2 aoTexel;uniform float bloom,base,grain,vignette,time,saturation,contrast,aoStrength,showAO;uniform vec2 resolution;uniform vec3 white;varying vec2 vUv;
+        ${transferShader}
         float grainHash(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
         void main(){
           float e=texture2D(exposure,vec2(.5)).r*base;
@@ -190,18 +138,22 @@ export class Post{
           d+=n*grain*(1.0-d*.6);
           d+=vec3(.001,.0035,.007)*(1.-smoothstep(.0,.48,dl));
           gl_FragColor=vec4(clamp(d,0.0,1.0),1.0);
-          if(showAO>.5)gl_FragColor=vec4(vec3(texture2D(aoTex,vUv).r),1.0);
+          if(showAO>.5)gl_FragColor=vec4(vec3(diffuseTransfer(texture2D(aoTex,vUv).rgb,.5)),1.);
         }`
     });
     // Stands in for the occlusion when the quality level turns the pass off (settings.ao 0).
-    this.noAO=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);this.noAO.needsUpdate=true;
+    this.noAO=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);this.noAO.needsUpdate=true;
     this.first=true;this.frame=0;this.time=0;
+  }
+  setContactField(field,uniforms){
+    this.contactField=field;
+    for(const name of sourceUniforms)if(uniforms[name])this.aoMat.uniforms[name]=uniforms[name];
   }
   setSize(w,h){
     resize(this.full,w,h);this.lens.count=0;
     // Keep the canvas and exposure stable. A second, bounded set avoids
     // reallocating multisampled buffers every time the pointer starts/stops.
-    const scale=Math.sqrt(1.55e6/(w*h));
+    const scale=Math.min(this.motionScale??1,Math.sqrt(2.25e6/(w*h)));
     this.canScale=scale<.93;
     if(this.motion.sceneRT.samples!==this.sceneRT.samples){
       this.motion.sceneRT.samples=this.sceneRT.samples;this.motion.sceneRT.dispose();
@@ -255,15 +207,26 @@ export class Post{
     const {sceneRT,history,aoRT,mips}=moving?this.motion:this.full;
     this.final.uniforms.resolution.value.set(sceneRT.width,sceneRT.height);
     solar.samplePhase.value=this.lens.begin(sceneRT.width,sceneRT.height,
-      this.first||r.shadowMap.needsUpdate,s.ao&&s.optics!==false,solar.shadeDrawn.value);
-    r.setRenderTarget(sceneRT);r.render(this.scene,this.camera);
-    const src=history.texture,ao=s.ao;
+      this.first||r.shadowMap.needsUpdate,s.ao&&(s.optics!==false||s.accumulateLight),solar.shadeDrawn.value,s.optics!==false);
+    r.setRenderTarget(sceneRT);
+    const contactEnabled=this.aoMat.uniforms.liveMask?.value??15;
+    const ao=contactEnabled&8?s.ao:0;
+    transportPass.value=ao>0;
+    try{r.render(this.scene,this.camera);}finally{transportPass.value=false;}
+    const src=history.texture;
     // Contact occlusion (half resolution), unless the quality level turned it off.
     const [aoA,aoB]=aoRT;
     if(ao>0){
       const ao=this.aoMat.uniforms,P=this.camera.projectionMatrix.elements;
       ao.depthTex.value=sceneRT.depthTexture;ao.projInv.value.copy(this.camera.projectionMatrixInverse);
-      ao.texel.value.set(1/aoA.width,1/aoA.height);ao.projScale.value.set(P[0]*.5,P[5]*.5);ao.radius.value=s.aoRadius;ao.bias.value=s.aoBias;ao.intensity.value=s.aoIntensity;
+      ao.src.value=sceneRT.texture;ao.projScale.value.set(P[0]*.5,P[5]*.5);ao.radius.value=s.aoRadius;ao.bias.value=s.aoBias;
+      const grid=this.contactField;
+      ao.closeField.value=grid?.texture||this.emptyField;
+      const compact=grid?.side===4;
+      ao.closeShift.value=compact?2:3;
+      const fast=motion||s.optics===false&&!s.accumulateLight;
+      ao.rayCount.value=grid?.texture?(fast?(compact||this.motionAO===false?1:2):(compact?3:6)):0;
+      if(grid){ao.closeDims.value.copy(grid.dimensions);ao.closeOrigin.value.copy(grid.origin);ao.closeScale.value=grid.scale;}
       this.pass(this.aoMat,aoA);
       const b=this.aoBlur.uniforms;
       b.src.value=aoA.texture;b.dir.value.set(1/aoA.width,0);this.pass(this.aoBlur,aoB);
@@ -276,7 +239,7 @@ export class Post{
     u.projInv.value.copy(this.camera.projectionMatrixInverse);u.aoTex.value=ao>0?aoA.texture:this.noAO;
     u.aoTexel.value.set(1/aoA.width,1/aoA.height);u.aoStrength.value=ao;
     // Keep fine jets and droplets responsive at a stationary viewpoint.
-    u.weight.value=1/Math.min(s.flow?3:32,this.lens.count);
+    u.weight.value=1/Math.min(s.flow?3:12,this.lens.count);
     const clear=r.autoClear;r.autoClear=false;
     this.pass(this.integrate,history);r.autoClear=clear;
     this.lens.end();solar.samplePhase.value=0;

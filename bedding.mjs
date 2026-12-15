@@ -7,8 +7,8 @@ import {clothPixels} from './cloth-maps.mjs?v=13691be8ab';
 // foot. Simulated as cloth in Blender (scripts/bedding_blender.py →
 // assets/rooms/camas/master.glb): the duvet dropped on the mattress hangs in real
 // drape folds with cone folds at the corners, sheet and throw dropped on it, the
-// pillows replaced here with gathered, piped cotton panels. Ambient occlusion
-// on the draped layers is baked into the vertex colours. Added at run time so the exported model (and the
+// pillows replaced here with gathered, piped cotton panels. Legacy occlusion in the
+// GLB is discarded. Added at run time so the exported model (and the
 // baked light hashes) stay untouched; the exported duvet, pillows and blanket are
 // hidden instead. World coordinates in metres: head at low X, 2 × 2 m mattress.
 export const MASTER_BED={x0:.1997,x1:2.1997,z0:-8.7103,z1:-6.7101};
@@ -66,18 +66,18 @@ export function clothMaps(kind){
 // Resolves when every cloth map has its pixels.
 export const beddingReady=()=>Promise.all([...mapCache.values()].map(m=>m.ready));
 
-function cloth(color,kind,{normal=.75,roughness=.92,sheen=.55,ao=false}={}){
+function cloth(color,kind,{normal=.75,roughness=.92,sheen=.55}={}){
   const {map,normalMap}=clothMaps(kind);
-  return new THREE.MeshPhysicalMaterial({color,map,normalMap,normalScale:new THREE.Vector2(normal,normal),roughness,vertexColors:ao,
+  return new THREE.MeshPhysicalMaterial({color,map,normalMap,normalScale:new THREE.Vector2(normal,normal),roughness,
     sheen,sheenRoughness:.62,sheenColor:new THREE.Color(color).lerp(new THREE.Color('#ffffff'),.35),side:THREE.DoubleSide});
 }
 
 export async function masterBedding(){
   const group=new THREE.Group(),{x0,x1,z0,z1}=MASTER_BED,L=x1-x0,Wh=(z1-z0)/2,cz=(z0+z1)/2;
   const sheet=cloth('#f1eee8','sheet',{normal:.6}),
-        linen=cloth('#ece6dc','linen',{ao:true}),cuff=cloth('#f1eee8','sheet',{normal:.6,ao:true}),
-        throwMat=cloth('#a3968a','waffle',{normal:1,roughness:.95,sheen:.7,ao:true}),
-        pillowMat=cloth('#eee9e0','sheet',{normal:.55,ao:true}),
+        linen=cloth('#ece6dc','linen'),cuff=cloth('#f1eee8','sheet',{normal:.6}),
+        throwMat=cloth('#a3968a','waffle',{normal:1,roughness:.95,sheen:.7}),
+        pillowMat=cloth('#eee9e0','sheet',{normal:.55}),
         piping=new THREE.MeshPhysicalMaterial({color:'#dad1c4',roughness:.85,sheen:.4});
 
   // Mattress in a fitted sheet, soft rounded edges (the cloth simulation's collider).
@@ -91,7 +91,7 @@ export async function masterBedding(){
   group.add(mattress);
 
   // Duvet, sheet cuff, throw and pillows in the bed's frame (x along from the head,
-  // z across): one mesh each, UVs in cloth tiles, occlusion in the vertex colours.
+  // z across): one mesh each, UVs in cloth tiles.
   try{
     const dressing=(await loadMaster()).scene;dressing.name='Ropa de cama';
     dressing.position.set(x0,0,cz);
@@ -151,20 +151,17 @@ function pillowCover(front,side,material,trim){
       +.003*Math.sin(32*t+phase)*v**5+.016*side*u*v-.01*sign*ramp(rim,0,.028)*bell(h/.058)-.01*u**10*v**7;
     const z=centre+t-.028*u*c-.006*u**9+.008*u*Math.sin(h*21+phase)*c+.014*side*(v-.5)
       +.006*side*Math.sin(14*h+phase)*f;
-    const shadow=(.98+.022*small-.11*seam-.20*bell(rim/.005))
-      *(1-.51*bell(h/.042))*(front?1:.85+.15*ramp(v,.63,.94));
-    return {x,y,z,shadow};
+    return {x,y,z};
   }
-  const pos=[],uv=[],col=[],idx=[],border=[];
+  const pos=[],uv=[],idx=[],border=[];
   const X=76,Y=42;
   // Slightly denser near the flange and at the bottom.
   const spacing=t=>t-.064*Math.sin(2*Math.PI*t);
   for(const s of [1,-1]){
     for(let j=0;j<=Y;j++)for(let i=0;i<=X;i++){
       const u=spacing(i/X)*2-1,v=spacing(j/Y);
-      const {x,y,z,shadow}=panel(u,v,s),a=pos.length/3,b=a+X+1;
+      const {x,y,z}=panel(u,v,s),a=pos.length/3,b=a+X+1;
       pos.push(x,y,z);uv.push(u*W/1.2,v*H/.6);
-      col.push(shadow,shadow,shadow);
       if(i<X&&j<Y)idx.push(...(s>0?[a,b,a+1,b,b+1,a+1]:[a,a+1,b,b,a+1,b+1]));
     }
   }
@@ -180,7 +177,7 @@ function pillowCover(front,side,material,trim){
     return p.lerp(new THREE.Vector3().fromArray(pos,3*(a+M)),.5);
   });
   const g=new THREE.BufferGeometry();
-  for(const [key,data,size] of [['position',pos,3],['uv',uv,2],['color',col,3]])
+  for(const [key,data,size] of [['position',pos,3],['uv',uv,2]])
     g.setAttribute(key,new THREE.Float32BufferAttribute(data,size));
   g.setIndex(idx);g.computeVertexNormals();
   const pillow=new THREE.Mesh(g,material);
@@ -194,12 +191,12 @@ function pillowCover(front,side,material,trim){
 // both faces, hem and self-shadowing from the Blender gravity simulation.
 // Do not split either side of a fold at a UV or lighting discontinuity.
 function refine(mesh){
-  const old=mesh.geometry,p=old.attributes.position,uv=old.attributes.uv,c=old.attributes.color;
-  const max=p.count+old.index.count,xyz=new Float32Array(max*3),tex=new Float32Array(max*2),grey=new Float32Array(max);
+  const old=mesh.geometry,p=old.attributes.position,uv=old.attributes.uv;
+  const max=p.count+old.index.count,xyz=new Float32Array(max*3),tex=new Float32Array(max*2);
   let count=p.count;
   for(let i=0;i<count;i++){
     xyz.set([p.getX(i),p.getY(i),p.getZ(i)],i*3);
-    tex.set([uv.getX(i),uv.getY(i)],i*2);grey[i]=c.getX(i);
+    tex.set([uv.getX(i),uv.getY(i)],i*2);
   }
   const edges=new Map();
   function mid(i,j){
@@ -208,7 +205,6 @@ function refine(mesh){
     const k=count++;
     for(let l=0;l<3;l++)xyz[k*3+l]=(xyz[i*3+l]+xyz[j*3+l])*.5;
     for(let l=0;l<2;l++)tex[k*2+l]=(tex[i*2+l]+tex[j*2+l])*.5;
-    grey[k]=(grey[i]+grey[j])*.5;
     edges.set(key,k);return k;
   }
   const ids=new Uint32Array(old.index.count*4);
@@ -217,12 +213,10 @@ function refine(mesh){
     const ab=mid(a,b),bd=mid(b,d),da=mid(d,a);
     ids.set([a,ab,da,ab,b,bd,da,bd,d,ab,bd,da],o*4);
   }
-  const data=new THREE.BufferGeometry(),col=new Float32Array(count*3);
+  const data=new THREE.BufferGeometry();
   data.setIndex(new THREE.BufferAttribute(ids,1));
   data.setAttribute('position',new THREE.BufferAttribute(xyz.slice(0,3*count),3));
   data.setAttribute('uv',new THREE.BufferAttribute(tex.slice(0,2*count),2));
-  for(let i=0;i<count;i++)col.fill(grey[i],3*i,3*i+3);
-  data.setAttribute('color',new THREE.BufferAttribute(col,3));
   mesh.geometry=data;old.dispose();
 }
 
@@ -233,7 +227,7 @@ function drape(mesh){
   const upper=mesh.geometry.attributes.position.count/2;
   refine(mesh);
   mesh.geometry.userData.clothTopCount=upper;
-  const {position:p,color,uv}=mesh.geometry.attributes;
+  const {position:p,uv}=mesh.geometry.attributes;
   const throwLayer=mesh.name==='throw',sheet=mesh.name==='cuff';
   const unit=throwLayer?.5:.6;
   const [start,end]=throwLayer?[1.20,1.86]:sheet?[.47,.74]:[.46,2.28];
@@ -275,11 +269,6 @@ function drape(mesh){
     const lift=(throwLayer?.006:sheet?.003:0)+herringbone-.002*hem+.004*binding+tension;
     p.setXYZ(i,x+(footFall+tension*foot)*drop+bias,y+dy+horizontal*lift-drop*(.036+.012*Math.sin(7*x+4*z)),
       z+Math.sign(z)*(sideFall+lift*side)*drop);
-    const creaseAO=1-.14*hem-.16*binding-.11*ramp(pinch,.001,.02);
-    const contact=sheet?1-.36*bell((x-.48)/.048)*bell((w-.45)/.35):
-      throwLayer?1:1-.32*bell((x-.735)/.026)-.24*bell((x-1.20)/.038)-.24*bell((x-1.86)/.036);
-    const shade=color.getX(i)*creaseAO*contact;
-    color.setXYZ(i,shade,shade,shade);
   }
   mesh.geometry.computeVertexNormals();
   // Follow one row of the simulated top sheet, including both hanging

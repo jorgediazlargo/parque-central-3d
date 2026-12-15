@@ -296,6 +296,7 @@ function chairs(ctx,THREE){
     chair.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
     ctx.lightRuntimeObject(chair);
     const shadow=new THREE.Mesh(geo.shadow,shadowMat);
+    shadow.userData.shadowOnly=true;
     shadow.position.y=.0015;shadow.renderOrder=1;chair.add(shadow);
     ctx.group.add(chair);
   }
@@ -417,6 +418,7 @@ function decor(ctx,THREE){
   ctx.lightRuntimeObject(decorGroup);
   const quads=shades.map(([x,y,z,size])=>{const q=new THREE.PlaneGeometry(size,size);q.rotateX(-Math.PI/2);q.translate(x,y+.002,z);return q;});
   const shadeMesh=new THREE.Mesh(mergeGeometries(quads),contactShadow(THREE,.75));shadeMesh.renderOrder=1;decorGroup.add(shadeMesh);
+  shadeMesh.userData.shadowOnly=true;
   ctx.group.add(decorGroup);
 }
 function lathe(THREE,pts,segments){

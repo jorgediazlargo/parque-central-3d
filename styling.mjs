@@ -1,3 +1,4 @@
+import {highDetail} from './materiales.mjs?v=9ed1fd01a1';
 import * as T from './assets/three.module.js';
 
 // Details of the existing still life. Keep every baked mesh, lightmap chart,
@@ -109,7 +110,9 @@ function bindBook(o,atlas,shelfIndex=null) {
 }
 
 function glazes(random,vase) {
-  return surface(512,512,g=>{
+  const scale=highDetail?(vase?8:2):1;
+  return surface(512*scale,512*scale,g=>{
+    g.scale(scale,scale);
     g.fillStyle=vase?'#ad8467':'#dad1bc';g.fillRect(0,0,512,512);
     for(let i=0;i<512;i++){
       g.fillStyle='rgba(67,40,22,'+(.03+random()*.065)+')';
@@ -119,6 +122,19 @@ function glazes(random,vase) {
       const r=random()**5;
       g.fillStyle=i%5?'rgba(57,36,23,'+(.1+random()*.48)+')':'rgba(248,222,193,.47)';
       g.beginPath();g.arc(random()*512,random()*512,.24+1.6*r,0,Math.PI*2);g.fill();
+    }
+    if(highDetail){
+      // Resolve small pinholes and mineral flecks in the glaze. One texel
+      // at a time at the native canvas resolution, under the painted lines.
+      const pixels=g.getImageData(0,0,g.canvas.width,g.canvas.height),a=pixels.data;
+      let seed=vase?189:113;
+      for(let i=0;i<a.length;i+=4){
+        seed=Math.imul(seed,1664525)+1013904223|0;
+        const u=(seed>>>0)/4294967296;
+        const grain=(u-.5)*18-(u<.003?38:0);
+        a[i]+=grain;a[i+1]+=grain;a[i+2]+=grain;
+      }
+      g.putImageData(pixels,0,0);
     }
     if(vase){
       for(const y of [64,70,435]){g.fillStyle='#70442f';g.fillRect(0,y,512,3);}
@@ -131,7 +147,7 @@ function ceramic(o,random,vase=false) {
   const tex=glazes(random,vase);
   tex.wrapS=tex.wrapT=T.RepeatWrapping;
   m.map=m.bumpMap=tex;m.bumpScale=.00033;
-  m.color.set(0xffffff);m.roughness=vase?.66:.31;
+  m.color.set(0xffffff);m.roughness=vase?.43:.31;
   if(!vase){
     // Retain the bowl's original light map. The kitchen stone shader uses
     // world metres for colour, so set the projection scale to the dish size.

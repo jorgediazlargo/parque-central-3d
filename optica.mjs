@@ -25,22 +25,24 @@ export class Lens{
     this.focus=T.MathUtils.clamp(h?-h.point.clone().applyMatrix4(c.matrixWorldInverse).z:4.2,.14,5.2);
 
   }
-  begin(w,h,changed,enabled,shade){
+  begin(w,h,changed,enabled,shade,moveLens=true){
     const c=this.cam;
     if(changed||!enabled||this.shade!==shade||this.pos.distanceToSquared(c.position)>1e-8||
        this.rot.angleTo(c.quaternion)>.00004||!this.proj.equals(c.projectionMatrix))this.count=0;
     this.shade=shade;this.pos.copy(c.position);this.rot.copy(c.quaternion);this.proj.copy(c.projectionMatrix);
     const n=this.count++;
     if(!n)return 0;
+    // Touch mode accumulates lighting samples at a fixed pinhole.
+    if(!moveLens)return radical(n,2);
     if(n===1)this.measure();
     const i=Math.ceil(n/2),sign=n%2?1:-1;
-    const a=2*Math.PI*radical(i,3),r=sign*Math.sqrt(radical(i,2))*Math.min(.0056,this.focus*.0017);
+    const a=2*Math.PI*radical(i,3),r=sign*Math.sqrt(radical(i,2))*Math.min(.0016,this.focus*.00054);
     const dx=r*Math.cos(a),dy=r*Math.sin(a),p=c.projectionMatrix.elements;
     c.translateX(dx);c.translateY(dy);
     // Off-axis frustum. The principal plane at the focus distance stays
     // registered. The last term samples the footprint of a sensor pixel.
-    p[8]+=-dx*p[0]/this.focus+sign*(radical(i,5)-.5)*1.8/w;
-    p[9]+=-dy*p[5]/this.focus+sign*(radical(i,7)-.5)*1.8/h;
+    p[8]+=-dx*p[0]/this.focus+sign*(radical(i,5)-.5)*1.4/w;
+    p[9]+=-dy*p[5]/this.focus+sign*(radical(i,7)-.5)*1.4/h;
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     return radical(n,2);
   }

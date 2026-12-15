@@ -202,6 +202,7 @@ export function addMechanisms({THREE:T,group,lightRuntimeObject},inst){
       });
       const back=new T.InstancedMesh(contact,occlusion,points.length);
       back.name='Apoyo · '+layout;
+      back.userData.shadowOnly=true;
       back.instanceMatrix=mesh.instanceMatrix;back.raycast=()=>{};
       mesh.add(back);
       group.add(mesh);lightRuntimeObject(mesh);

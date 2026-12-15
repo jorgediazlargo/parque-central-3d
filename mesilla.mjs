@@ -1,5 +1,5 @@
-// Refinish the existing props in place, retaining their lights, positions,
-// world transforms and separate baked/contact shadows.
+// Refinish the existing props in place, retaining their lights, positions
+// and world transforms. Contact follows the geometry of the foot.
 import suite from './datos/suite.json?v=2bb47f579f' with {type:'json'};
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
 
@@ -20,16 +20,13 @@ function ceramic(T,o,texture){
   const spline=new T.CatmullRomCurve3(path.slice(1).map(p=>new T.Vector3(p.x,p.y,0)));
   for(const p of spline.getPoints(56).slice(1))profile.push(new T.Vector2(p.x,Math.max(0,p.y)));
   const g=new T.LatheGeometry(profile,72),p=g.attributes.position;
-  const tone=new T.BufferAttribute(new Float32Array(p.count*3),3);
   for(let i=0;i<p.count;i++){
     const y=p.getY(i),f=1+.003*Math.sin(y*330)+.0012*Math.cos(y*915);
     p.setXYZ(i,p.getX(i)*f,y,p.getZ(i)*f);
-    const k=1-.5*Math.exp(-y*390);
-    tone.setXYZ(i,k,k,k);
   }
-  g.setAttribute('color',tone);g.computeVertexNormals();
+  g.computeVertexNormals();
   const m=o.material;m.map=m.bumpMap=texture;m.bumpScale=.00023;
-  m.vertexColors=true;m.roughness=.38;
+  m.roughness=.38;
   replace(o,g);
 }
 

@@ -1,3 +1,4 @@
+import {writeSurface,transportPass} from './transporte.mjs?v=c78973c525';
 import {alloyShader} from './acabados.mjs?v=42b27ab1ee';
 import {bouncePars,diskFilter} from './sol.mjs?v=1c0728f863';
 import * as THREE from './assets/three.module.js';
@@ -24,26 +25,12 @@ export const ROOM_HEIGHT=2.5;
 export const liveHooks={on:false,pars:''};
 const LIVE_RUNTIME=`
       #ifdef LIVE_LIGHT
-      {vec3 lpE0=lpE;lpE*=mix(1.0,liveBakedGain(lpWorld,lpNormalW),lpCover);float liveW=liveWeight(lpWorld+lpNormalW*.1)*lpCover;if(liveW>0.0){
-      #ifdef VERTEX_LIT
-      // Cycles' per-vertex light (sofa, armchairs, table) keeps its shading, scaled by the live light
-      // over the baked probes around it (hour, month, lamps).
-      #if defined(SOFA_LINEN) && defined(SURFACE_GI)
-      // No empty 14 cm cells between the seat and the cushions. Read the
-      // seasonal change above the fabric and use its own fine visibility
-      // for contact. The fixed sunset's RGB is independent of this pass.
-      vec3 clothP=lpWorld;
-      clothP.y=max(.94,clothP.y+.12);
-      vec4 liveE4=liveObjectRatio(clothP,lpNormalW,probeIrradiance(clothP+lpNormalW*.1,lpNormalW));
-      lpE=mix(lpE,lpE0*liveE4.rgb,liveW*liveE4.a);
-      lpE*=mix(1.,mix(.26,1.,smoothstep(.38,1.,localGI.a)),liveW);
-      #else
-      vec4 liveE4=liveObjectRatio(lpWorld,lpNormalW,probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix)));
-      lpE=mix(lpE,lpE0*liveE4.rgb,liveW*liveE4.a);
-      #endif
-      #else
-      vec4 liveE4=liveObjectE(lpWorld,lpNormalW);lpE=mix(lpE,liveE4.rgb*probeStrength,liveW*liveE4.a);
-      #endif
+      {lpE*=mix(1.0,liveBakedGain(lpWorld,lpNormalW),lpCover);float liveW=liveWeight(lpWorld+lpNormalW*.1)*lpCover;if(liveW>0.0){
+      // Every live receiver samples the incident radiance field. Legacy
+      // vertex light is only a fallback in rooms outside its coverage.
+      vec4 liveE4=liveObjectE(lpWorld,lpNormalW);
+      liveResolved=liveW*liveE4.a;
+      lpE=mix(lpE,liveE4.rgb*probeStrength,liveResolved);
       // As for baked surfaces, occlude the environment in deep shade.
       float envY=dot(iblIrradiance,vec3(.2126,.7152,.0722));
       float localY=dot(lpE,vec3(.2126,.7152,.0722));
@@ -159,6 +146,13 @@ export class ReflectionProbes{
   // Refresh a single tile in place during the tour. Full captures also build
   // the atlas used as scene.environment at startup and on mode changes.
   capture(renderer,scene,size=this.size,tile=null){
+    // Interactive refreshes finish synchronously before the next scene draw.
+    for(const _ of this.captureSteps(renderer,scene,size,tile)){}
+    return this.atlas;
+  }
+  // At startup the caller can yield to the browser between complete tiles
+  // without rebuilding the cube camera, PMREM generator or reflection atlas.
+  *captureSteps(renderer,scene,size=this.size,tile=null){
     // A set requests a fresh, partially populated atlas at startup.
     const initial=tile instanceof Set?tile:null;
     if(initial||!this.atlas||this.atlas.height!==this.height)tile=null;
@@ -177,10 +171,11 @@ export class ReflectionProbes{
     }));
     const copyScene=new THREE.Scene();copyScene.add(copy);const copyCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     this.uniforms.reflEnabled.value=0;scene.environment=this.blank;
-    this.rooms.map((_,i)=>i).sort((a,b)=>this.tiles[a].w-this.tiles[b].w).forEach(i=>{
+    const order=this.rooms.map((_,i)=>i)
+      .filter(i=>(!initial||initial.has(i))&&(tile===null||tile===i))
+      .sort((a,b)=>this.tiles[a].w-this.tiles[b].w);
+    for(const [index,i] of order.entries()){
       const room=this.rooms[i];
-      if(initial&&!initial.has(i))return;
-      if(tile!==null&&tile!==i)return;
       const area=this.tiles[i],s=Math.round(area.w*this.height/4);
       if(cubeRT?.width!==s){
         release();
@@ -200,14 +195,14 @@ export class ReflectionProbes{
       atlas.scissor.copy(atlas.viewport);atlas.scissorTest=true;
       renderer.setRenderTarget(atlas);renderer.render(copyScene,copyCam);renderer.setRenderTarget(null);
       rt.dispose();
-    });
+      if(index+1<order.length)yield (index+1)/order.length;
+    }
     atlas.scissorTest=false;atlas.viewport.set(0,0,atlas.width,atlas.height);
     release();copy.geometry.dispose();copy.material.dispose();
     renderer.toneMapping=tone;scene.background=background;
     if(this.atlas&&this.atlas!==atlas)this.atlas.dispose();
     this.atlas=atlas;scene.environment=atlas.texture;scene.environmentIntensity=1;
     this.uniforms.reflEnabled.value=1;
-    return atlas;
   }
 }
 
@@ -216,6 +211,7 @@ export const LIGHTING_PARS=`
 varying vec3 lpWorld;
 uniform vec3 stoneTint,alloyTint;
 uniform float alloyMix,stoneSheen;
+float liveResolved=0.;
 uniform highp sampler3D circuitField;
 uniform float circuitNight,rollerLift[8];
 uniform vec4 blindDay;
@@ -352,13 +348,16 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={
       float lamps=fieldLight.r;
       float warmShare=mix(fieldLight.b*lampsOn,.964,circuitNight);
       float natural=mix(.18,1.,rollerDay(zone));
-      float gain=(1.-warmShare)*natural+warmShare*lamps;
+      // The live solution already integrated each switched source.
+      float gain=(1.-warmShare)*natural+warmShare*mix(lamps,1.,liveResolved);
       iblIrradiance*=gain;
       reflectedLight.indirectDiffuse*=gain;
       vec3 glow=vec3(1.,.664,.391);
-      iblIrradiance+=glow*(fieldLight.a*fieldLight.a*PI*lamps*(1.-lampsOn)
+      iblIrradiance+=glow*(1.-liveResolved)*(fieldLight.a*fieldLight.a*PI*lamps*(1.-lampsOn)
         +fieldLight.g*.125*max(0.,lpNormalW.y));
       #include <lights_fragment_end>`);
+  shader.uniforms.transportPass=transportPass;
+  fs='uniform bool transportPass;\n'+fs.replace('#include <opaque_fragment>',writeSurface);
   shader.fragmentShader=fs.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n'+diskFilter)
     .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap','solarDisk( directionalShadowMap'));
   return shader;

@@ -2,12 +2,12 @@ import {paint,artTexture} from './arte.mjs?v=ea3764a72f';
 // Room module: ninas. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/ninas.json).
-import {tejido} from '../tejido.mjs?v=325531cedf';
+import {tejido} from '../tejido.mjs?v=6d233d0af9';
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
 import DATOS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
 //
 // Render 7 and B01. Each bed has its own cloth drop, pressure-inflated cushions,
-// edge piping and vertex AO. See scripts/camas-ninas.py. The padded base and the
+// edge piping and unused legacy AO. See scripts/camas-ninas.py. The padded base and the
 // wall are the plan's originals, the arch-shaped headboards aren't in B01.
 
 // Measures and pieces in datos/ninas.json (parametros['rooms/ninas.mjs'], objetos): edit there and
@@ -15,7 +15,7 @@ import DATOS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
 // half width WH; HEAD_S 0: B01 has no headboard, the beds reach the wall. NIGHTSTANDS: B01 bedside
 // drums [x, z, radius], the two 0,46 circles at plan (1042.16, 216.52) and (1042.16, 293.83), DRUM_H high.
 const P=DATOS.parametros['rooms/ninas.mjs'];
-const {ZONE,HEAD_X,BED_L,WH,BEDS,TOP,NIGHTSTANDS,DRUM_H,A7}=P;
+const {ZONE,HEAD_X,BEDS,TOP,NIGHTSTANDS,DRUM_H,A7}=P;
 const PIEZA=Object.fromEntries(DATOS.objetos.filter(o=>o.id.startsWith('ninas-')).map(o=>[o.id,o]));
 // A piece of datos/ninas.json with its expressions (over P and `extra`) resolved, built by motor/construir.mjs.
 function pieza(ctx,id,mats,extra={}){
@@ -26,17 +26,6 @@ function pieza(ctx,id,mats,extra={}){
   // Materials: the house's (ctx.mats) and the room's own as 'local:<name>'.
   const all={...ctx.mats,...Object.fromEntries(Object.entries(mats).map(([k,m])=>['local:'+k,m]))};
   return construir(o,{THREE:ctx.THREE,mats:all,cloneMaterial:ctx.cloneMaterial,frentes:ctx.data?.fronts,vars:v});
-}
-
-// Soft occlusion on the floor (rug) round a rectangular footprint: half-size hx, hz
-// (m), blurred over `soft` m outside it.
-function rectShadow(THREE,x,z,hx,hz,soft,alpha){
-  const R=soft*2.2,PX=200,wx=hx+R,wz=hz+R,c=document.createElement('canvas');
-  c.width=Math.round(PX*2*wx);c.height=Math.round(PX*2*wz);const k=c.getContext('2d');
-  k.filter=`blur(${Math.round(soft*PX/2)}px)`;k.fillStyle=`rgba(0,0,0,${alpha})`;
-  k.fillRect(R*PX-.01*PX,R*PX-.01*PX,(2*hx+.02)*PX,(2*hz+.02)*PX);
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(2*wx,2*wz),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,color:'#1a120c'}));
-  m.rotation.x=-Math.PI/2;m.position.set(x,.0135,z);m.renderOrder=1;return m;
 }
 
 const models={
@@ -77,6 +66,7 @@ async function bed(ctx,{cz,seed},m){
   scene.traverse(o=>{
     if(!o.isMesh)return;
     o.material=materials[o.name];
+    o.geometry.deleteAttribute('color'); // The GLB stored occlusion as colour.
     // Let the lower piping compress into the mattress instead of balancing on
     // its two low corners. Move both halves and the cord together.
     if(o.name.startsWith('cushion_'))o.position.y-=o.name.startsWith('cushion_sage')?.018:.009;
@@ -98,18 +88,6 @@ function drum(THREE,x,z,r,mat){
     else uv.setXY(i,uv.getX(i)*Math.PI*2*r/.32,y/.32);       // finer weave than the duvet
   }
   const m=new THREE.Mesh(g,mat);m.position.set(x,0,z);return m;
-}
-
-// Soft occlusion on the floor round a drum (the probes alone leave it floating).
-function contactShadow(THREE,x,z,r){
-  const R=r+.11,c=document.createElement('canvas');c.width=c.height=128;const k=c.getContext('2d');
-  const gr=k.createRadialGradient(64,64,0,64,64,64),e=r/R;
-  gr.addColorStop(0,'rgba(0,0,0,.55)');gr.addColorStop(e*.98,'rgba(0,0,0,.55)');gr.addColorStop(Math.min(1,e+.06),'rgba(0,0,0,.28)');
-  gr.addColorStop(Math.min(1,e+.25),'rgba(0,0,0,.08)');gr.addColorStop(1,'rgba(0,0,0,0)');
-  k.fillStyle=gr;k.fillRect(0,0,128,128);
-  const tex=new THREE.CanvasTexture(c);
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(2*R,2*R),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,color:'#1a120c'}));
-  m.rotation.x=-Math.PI/2;m.position.set(x,.0135,z);m.renderOrder=1;return m;
 }
 
 // Oak-framed print with a cream mount: an elephant on a crescent moon among clouds,
@@ -142,6 +120,7 @@ async function print(ctx){
   const wc=document.createElement('canvas');wc.width=96;wc.height=128;const wk=wc.getContext('2d');
   wk.filter='blur(5px)';wk.fillStyle='rgba(0,0,0,.42)';wk.fillRect(12,14,72,104);
   const shade=new THREE.Mesh(new THREE.PlaneGeometry(W*1.25,H*1.2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(wc),transparent:true,depthWrite:false,color:'#2a1d12'}));
+  shade.userData.shadowOnly=true;
   shade.rotation.y=-Math.PI/2;shade.position.set(X-.001,Y-.014,Z+.004);g.add(shade);
   return g;
 }
@@ -182,17 +161,17 @@ export async function apply(ctx){
   ctx.removeExported({material:'fabric',box:[[17.70,.40,-9.1],[18.25,1.0,-6.5]]});
 
   // Unrolled cloth UVs are in 60 cm lengths, consistent across the two beds.
-  const cloth=(color,tipo='sabana',ao=true)=>tejido(ctx,new THREE.MeshPhysicalMaterial({
-    color,roughness:.92,sheen:.32,sheenRoughness:.65,vertexColors:ao,
+  const cloth=(color,tipo='sabana')=>tejido(ctx,new THREE.MeshPhysicalMaterial({
+    color,roughness:.92,sheen:.32,sheenRoughness:.65,
     sheenColor:new THREE.Color(color).lerp(new THREE.Color('#ffffff'),.3),side:THREE.DoubleSide
   }),tipo,.6);
   const [duvet,cuff,sheet,sage,sand]=await Promise.all([
-    cloth('#eee5db'),cloth('#f6f0e5'),cloth('#ebe3d8','sabana',false),
+    cloth('#eee5db'),cloth('#f6f0e5'),cloth('#ebe3d8'),
     cloth('#bec4a8','tapiz'),cloth('#dfbe99','tapiz')
   ]);
   const m={duvet,cuff,sheet,sage,sand,
-    sageSeam:new THREE.MeshPhysicalMaterial({color:'#adb294',roughness:1,sheen:.2,vertexColors:true}),
-    sandSeam:new THREE.MeshPhysicalMaterial({color:'#bd9e82',roughness:1,sheen:.2,vertexColors:true}),
+    sageSeam:new THREE.MeshPhysicalMaterial({color:'#adb294',roughness:1,sheen:.2}),
+    sandSeam:new THREE.MeshPhysicalMaterial({color:'#bd9e82',roughness:1,sheen:.2}),
     plinth:new THREE.MeshStandardMaterial({color:'#4a4239',roughness:.95})
   };
   const beds=new THREE.Group();beds.name='ninas:camas';
@@ -200,24 +179,15 @@ export async function apply(ctx){
   beds.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   ctx.group.add(beds);ctx.lightRuntimeObject(beds);
   beds.traverse(o=>{if(o.isMesh)ctx.staticMeshes.push(o);});
-  // Contact shade on the rug round each base.
-  const bedShadows=new THREE.Group();bedShadows.name='ninas:sombras-camas';
-  for(const {cz} of BEDS)bedShadows.add(rectShadow(THREE,HEAD_X-BED_L/2,cz,BED_L/2,WH,.07,.5));
-  ctx.group.add(bedShadows);
-
   // Bedside drums (B01 'Mesilla dormitorio secundario' and '... inferior'): the B01
-  // 0,46 circles, 45 cm high, standing on the floor in greige linen with a lid seam and
-  // a soft contact shadow; they replace the exported wooden cylinders.
+  // 0,46 circles, 45 cm high, standing on the floor in greige linen with a lid seam.
+  // They replace the exported wooden cylinders.
   ctx.removeExported({material:'wood',box:[[17.85,0,-8.10],[18.43,.6,-7.55]]});
   ctx.removeExported({material:'wood',box:[[17.85,0,-6.6],[18.43,.6,-6.05]]});
   const drums=new THREE.Group();drums.name='ninas:mesillas';
   const drumMat=await tejido(ctx,new THREE.MeshPhysicalMaterial({color:'#c9b9a6',roughness:.95,sheen:.25,sheenRoughness:.7,sheenColor:'#efe4d6'}),'tapiz',.32);
   for(const [x,z,r] of NIGHTSTANDS)drums.add(drum(THREE,x,z,r,drumMat));
   ctx.group.add(drums);ctx.lightRuntimeObject(drums);
-  const shadows=new THREE.Group();shadows.name='ninas:sombras';
-  for(const [x,z,r] of NIGHTSTANDS)shadows.add(contactShadow(THREE,x,z,r));
-  ctx.group.add(shadows);
-
   // Upholstered bed bases in the light greige linen of render 7, a step darker
   // than the duvet so the drop reads against them.
   for(const piece of ctx.splitExported({material:'fabric',box:[[16.3,.05,-9.1],[18.45,.32,-6.55]]})){

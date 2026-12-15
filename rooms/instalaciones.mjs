@@ -13,8 +13,8 @@ import {remates} from './remates.mjs?v=23f026151f';
 // - Terrace (F05): its wall lights and soffit points are exported fixtures; at night
 //   they throw soft pools on the walls and floor (the terrace is not baked).
 
-import {addMechanisms} from './mecanismos.mjs?v=ee1912377d';
-import {laminam,LAMINAM} from './slab.mjs?v=e207247b7a';
+import {addMechanisms} from './mecanismos.mjs?v=589c4a424c';
+import {laminam,LAMINAM} from './slab.mjs?v=642da960b2';
 
 // B01, proyecto.py C13/C14. In house.bin the two open shells became
 // bevelled solid boxes: their upper faces hid both drains and the jets.

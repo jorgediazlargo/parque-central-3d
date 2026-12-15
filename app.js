@@ -6,32 +6,35 @@ import {parkShadows} from './parc-shadow.mjs?v=67f0efc45a';
 import {parc} from './parc.mjs?v=c910e0909f';
 import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
 import {crearVentanas} from './ventanas.mjs?v=8e4992dda7';
-import {vida,portOpenings} from './vida.mjs?v=30beb6061a';
+import {vida,portOpenings} from './vida.mjs?v=fc9bdac86b';
 import {attach,field,wireLamp} from './circuitos.mjs?v=7e42876a62';
+import {porcelainGLSL,floorGLSL,measureFloorPalette} from './pavimento.mjs?v=bc380f5330';
+import {createReflections} from './reflejos.mjs?v=1c7de40f9f';
+let refreshPlanes;
 let ventanas,grifos,cotidianos,circuitos,localLight;
 import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=23f026151f';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=e8cf5f6ac2';
+import {detallesObjetos} from './detalles-objetos.mjs?v=63244166b7';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
 import {entorno} from './entorno.mjs?v=32fb6b2396';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
-import {styling} from './styling.mjs?v=ae570abd1e';
-import {previewYaw,menu,startIndex} from './visita.mjs?v=9149c465a9';
+import {styling} from './styling.mjs?v=d3980b5b4f';
+import {previewYaw,menu,startIndex,inspectionViews} from './visita.mjs?v=916abe5a61';
 import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=1c0728f863';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=18bd64c550';
-import {Post} from './post.mjs?v=6fb7a2e904';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=3a07b3e32a';
+import {Post} from './post.mjs?v=77eceb9b2a';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=d8ea90dbd7';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=17f19f4066';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
-import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=014b392987';
-import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=c1eb7eeb98';
+import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=3bf5800d88';
+import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=5ed1bdf560';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial} from './rooms.mjs?v=192f53cf5c';
-import {loadImageTexture,imagesReady} from './images.mjs?v=db405bdb4b';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=6a3bbe01e2';
+import {loadImageTexture,imagesReady} from './images.mjs?v=8117fdbcd3';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=90ec2c566f';
@@ -104,8 +107,10 @@ $('lamps').disabled=true;  // until the house is lit (load)
 const syncLampsOption=()=>{$('lamps').closest('label').hidden=!variants.cumple('luces')||!lightmap?.data.dayOff;};syncLampsOption();
 function notice(text){$('notice').textContent=text;$('notice').classList.add('visible');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').classList.remove('visible'),2600);}
 
-const porcelainMap={value:null},porcelainRough={value:null},recibidorCal={value:0},crosscutNormal={value:null},plasterMap={value:null},plasterNormal={value:null},limeMask={value:null},limeBox={value:new THREE.Vector4(0,0,1,1)};
-const PLASTER_TILE=.75;  // metres per plaster.webp tile (style_textures.py)
+const porcelainMap={value:null},poreMap={value:null},stoneGrainMap={value:null};
+const floorPalette={value:new Float32Array(27)};
+const recibidorCal={value:0},crosscutNormal={value:null},plasterMap={value:null},plasterNormal={value:null},limeMask={value:null},limeBox={value:new THREE.Vector4(0,0,1,1)};
+const PLASTER_TILE=1.28;  // metres per scan of the lime finish
 // Clear glass: a faint tinted body, reflections (box-projected room probes) at full
 // strength and the background let through by what neither takes (Schlick Fresnel),
 // in premultiplied alpha. A plain transparent material scaled its reflections by its
@@ -229,7 +234,7 @@ function material(color,kind,roughness=.7){
         shader.uniforms.limeMask=limeMask;shader.uniforms.limeBox=limeBox;
         shader.fragmentShader='uniform sampler2D plasterMap,plasterNormal,limeMask;\nuniform vec4 limeBox;\n'+shader.fragmentShader.replace('void main() {',`
           #define PLASTER_TILE ${PLASTER_TILE.toFixed(2)}
-          #define PLASTER_RELIEF 1.9
+          #define PLASTER_RELIEF 1.25
           const mat2 plasterTurn=mat2(.8387,.5446,-.5446,.8387),plasterBack=mat2(.8387,-.5446,.5446,.8387);
           void main() {`).replace('#include <map_fragment>',`
           ${portOpenings(data)}
@@ -239,8 +244,8 @@ function material(color,kind,roughness=.7){
           vec3 plasterAxis=abs(houseNormal),plasterT=vec3(1.0,0.0,0.0),plasterB=vec3(0.0,1.0,0.0);vec2 plasterAt=houseWorld.xy;
           if(plasterAxis.y>max(plasterAxis.x,plasterAxis.z)){plasterAt=vec2(houseWorld.x,-houseWorld.z);plasterB=vec3(0.0,0.0,-1.0);}
           else if(plasterAxis.x>plasterAxis.z){plasterAt=vec2(-houseWorld.z,houseWorld.y);plasterT=vec3(0.0,0.0,-1.0);}
-          vec2 plasterUvA=plasterAt/PLASTER_TILE,plasterUvB=plasterTurn*plasterAt/(PLASTER_TILE*1.29)+vec2(.37,.61);
-          float plasterAmount=mix(.23,1.26,limeF);
+          vec2 plasterUvA=plasterAt/PLASTER_TILE,plasterUvB=plasterTurn*plasterAt/(PLASTER_TILE*1.61)+vec2(.37,.61);
+          float plasterAmount=mix(.22,1.04,limeF);
           // Broad overlapping passes of limewash. Keep the white ceilings clean.
           vec2 sweep=plasterAt*vec2(4.6,6.1);
           float trowel=sin(sweep.x+.68*sin(sweep.y*.82))*cos(sweep.y*.44+sin(sweep.x*.42));
@@ -262,9 +267,12 @@ function material(color,kind,roughness=.7){
       }
       if(kind==='floor'){
         // H01 pavements: oak planks (no herringbone) in bedrooms, the play room, their
-        // hall and the closet beside the kitchen; 120 cm porcelain at 45° elsewhere.
-        shader.uniforms.porcelainMap=porcelainMap;shader.uniforms.porcelainRough=porcelainRough;
-        shader.fragmentShader='uniform sampler2D porcelainMap,porcelainRough;\nfloat floorRect(vec2 p,vec4 r){return step(r.x,p.x)*step(p.x,r.z)*step(r.y,p.y)*step(p.y,r.w);}\n'+shader.fragmentShader;
+        // hall and the closet beside the kitchen. Keep the existing 1.20 m
+        // module at 45° here. H01 lists 90 cm, the supply estimate lists 120 cm.
+        shader.uniforms.floorPalette=floorPalette;
+        shader.uniforms.poreMap=poreMap;
+        shader.uniforms.stoneGrainMap=stoneGrainMap;
+        shader.fragmentShader=floorGLSL+'float floorRect(vec2 p,vec4 r){return step(r.x,p.x)*step(p.x,r.z)*step(r.y,p.y)*step(p.y,r.w);}\n'+shader.fragmentShader;
         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
           vec2 floorAt=houseWorld.xz;
           float porcelainMask=(1.0-clamp(floorRect(floorAt,vec4(-2.0,-12.0,5.113,-5.896))+floorRect(floorAt,vec4(13.019,-12.0,20.0,-4.799))
@@ -273,56 +281,42 @@ function material(color,kind,roughness=.7){
           // Long pale planks of natural oak, warm honey as in the renders.
           float oakValue=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
           vec3 oakFloor=mix(vec3(oakValue),diffuseColor.rgb,.9)*vec3(1.14,1.0,.83)*1.30;
-          // Porcelain module 1.20 m on the diagonal (proyecto de ejecución H01), band crossing on the H01 set-out point
-          // at the entrance. Each piece is mirrored or turned at random to break repeats.
+          // Same setting-out point and diagonal as in the original H01 floor.
           vec2 porcelainAt=floorAt-vec2(14.086,-.218);
           vec2 porcelainUv=vec2(porcelainAt.x+porcelainAt.y,porcelainAt.x-porcelainAt.y)*(.70710678/1.20)+.098;
-          vec2 porcelainCell=floor(porcelainUv),porcelainF=fract(porcelainUv);
-          float porcelainA=hashHouse(porcelainCell),porcelainB=hashHouse(porcelainCell+17.3);
-          const float porcelainBand=.196;
-          if(porcelainF.x>porcelainBand&&porcelainF.y>porcelainBand){
-            if(porcelainA>.5)porcelainF.x=1.0+porcelainBand-porcelainF.x;
-            if(fract(porcelainA*7.0)>.5)porcelainF.y=1.0+porcelainBand-porcelainF.y;
-            if(porcelainB>.5)porcelainF=porcelainF.yx;
-          }else if(porcelainF.x>porcelainBand&&porcelainB>.5)porcelainF.x=1.0+porcelainBand-porcelainF.x;
-          else if(porcelainF.y>porcelainBand&&porcelainB>.5)porcelainF.y=1.0+porcelainBand-porcelainF.y;
-          vec3 porcelainFloor=textureGrad(porcelainMap,porcelainF,dFdx(porcelainUv),dFdy(porcelainUv)).rgb*.96;
-          // Each piece a touch lighter or darker, as fired stone is (±3.5 %).
-          porcelainFloor*=1.0+.07*(porcelainB-.5);
+          float floorPore;vec2 grainSlope;
+          vec3 porcelainFloor=stoneFloor(floorAt,porcelainUv,floorPore,grainSlope)*.96;
           // Vestidor en piedra y vitrinas (vitrinas.mjs): the vestidor interior
           // and its passage take the porcelain of the rest of the house instead of oak.
           porcelainMask=max(porcelainMask,clamp(floorRect(floorAt,vec4(5.084,-3.674,7.295,1.0))+floorRect(floorAt,vec4(4.783,-2.791,5.113,1.0)),0.0,1.0));
-          // H01 joints (replanteo from the set-out point): 2 mm grout lines on every piece edge, the
-          // 1.20 m squares and the band strips alike, filtered by their screen footprint.
-          vec2 jointAt=fract(porcelainUv)*1.20,jointW=max(fwidth(porcelainUv)*1.20,vec2(1e-4));
-          vec2 jointD=min(min(jointAt,1.20-jointAt),abs(jointAt-porcelainBand*1.20));
-          vec2 jointLine=1.0-smoothstep(vec2(.001),.001+jointW*1.2,jointD);
-          float porcelainJoint=max(jointLine.x,jointLine.y)*(1.0-smoothstep(.004,.012,max(jointW.x,jointW.y)));
-          porcelainFloor=mix(porcelainFloor,porcelainFloor*vec3(.70,.68,.66),porcelainJoint);
+          // Integrate the 2 mm mortar strip over the projected pixel in metres.
+          // The nearest signed edge is also the origin of the eased rim normal.
+          vec2 jointAt=fract(porcelainUv)*1.20;
+          vec2 outerD=jointAt-1.20*step(vec2(.60),jointAt);
+          vec2 innerD=jointAt-1.20*porcelainBand;
+          vec2 signedD=mix(outerD,innerD,lessThan(abs(innerD),abs(outerD)));
+          vec2 halfPixel=max(.60*fwidth(porcelainUv),vec2(.00003));
+          vec2 line=clamp((min(signedD+halfPixel,vec2(.001))-max(signedD-halfPixel,vec2(-.001)))/(2.*halfPixel),0.,1.);
+          float porcelainJoint=1.-(1.-line.x)*(1.-line.y);
+          porcelainFloor=mix(porcelainFloor,vec3(.39,.335,.28),porcelainJoint);
           // The planks run north to south. Use a slow streak across each
           // strip rather than stamping disconnected noise on individual triangles.
           float rayOak=sin(28.*floorAt.x+.72*sin(2.4*floorAt.y));
           oakFloor*=oakTint*(1.+.025*rayOak);
           diffuseColor.rgb=mix(oakFloor,porcelainFloor,porcelainMask);
         `);
-        // Honed porcelain: satin (0.62, was 0.82 until 18/11/2026: dead matte read as a
-        // print), so the room's reflection probe gives it a soft sheen towards the windows.
-        // Its own pores and joints (darker is lower) give the relief the plank normals would fake.
-        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,clamp(.445+(texture2D(porcelainRough,floorAt*.42).g-.5)*.16+porcelainJoint*.1,0.0,1.0),porcelainMask);')
+        // Matte finish. The recessed joint and fine pores scatter the diffuse light.
+        // No planar reflection or relief taken from the layout photograph.
+        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+          float matteTile=mix(.845+.082*floorPore,.96,porcelainJoint);
+          roughnessFactor=mix(clamp(.68+.30*roughnessFactor,.68,.91),matteTile,porcelainMask);`)
           .replace('#include <normal_fragment_maps>',THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;','mapN.xy *= normalScale*(1.0-porcelainMask);')+`
           if(porcelainMask>0.0){
-            // The darker band is a tone, not a step down: as relief it read as a wide joint.
-            float porcelainBandM=1.0-step(porcelainBand,porcelainF.x)*step(porcelainBand,porcelainF.y);
-            // Rounded arris, 1.1 mm either side of the recessed grout.
-            float rimWidth=max(.0011,.64*max(jointW.x,jointW.y));
-            float lip=1.-smoothstep(.001,.001+rimWidth,min(jointD.x,jointD.y));
-            float porcelainH=(dot(porcelainFloor,vec3(.3333))+porcelainBandM*.17)*.0009
-              -porcelainJoint*.00084-lip*.00046*(1.-smoothstep(.002,.007,rimWidth));
-            vec3 porcelainDx=dFdx(-vViewPosition),porcelainDy=dFdy(-vViewPosition);
-            vec3 porcelainR1=cross(porcelainDy,normal),porcelainR2=cross(normal,porcelainDx);
-            float porcelainDet=dot(porcelainDx,porcelainR1)*faceDirection;
-            vec3 porcelainGrad=sign(porcelainDet)*(dFdx(porcelainH)*porcelainR1+dFdy(porcelainH)*porcelainR2);
-            normal=normalize(mix(normal,normalize(abs(porcelainDet)*normal-porcelainGrad),porcelainMask));
+            vec2 rimWidth=vec2(.0012)+2.*halfPixel;
+            vec2 t=clamp((abs(signedD)-.001+halfPixel)/rimWidth,0.,1.);
+            vec2 slope=sign(signedD)*6.*t*(1.-t)*(.00032/rimWidth)*(1.-line.yx);
+            vec2 tilt=.70710678*vec2(slope.x+slope.y,slope.x-slope.y)+grainSlope*(1.-porcelainJoint);
+            normal=normalize(normal-porcelainMask*(viewMatrix*vec4(tilt.x,0.,tilt.y,0.)).xyz);
           }`);
       }
       if(kind==='wood'){
@@ -349,22 +343,20 @@ function material(color,kind,roughness=.7){
         float footprint=length(fwidth(fibreUv));
         fibre=sin(fibreUv.x*6.283+sin(fibreUv.y+fibreUv.x*.24)*1.3)*(1.-smoothstep(.24,1.52,footprint));
         #endif
-        diffuseColor.rgb=mix(diffuseColor.rgb*oakTint*(1.+.034*fibre),calColour,cal);
-      `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor+.045*fibre,.92,cal);')
+        diffuseColor.rgb=mix(diffuseColor.rgb*oakTint*(1.+.016*fibre),calColour,cal);
+      `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor+.026*fibre,.92,cal);')
         .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,cal));');
       }
       if(kind==='wallTile'){
         // H03 wall porcelain (baths and showers): the floor's porcelain in 120 cm squares
-        // laid square on the wall, fine joints, each piece turned or toned a little.
+        // laid square on the wall without the decorative bands.
         shader.uniforms.porcelainMap=porcelainMap;
-        shader.fragmentShader='uniform sampler2D porcelainMap;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        shader.fragmentShader=porcelainGLSL+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
           vec3 tileN=abs(houseNormal);
           vec2 tileAt=tileN.x>tileN.z?vec2(houseWorld.z,houseWorld.y):vec2(houseWorld.x,houseWorld.y);
           if(tileN.y>.5)tileAt=houseWorld.xz;
-          vec2 tileUv=tileAt/1.20+vec2(.13,0.0),tileCell=floor(tileUv),tileF=fract(tileUv);
-          float tileA=hashHouse(tileCell);
-          vec2 tileS=vec2(tileA>.5?1.0-tileF.x:tileF.x,fract(tileA*7.0)>.5?1.0-tileF.y:tileF.y);
-          vec3 tileColour=textureGrad(porcelainMap,.196+tileS*.804,dFdx(tileUv)*.804,dFdy(tileUv)*.804).rgb*.96*(1.0+.06*(hashHouse(tileCell+5.1)-.5));
+          vec2 tileUv=tileAt/1.20+vec2(.13,0.0),tileF=fract(tileUv);
+          vec3 tileColour=wallPorcelain(tileUv)*.96;
           float tileEdge=min(min(tileF.x,1.0-tileF.x),min(tileF.y,1.0-tileF.y));
           float tileJoint=1.0-smoothstep(.0015,.0015+max(fwidth(tileEdge),1e-4)*1.5,tileEdge);
           diffuseColor.rgb=mix(tileColour,tileColour*.6,tileJoint);`);
@@ -402,7 +394,7 @@ function material(color,kind,roughness=.7){
   return m;
 }
 const mats={wall:material('#e0d3c8','wall',.92),stone:material('#ebe5dc','kitchenStone',.5),kitchenStone:material('#f2e7d7','stone',.38),floor:material('#ffffff','floor',.62),
-  wood:material('#ffffff','wood',.58),terrace:material('#d6d5d1','terrace',.78),white:material('#ece8e0'),fabric:material('#aa9f98','fabric',.9),linen:material('#ece8e1','linen',.93),
+  wood:material('#ffffff','wood',.51),terrace:material('#d6d5d1','terrace',.78),white:material('#ece8e0'),fabric:material('#aa9f98','fabric',.9),linen:material('#ece8e1','linen',.93),
   bronze:material('#5e4733',null,.36),dark:material('#28251f','trim',.42),glass:glassMaterial(),
   led:new THREE.MeshStandardMaterial({color:'#ffe1a3',emissive:'#ffc98a',emissiveIntensity:9}),
   sage:material('#797e59','fabric'),lacquer:material('#d8ccba','lacquer',.58),rug:material('#b8aa95','rug',.96),
@@ -464,9 +456,11 @@ function loadSurfaceMaps(){
   const sets=[['laminate_floor_02',['floor'],.59,.28,'2k'],['marble_01',['blackstone'],.55,.12]].map(([asset,targets,scale,strength,colour='1k'])=>
     Promise.all([['diff',colour],['nor_gl','1k'],['rough','1k']].map(([c,r])=>image(`./assets/textures/${asset}_${c}_${r}.${r==='2k'?'webp':'jpg'}`))).then(maps=>({maps,targets,scale,strength})));
   return Promise.all([Promise.all(sets),
-    image('./assets/textures/porcelain.webp?v=46956a859b',{flipY:false}),
-    // rooms/dormitorio.mjs draws mats.wood.map's image into a canvas: an upright <img>.
-    Promise.all([new THREE.TextureLoader().loadAsync('./assets/polyhaven/white_oak_veneer/white_oak_veneer_diff_1k.webp?v=2fbb230119'),
+    image('./assets/textures/porcelanico-zonas-comunes.jpg?v=159977ecc6',{flipY:false}),
+    image('./assets/textures/piedra-referencia.png?v=e15e5f63b1',{flipY:false}),
+    image('./assets/textures/piedra.webp?v=cc85a1c3a1'),
+    // Shared flipped bitmaps, including the bedroom veneer.
+    Promise.all([image('./assets/polyhaven/white_oak_veneer/white_oak_veneer_diff_1k.webp?v=2fbb230119'),
       ...['nor_gl','rough'].map(m=>image(`./assets/polyhaven/white_oak_veneer/white_oak_veneer_${m}_1k.webp`))]),
     image('./assets/textures/travertine.webp?v=2bc29d0cfa'),
     Promise.all(['stone_crosscut','stone_crosscut_nor'].map(n=>image(`./assets/textures/${n}.webp`))),
@@ -475,23 +469,27 @@ function loadSurfaceMaps(){
     image('./assets/cal-mask.png?v=68aeaac54e',{flipY:false})]);
 }
 async function surfaceTextures(loading){
-  const [sets,porcelain,oak,stone,[crosscut,crosscutNor],[lime,plaster,plasterNor,plasterRough],mask]=await loading;
+  const [sets,porcelain,pores,grain,oak,stone,[crosscut,crosscutNor],[lime,plaster,plasterNor,plasterRough],mask]=await loading;
   for(const {maps,targets,scale,strength} of sets){
     maps.forEach((t,i)=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(scale,scale);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(i===0)t.colorSpace=THREE.SRGBColorSpace;});
     for(const key of targets){mats[key].map=maps[0];mats[key].normalMap=maps[1];mats[key].roughnessMap=maps[2];mats[key].normalScale.set(strength,strength);mats[key].needsUpdate=true;}
     // H01 draws the oak boards running north-south: the laminate's planks run along u.
     if(targets.includes('floor'))maps.forEach(t=>{t.rotation=Math.PI/2;});
-    // Honed porcelain: Marble 01's roughness (already loaded for the black stone) as a faint
-    // world-space mottle of its sheen, so the probe reflection breaks up as on real stone.
-    if(targets.includes('blackstone'))porcelainRough.value=maps[2];
+
   }
-  porcelain.colorSpace=THREE.SRGBColorSpace;porcelain.wrapS=porcelain.wrapT=THREE.RepeatWrapping;
-  porcelain.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());porcelainMap.value=porcelain;
+  porcelain.colorSpace=THREE.SRGBColorSpace;porcelain.wrapS=porcelain.wrapT=THREE.ClampToEdgeWrapping;
+  porcelain.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());porcelainMap.value=porcelain;
+  floorPalette.value=measureFloorPalette(porcelain.image);
+  // Both are signal maps. The shader removes the local mean in sample
+  // space, then modulates the linear base colour from the layout photo.
+  pores.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());poreMap.value=pores;
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());stoneGrainMap.value=grain;
   // Dedicated veneer: no flooring seams on cabinetry, doors, tables or slats.
   // Photographed CC0 white oak veneer (Poly Haven), 50 cm tile, vertical grain; its own
   // normal and roughness give the satin sheen and pores the renders show.
   oak.forEach((t,i)=>{t.colorSpace=i?THREE.NoColorSpace:THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,2);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());});
-  {const m=mats.wood;m.map=oak[0];m.normalMap=oak[1];m.roughnessMap=oak[2];m.normalScale.set(.45,.45);m.bumpMap=null;m.needsUpdate=true;}
+  {const m=mats.wood;m.map=oak[0];m.normalMap=oak[1];m.roughnessMap=oak[2];m.normalScale.set(.72,.72);m.bumpMap=null;m.needsUpdate=true;}
   stone.colorSpace=THREE.SRGBColorSpace;stone.wrapS=stone.wrapT=THREE.RepeatWrapping;stone.anisotropy=8;
   for(const key of ['kitchenStone','stone']){mats[key].map=stone;mats[key].bumpMap=stone;mats[key].bumpScale=.0012;mats[key].needsUpdate=true;}
   for(const t of [crosscut,crosscutNor]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
@@ -625,14 +623,21 @@ function studyScreenGroup(name,span,doorName,h){
 }
 // Every texture the scene draws with goes to the GPU now (while the GPU process compiles
 // the programs) rather than during the first capture. Same data: only the time changes.
-function uploadTextures(){
-  const seen=new Set(),visit=t=>{if(t?.isTexture&&!t.isRenderTargetTexture&&t.version>0&&!seen.has(t)){seen.add(t);renderer.initTexture(t);}};
+async function uploadTextures(onProgress){
+  const seen=new Set(),visit=t=>{if(t?.isTexture&&!t.isRenderTargetTexture&&t.version>0)seen.add(t);};
   scene.traverse(o=>{
     for(const m of [o.material].flat()){
       if(!m)continue;for(const v of Object.values(m))visit(v);
       for(const u of Object.values(renderer.properties.get(m).uniforms||m.uniforms||{}))visit(u?.value);
     }
   });
+  let completed=0;
+  const batch=Math.ceil(seen.size/10);
+  for(const texture of seen){
+    renderer.initTexture(texture);
+    completed++;
+    if(onProgress&&completed%batch===0&&completed<seen.size)await onProgress(completed/seen.size);
+  }
 }
 function activeDoorPolys(){
   return doors.flatMap(d=>d.polys).concat(ventanas?.polys()||[],cotidianos?.obstacles||[],fronts.polys());
@@ -717,7 +722,7 @@ async function initScene(buffer,bake){
   if(physics.blocked(player,activeDoorPolys()))throw Error('El punto de entrada no está libre.');
   camera.position.set(player[0],eye,player[1]);
   // HDR scene, contact occlusion, auto exposure, bloom, tone mapping and grain (post.mjs).
-  composer=new Post(renderer,scene,camera,{grain:.015,aoIntensity:4.15,aoRadius:.39});composer.sun=sun;
+  composer=new Post(renderer,scene,camera,{grain:.006,contrast:.62,white:[.91,1,1.17]});composer.sun=sun;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   composer.settings.stillGrain=reduced.matches;
   reduced.addEventListener('change',e=>{composer.settings.stillGrain=e.matches;});
@@ -736,6 +741,15 @@ async function initScene(buffer,bake){
   applyQuality(quality.level);
 }
 function applyQuality({ratio,samples,ao}){
+  // At rest always use the full drawing buffer on desktop. Only the
+  // separate movement targets track the persisted adaptive level.
+  if(!quality.fixed){
+    composer.motionAO=ao;ao=true;
+    if(!mobile){
+      composer.motionScale=ratio/quality.levels[0].ratio;
+      ratio=quality.levels[0].ratio;
+    }
+  }
   composer.settings.ao=ao?1:0;tune();live?.quality(quality?.index??0);
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
   if(composer.sceneRT.samples!==samples){composer.sceneRT.samples=samples;composer.sceneRT.dispose();}
@@ -775,7 +789,7 @@ function outdoorLight(night){
   if(night){sun.color.set('#a9bde0');sun.intensity=.18;}
   renderer.shadowMap.needsUpdate=true;
   scene.background.set(night?'#06080f':'#c4d7de');
-  Object.assign(composer.settings,outdoor.post[night?1:0],{haze:0,bloom:.14,base:.5,saturation:1});
+  Object.assign(composer.settings,outdoor.post[night?1:0],{haze:0,bloom:.075,base:.5,saturation:1});
   tune();
   if(outdoor.dome){
     outdoor.dome.color.setRGB(...(night?[1,1,1]:[3.4,3.4,3.4]));
@@ -789,6 +803,7 @@ const pocketPower=[];
 function lampGlow(on){
   solar.lampsOn.value=on?1:0;
   circuitos?.reset(lightmap.mode);
+  if(circuitos)live?.circuitsChanged(circuitos.levels);
   lighting.uniforms.pocketB.value.forEach((v,i)=>{pocketPower[i]??=v.y;v.y=on?pocketPower[i]:0;});
 }
 let timeSwitch=Promise.resolve();
@@ -814,7 +829,7 @@ let live=null,liveModule=null;
 function liveSky(refreshPanel=true){
   if(!live)return;
   // A dark sky changes the exterior independently of the user's lamp switch.
-  const {sun,sky}=live.set({...liveClock,night:lightmap.mode==='night',lamps:settings.lamps});
+  const {sun,sky}=live.set({...liveClock,night:lightmap.mode==='night',lamps:circuitos.levels.some(Boolean)});
   const night=sky.scale===0;
   if(night!==timeOfDay.night){
     timeOfDay.night=night;outdoorLight(night);
@@ -875,7 +890,8 @@ function refreshLiveReflections(time){
 }
 async function enableLive(initial){
   scene.updateMatrixWorld(true);
-  live=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile,refreshPicking,initial,mode:lightmap.mode});
+  live=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile,refreshPicking,initial,mode:lightmap.mode,levels:circuitos.levels});
+  composer.setContactField(live.contactField,live.uniforms);
   Object.assign(lighting.uniforms,live.uniforms);
   live.quality(quality.index);liveSky();
   liveModule.setLiveDefine(scene,true);
@@ -1054,10 +1070,13 @@ function frame(time){
   const moving=playing&&!quality.fixed&&time<movingUntil;
   live?.frame(camera.position,moving);
   refreshLiveReflections(time);
+  refreshPlanes?.(renderer,camera,time,moving,renderer.shadowMap.needsUpdate||composer.first);
   const flow=playing&&grifos.near(camera.position);
   if(composer.settings.flow&&!flow)composer.lens.count=0;
   composer.settings.flow=flow;
-  composer.settings.optics=!mobile&&!live;
+  const stable=!moving&&!mediaChanged&&live?.ready!==false;
+  composer.settings.optics=stable&&!mobile;
+  composer.settings.accumulateLight=stable&&mobile;
   camera.userData.turning=moving&&!mediaChanged&&!avatar&&!renderer.shadowMap.needsUpdate&&!composer.first;
   composer.render(dt||1/60,moving);
   // Use the matrices just rendered, after the lens restores the central ray.
@@ -1113,13 +1132,13 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=5ad6f52d64').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=5d174a861d').then(m=>{
       liveModule=m;
       return mobile||/[?&](editar|edicion|avatar)(=|&|$)/.test(location.search)?null:m.preloadField();
     });
     solarStart.catch(()=>{}); // handled when the scene is complete
     const get=(url,read)=>fetch(url,{priority:'high'}).then(r=>{if(!r.ok)throw Error('No se ha podido descargar el modelo.');return read(r);});
-    const house=Promise.all([get('./assets/house.json?v=57d95f35b7',r=>r.json()),get('./assets/house.bin?v=3d5f678295',r=>r.arrayBuffer())]);
+    const house=window.houseReady??Promise.all([get('./assets/house.json?v=57d95f35b7',r=>r.json()),get('./assets/house.bin?v=3d5f678295',r=>r.arrayBuffer())]);
     const surfaceMaps=loadSurfaceMaps(),views=loadViews();
     const vertexLight=fetchVertexLight();
     const plans=get('./datos/casa.json?v=3babedfb0f',r=>r.json());
@@ -1128,15 +1147,25 @@ async function load(){performance.mark('casa:inicio');
     for(const p of [surfaceMaps,views,plans,vertexLight])p.catch(()=>{});  // reported where awaited
     const bake=fetchLightmap(timeOfDay.night?'night':settings.lamps?'day':'dayoff');
     const [json,buffer]=await house;
-    const progress=window.loadProgress;progress?.stage(.1);
+    // Endpoints follow measured shares of startup time on desktop. Keep the
+    // last quarter for the reflection atlas and first visible frame.
+    const progress=window.loadProgress;
+    await progress?.stage(8);
     data=json;performance.mark('casa:modelo');
-    await initScene(buffer,bake);progress?.stage(.35);await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);progress?.stage(.5);performance.mark('casa:escena');
+    await initScene(buffer,bake);
+    await progress?.stage(13);
+    await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);
+    performance.mark('casa:escena');
+    await progress?.stage(16);
     lightmap.syncTextures();
+    // Upload the base surfaces while room modules prepare the furnishings.
+    await uploadTextures();
     // Per-room refinements (rooms/<id>.mjs); a failing module is logged and skipped.
-    roomStatus=await applyRooms({scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,curtains,lighting,timeOfDay,fronts});
+    roomStatus=await applyRooms({scene,camera,renderer,mats,staticMeshes,lightmap,data,doors,curtains,lighting,timeOfDay,fronts},
+      ROOM_IDS,fraction=>progress?.stage(18+25*fraction));
     performance.mark('casa:estancias');
     scene.traverse(o=>{if(o.userData.lid)toiletLids.push(o);});
-    solar.shadeDrawn.value=1-(curtains.find(c=>c.name.startsWith('Cortina'))?.t??1);progress?.stage(.7);
+    solar.shadeDrawn.value=1-(curtains.find(c=>c.name.startsWith('Cortina'))?.t??1);
     // The salon's furniture: light baked per vertex instead of the probes (vertex-light.mjs).
     await applyVertexLight(THREE,{scene,lightmap,prefetched:vertexLight}).catch(e=>console.warn('Sin luz por vértice en el salón:',e));
     const casa=await plans;
@@ -1149,6 +1178,7 @@ async function load(){performance.mark('casa:inicio');
     ventanas=crearVentanas(THREE,{scene,data,casa,staticMeshes,mats,lightRuntimeObject,curtains,doors,notice});
     detallesTextiles(THREE,scene,lightObject,lighting);
     styling(scene);
+    await progress?.stage(48);
     grifos=detallesObjetos(THREE,scene,data,mats,lightRuntimeObject,staticMeshes,lighting,fronts);
     lavadero({scene,data,staticMeshes,fronts,lightRuntimeObject});
     createVitrinas(THREE,{data,staticMeshes,scene,mats,cloneMaterial,lightObject,lighting});
@@ -1165,6 +1195,7 @@ async function load(){performance.mark('casa:inicio');
     for(const o of runtimeObjects)lightObject(o,lighting);
     for(const o of staticMeshes)if(o.userData.exported&&!o.material.userData?.bakedLit)lightObject(o,lighting);
     circuitos=attach({scene,data,lighting,curtains,ventanas,refresh:localLight.refresh,notice,changed:()=>{
+      live?.circuitsChanged(circuitos.levels);
       composer.first=true;
       reflections.rooms.forEach((room,i)=>{if(room.center.distanceToSquared(camera.position)<32)pendingRooms.add(i);});
       captureAfter=performance.now()+400;
@@ -1178,12 +1209,16 @@ async function load(){performance.mark('casa:inicio');
     outdoor.parkSun=parkShadows(renderer,park,mobile);
     wing=entorno(scene);wing("attic",false,timeOfDay.night);
     for(const c of curtains)if(c.name.startsWith('Estor'))for(const mesh of c.meshes)mesh.castShadow=true;
+    await progress?.stage(54);
     await Promise.all([beddingReady(),imagesReady(),lightmap.loaded,lightmap.sharp]);
     await enableLive(await solarStart);
-    const compiled=reflections.compile(renderer,scene,camera,composer.sceneRT);
+    await progress?.stage(60);
+    reflections.compile(renderer,scene,camera,composer.sceneRT,{wait:false});
     composer.compile();performance.mark('casa:materiales');
-    progress?.stage(.85);uploadTextures();await compiled;
+    await progress?.stage(65);
+    await uploadTextures(fraction=>progress?.stage(65+10*fraction));
     performance.mark('casa:texturas');
+    await progress?.stage(75);
     renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
     visit=menu({data,go:showRoom});
     const params=new URLSearchParams(location.search);
@@ -1192,7 +1227,9 @@ async function load(){performance.mark('casa:inicio');
     }});
     if(initialSeason||seasonKey==='ahora')solarPanel.show(true);
     const start=params.get('start');
-    visit.choose(startIndex(start),params.get('cerca')==='1');
+    const inspectionView=Object.hasOwn(inspectionViews,start)?inspectionViews[start]:null;
+    visit.choose(startIndex(start),!!inspectionView||params.get('cerca')==='1');
+    if(inspectionView)showRoom(inspectionView);
     // Close views of the return without changing the route or its room markers.
     if(start==='patio')showRoom({x:16.21,y:1.66,z:-9.05,angle:-35,fov:40,shift:-.09});
     // Keep the morning sun above J clear of the header and solar panel.
@@ -1208,20 +1245,33 @@ async function load(){performance.mark('casa:inicio');
       if(quality.fixed||d<3.2)near.add(i);
       else pendingRooms.add(i);
     });
-    reflections.capture(renderer,scene,reflections.size,near.size?near:null);
+    const reflectionEnd=quality.fixed?88:94;
+    for(const fraction of reflections.captureSteps(renderer,scene,reflections.size,near.size?near:null)){
+      await progress?.stage(75+(reflectionEnd-75)*fraction);
+    }
     if(live)liveRecapture();
     performance.mark('casa:reflejos');
-    // Exercise the movement targets once behind the cover, including the
-    // first MSAA resolve. The first still must start its own exposure/history.
-    await composer.warmup(!quality.fixed);performance.mark('casa:primer-render');
+    await progress?.stage(reflectionEnd);
+    // Reference renders need a fully warmed pipeline. In interactive mode
+    // the first frame below draws directly into the visible target.
+    if(quality.fixed){
+      await composer.warmup(false);
+      await progress?.stage(94);
+    }
     installCulling(scene,camera,kitchenColliders(data));
+    if(!mobile)refreshPlanes=createReflections(scene);
     if(!live&&pendingRooms.size)captureAfter=performance.now()+80;
-    ready=true;progress?.done();
+    const time=await new Promise(resolve=>requestAnimationFrame(resolve));
+    ready=true;
+    frame(time);
+    performance.mark('casa:primer-render');
+    progress?.done();
     $('lamps').disabled=false;syncLampsOption();
-    requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.remove('loading')));
-    $('enter').disabled=false;$('enter').textContent='Entrar en casa';requestAnimationFrame(frame);
+    $('enter').disabled=false;$('enter').textContent='Entrar en casa';
+    document.body.classList.remove('loading');
     idle(reportShaderErrors);
   }catch(e){
+    ready=false;
     console.error(e);window.loadProgress?.fail();$('error').hidden=false;$('error').textContent='No se ha podido iniciar el recorrido. Comprueba la conexión y que Chrome tenga la aceleración gráfica activada, y recarga la página.';
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }

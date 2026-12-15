@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Luz artificial · Parque Central</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;width:min(94vw,1440px,max(910px,calc(177svh - 365px)));background:#201c18;color:#f8f2e7;font:15px/1.5 system-ui,sans-serif}
+header,footer,nav,#lights{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{margin:19px 0 15px}
+h1{font:400 clamp(25px,3vw,38px) Georgia,serif;letter-spacing:-.02em;margin:0}
+nav,#lights{gap:7px;justify-content:flex-start}
+button{color:inherit;background:none;border:1px solid #736459;border-radius:22px;padding:8px 14px;font:inherit;cursor:pointer}
+button:hover{border-color:#f8f2e7}
+button[aria-pressed=true]{color:#241910;background:#f8f2e7}
+:focus-visible{outline:2px solid #f2d9b2;outline-offset:3px}
+#image{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:6px;background:#392f25}
+#lights{margin:15px 0 12px}
+footer{padding:10px 0 18px;font-size:14px;color:#d9cbba;border-top:1px solid #574c43}
+a{color:#f2d9b2;text-underline-offset:4px}
+@media(max-width:850px){
+ body{font-size:14px}
+ header{gap:10px;margin-top:12px}
+ nav,#lights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px}
+ button{padding:9px 3px;line-height:1.35;height:100%}
+ nav button{border-radius:13px}
+ nav small{display:block}
+ #lights:has(:only-child),#lights:has(:nth-child(2):last-child){grid-template-columns:1fr 1fr}
+}
+</style>
+<header><h1>Luz artificial</h1>
+<nav aria-label="Estancia y hora">
+<button>Dormitorio <small>23:00</small></button>
+<button>Dormitorio <small>09:00</small></button>
+<button>Comedor <small>23:00</small></button>
+</nav></header>
+<main>
+<a id="full" href="interior.png" aria-label="Abrir la captura a tamaño original"><img id="image" width="1440" height="810" src="interior.png" alt="Dormitorio con la luz de la mesilla izquierda encendida"></a>
+<div role="group" id="lights" aria-label="Luces encendidas"></div>
+<footer><span>Capturas del visor con cámara fija · Usa las flechas ← → para alternar las luces.</span><a href="../?start=dormitorio&amp;hora=2300&amp;luces=1">Abrir el visor 3D ↗</a></footer>
+</main>
+<script>
+const groups=[
+  {interior:'Izquierda',ventana:'Derecha',ambas:'Ambas',media:'Ambas al 50 %',focos:'Techo',sin:'Apagadas'},
+  {dia:'Solo ventana','dia-lamparas':'Con mesillas'},
+  {mesa:'Globo','mesa-tira':'Foseado','mesa-todo':'Globo, foseados y focos'}
+];
+const views=[...document.querySelectorAll('nav button')],lights=document.querySelector('#lights');
+const full=document.querySelector('#full'),image=document.querySelector('#image');
+let group=-1,key;
+function select(next){
+  const scene=groups.findIndex(g=>Object.hasOwn(g,next));
+  if(scene<0){select('interior');return;}
+  if(scene!==group){
+    group=scene;
+    views.forEach((v,i)=>v.setAttribute('aria-pressed',String(i===group)));
+    lights.replaceChildren();
+    for(const [id,title] of Object.entries(groups[group])){
+      const button=document.createElement('button');
+      button.textContent=title;button.dataset.id=id;
+      button.onclick=()=>select(id);lights.append(button);
+      const preload=new Image();preload.src=id+'.png';
+    }
+  }
+  key=next;
+  for(const b of lights.children)b.setAttribute('aria-pressed',String(b.dataset.id===key));
+  image.alt=views[group].textContent+' · '+groups[group][key];
+  full.href=image.src=key+'.png';
+  if(location.hash!=='#'+key)location.replace('#'+key);
+}
+views.forEach((b,i)=>b.onclick=()=>select(Object.keys(groups[i])[0]));
+addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  e.preventDefault();
+  const ids=Object.keys(groups[group]),delta=e.key==='ArrowRight'?1:-1;
+  select(ids[(ids.indexOf(key)+ids.length+delta)%ids.length]);
+  if(lights.contains(document.activeElement))lights.querySelector('[aria-pressed=true]').focus();
+});
+addEventListener('hashchange',()=>select(location.hash.slice(1)));
+select(location.hash.slice(1)||'interior');
+</script>
+</html>
