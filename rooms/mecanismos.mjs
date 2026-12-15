@@ -37,8 +37,6 @@ function finish({at:[x,z],y}){
   if(x===7.315||z===-.22&&y===1.5)return 12;
   if(z===-.2596)return y===.4?12:1.1;
   if(z===-.8597)return .7;
-  if(z===-3.73&&x===5.737)return 35;
-  if(z===-3.73&&x===7.338)return 30;
   return 0;
 }
 
