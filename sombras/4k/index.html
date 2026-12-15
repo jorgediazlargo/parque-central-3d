@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cpath d='M2 45V21a18 18 0 0 1 36 0v24H2ZM8 45V21a12 12 0 0 1 24 0v24M14 45V21a6 6 0 0 1 12 0v24M20 45V20' fill='none' stroke='%23ae8051' stroke-width='3'/%3E%3C/svg%3E">
+<title>Sombras · Parque Central</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;width:min(95vw,1650px,max(960px,calc(177svh - 325px)));background:#201c18;color:#f8f2e7;font:15px/1.5 system-ui,sans-serif}
+header,footer,nav,.modes,.info{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin:20px auto 15px}
+h1{font:400 clamp(24px,3vw,38px) Georgia,serif;letter-spacing:-.02em;margin:0}
+p{margin:0;color:#d9cbba}nav,.modes{gap:6px;justify-content:flex-start}
+button{color:inherit;background:none;border:1px solid #736459;border-radius:22px;padding:7px 14px;font:inherit;cursor:pointer}
+button:hover{border-color:#f8f2e7}
+button[aria-pressed=true]{color:#241910;background:#f8f2e7}
+figure{margin:0;position:relative;overflow:hidden;border-radius:6px;aspect-ratio:16/9;background:#3a3129;--split:0%}
+img,input{width:100%;height:100%;position:absolute;inset:0}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+input{cursor:ew-resize;opacity:0;margin:0;touch-action:pan-y}
+figure[data-whole] :is(i,span){display:none}
+i{left:var(--split);position:absolute;height:100%;background:#fffcf8;width:2px;box-shadow:0 0 4px #31241c70;pointer-events:none}
+i:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;width:40px;text-align:center;color:#342617;background:#fffcf8;font:24px/40px system-ui;box-shadow:0 3px 14px #2319132e}
+span{position:absolute;bottom:12px;border-radius:18px;background:#1a110abf;padding:5px 13px;pointer-events:none;font-size:13px}
+footer{padding:13px 0 12px}a{color:#f2d9b2;text-underline-offset:4px}
+.info{border-top:1px solid #554b41;padding:10px 0 16px;font-size:13px;color:#cdbba6}
+.info p{color:inherit}
+@media(max-width:720px){
+  body{font-size:14px}header{margin-top:12px}
+  nav{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+  button{padding:8px 5px}footer{gap:10px}
+  .modes{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+  .info{gap:5px}
+}
+figure:focus-within,:focus-visible{outline:2px solid #f2d9b2;outline-offset:3px}
+</style>
+<header><h1>Parque Central · Sombras</h1>
+<nav aria-label="Encuadre">
+<button data-view="almohadas">Almohadas</button><button data-view="piedra">Comedor</button>
+<button data-view="mesilla">Mesilla</button><button data-view="dormitorio">Dormitorio</button>
+<button data-view="salon">Salón</button><button data-view="tarima">Alfombra</button>
+</nav>
+</header>
+<main>
+<figure>
+<img id="now" alt=""><img id="old" alt="">
+<span id="left" style="left:12px">Antes</span><span id="right" style="right:12px">Ahora</span><i aria-hidden="true"></i>
+<input type="range" min="0" max="100" value="0" aria-label="Porcentaje de la imagen anterior" aria-describedby="hint">
+</figure>
+<footer>
+<div class="modes" role="group" aria-label="Comparación"><button data-split="100">Antes</button><button data-split="50">Comparar</button><button data-split="0">Ahora</button></div>
+<p id="hint">Arrastra sobre la imagen o usa las flechas para comparar.</p>
+<a id="full">Abrir vista actual en 4K ↗</a></footer>
+<div class="info"><a id="visit" href="../../?start=almohadas">Ver en 3D ↗</a><a href="../../materiales/">Comparar materiales ↗</a><a href="../">Comparar las sombras de las lámparas ↗</a></div>
+<div class="info"><p>Valencia · 21 de junio · 08:00 · Luces encendidas</p><p id="reference"></p></div>
+</main>
+<script>
+const find=s=>document.querySelector(s),range=find('input'),figure=find('figure');
+const views=[...document.querySelectorAll('[data-view]')],modes=[...document.querySelectorAll('[data-split]')];
+function split(){
+ const v=range.valueAsNumber;
+ figure.toggleAttribute('data-whole',v===0||v===100);
+ for(const b of modes)b.setAttribute('aria-pressed',String(b.dataset.split===(v>0&&v<100?'50':range.value)));
+ figure.style.setProperty('--split',range.value+'%');
+ find('#left').hidden=figure.clientWidth*range.value/100<100;
+ find('#right').hidden=figure.clientWidth*(100-range.value)/100<100;
+ range.setAttribute('aria-valuetext',range.value+' % antes, '+(100-range.value)+' % ahora');
+}
+function show(){
+ const key=views.find(b=>b.dataset.view===location.hash.slice(1))?.dataset.view||'almohadas';
+ for(const b of views){
+   b.setAttribute('aria-pressed',String(b.dataset.view===key));
+   if(b.dataset.view===key){
+     find('#old').alt=b.textContent+' con las sombras anteriores';
+     find('#now').alt=b.textContent+' con las sombras actuales';
+   }
+ }
+ const detail=['almohadas','mesilla','dormitorio'].includes(key);
+ find('#old').src=(detail?'antes/':'../../materiales/4k/')+key+'.png';
+ find('#reference').textContent=detail?'Referencia de la revisión anterior de sombras':'Referencia de la revisión de materiales';
+ find('#full').href=find('#now').src=key+'.png';
+ find('#visit').href='../../?start='+key;
+ split();
+}
+for(const b of views)b.onclick=()=>{location.hash=b.dataset.view};
+for(const b of modes)b.onclick=()=>{range.value=b.dataset.split;split()};
+range.oninput=split;
+addEventListener('resize',split);
+addEventListener('hashchange',show);
+show();
+</script>
+</html>

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cpath d='M2 45V21a18 18 0 0 1 36 0v24H2ZM8 45V21a12 12 0 0 1 24 0v24M14 45V21a6 6 0 0 1 12 0v24M20 45V20' fill='none' stroke='%23ae8051' stroke-width='3'/%3E%3C/svg%3E">
+<title>Parque Central · Materiales</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f7f0e5;--dim:#d2c4b8;--accent:#f2d9b2;--line:#5b5149}
+body{margin:0 auto;width:min(1440px,94%);background:#201c18;color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header,footer,nav,.links{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin:22px 0 16px}
+h1{font:400 clamp(27px,3vw,39px) Georgia,serif;letter-spacing:-.025em;margin:0}
+p{color:var(--dim);margin:0}header p{font-variant-numeric:tabular-nums;font-size:14px}
+button{color:inherit;background:none;border:1px solid var(--line);border-radius:24px;padding:8px 14px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--accent)}
+button[aria-pressed=true]{color:#241910;background:var(--ink);border-color:transparent}
+nav{justify-content:flex-start;gap:7px;margin-bottom:16px}
+figure{margin:0;position:relative;overflow:hidden;border-radius:6px;aspect-ratio:8/5;--split:38%;background:#302923}
+figure img,input{width:100%;height:100%;position:absolute;inset:0}
+figure img{object-fit:contain;user-select:none;pointer-events:none}
+#before{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+input{cursor:ew-resize;opacity:0;margin:0;touch-action:pan-y}
+i{left:var(--split);position:absolute;height:100%;background:#fffcf8;width:2px;box-shadow:0 0 4px #31241c70;pointer-events:none}
+i:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;width:44px;text-align:center;color:#342617;background:#fffcf8;font:24px/44px system-ui;box-shadow:0 3px 14px #2319132e}
+span{position:absolute;bottom:15px;border-radius:18px;background:#1a110abf;padding:5px 13px;pointer-events:none;font-size:13px}
+footer{padding:14px 0 12px}.links{gap:18px}
+aside{margin:0 0 17px}aside a{display:block;color:var(--dim);font-size:13px;width:fit-content}
+aside img{display:block;width:100%;height:auto;min-height:54px;object-fit:cover;border-radius:4px;margin:6px 0}
+aside a:hover{color:var(--accent)}
+a{color:var(--accent);text-underline-offset:4px}
+a:focus-visible,button:focus-visible,figure:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+#caption{font-size:16px;color:var(--ink);max-width:76ch}details{border-top:1px solid var(--line);padding:14px 0 24px;font-size:14px}
+summary{cursor:pointer;color:var(--dim)}details p{max-width:83ch;margin-top:8px}
+@media(min-width:1040px){body{width:min(1440px,94%,max(1020px,calc(160svh - 350px)))}}
+@media(max-width:680px){nav{gap:6px}button{padding:7px 11px;font-size:13px}header{margin-top:16px;gap:6px}
+span{bottom:8px;font-size:12px;padding:4px 10px}i:after{font-size:21px;width:36px;line-height:36px}#caption{font-size:14px}}
+</style>
+</head>
+<body>
+<header><h1>Parque Central · Materiales</h1><p>Valencia &nbsp; / &nbsp; 21 de junio de 2026 &nbsp; / &nbsp; 08:00</p></header>
+<main>
+<nav aria-label="Elegir encuadre"></nav>
+<figure aria-label="Comparar la edición anterior con la actual">
+<img id="after" alt=""><img id="before" alt="">
+<span id="left" style="left:12px">Antes</span><span id="right" style="right:12px">Ahora</span><i aria-hidden="true"></i>
+<input type="range" min="0" max="100" value="38" aria-label="Porcentaje de la imagen anterior" aria-describedby="hint">
+</figure>
+<footer><p id="caption" aria-live="polite"></p>
+<div class="links"><a id="visit" href="../?start=suelo">Ver en 3D ↗</a><a id="open" href="4k/suelo.png">Abrir captura 4K ↗</a><a id="layout" href="../assets/textures/porcelanico-zonas-comunes.jpg">Foto del despiece ↗</a></div>
+</footer>
+<aside id="reference" aria-label="Referencia del acabado">
+<a href="../assets/textures/piedra-referencia.png">
+<img src="../assets/textures/piedra-referencia.png" width="3016" height="194" alt="Piedra crema con hileras finas de poros y bandas de tono arena">
+Ver el recorte original a tamaño completo ↗</a>
+</aside>
+<nav aria-label="Otras comparativas"><a href="../sombras/4k/">Sombras en 4K ↗</a> &nbsp; <a href="../sombras/">Luz artificial ↗</a></nav>
+<details>
+<summary id="hint">Arrastra la línea o usa las flechas para comparar. Más información</summary>
+<p>Ambas imágenes muestran la misma cámara a la misma hora. La izquierda corresponde a la edición del 13 de diciembre. La derecha muestra la revisión de materiales del 15 de diciembre. El visor 3D incluye también la revisión posterior de las sombras. También cambian el balance de blancos y el tratamiento de la luz de las lámparas.</p>
+<p>Las capturas 4K se han renderizado a 3840 × 2160 en formato panorámico. La comparación usa 1440 × 900. El suelo conserva la diagonal y las bandas oscuras de la foto de pavimentos, de 1254 × 1254. El recorte de 3016 × 194 aporta los poros. Un escaneo de mármol de 4096 × 4096 aporta el grano fino y el relieve. La junta se calcula por separado a escala real.</p>
+<p>La dirección, la intensidad y el mapa de sombras del sol coinciden a las 08:00, 08:10, 09:00, 14:00 y 20:00. Consulta las mediciones de la <a href="control/sol-base.json">versión anterior</a> y la <a href="control/sol-actual.json">actualización</a>.</p>
+</details>
+</main>
+<script>
+const views={
+ suelo:['Suelo mate','Las hileras de poros se aprecian más en las bandas tostadas que en el fondo crema.'],
+ piedra:['Despiece','Desde el salón se ve cómo la diagonal continúa hasta el comedor.'],
+ junta:['Junta','El canto redondeado y la junta de 2 mm se ven de cerca.'],
+ isla:['Taburetes','Bajo la isla se aprecia el acabado mate y la sombra de las patas.'],
+ tarima:['Tarima','El veteado del roble y las juntas de las lamas se ven de cerca en el dormitorio.'],
+ salon:['Salón','El tapizado, la pared de cal y la madera reciben la luz de la misma estancia.'],
+ 'salon-detalle':['Roble','El relieve de la chapa sigue la veta. La hornacina conserva la iluminación del salón.'],
+ cocina:['Cocina','Las bandas cruzan la cocina a ambos lados de la isla.'],
+ 'cocina-detalle':['Placa','El cristal refleja el carril del techo. La cuarcita conserva las vetas del proyecto.'],
+ dormitorio:['Dormitorio','La tarima, la carpintería y los tejidos se ven con la luz de la mañana.']
+};
+const select=s=>document.querySelector(s),range=select('input'),figure=select('figure');
+function split(){
+ figure.style.setProperty('--split',range.value+'%');
+ select('#left').hidden=figure.clientWidth*range.value/100<100;
+ select('#right').hidden=figure.clientWidth*(100-range.value)/100<100;
+ range.setAttribute('aria-valuetext',range.value+' % antes, '+(100-range.value)+' % ahora');
+}
+function show(key){
+ if(!Object.hasOwn(views,key))key='suelo';
+ for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(key===id));
+ select('#before').src='antes/'+key+'.png';
+ select('#after').src='ahora/'+key+'.png';
+ select('#open').href='4k/'+key+'.png';
+ select('#visit').href='../?start='+key.replace('-detalle','')+(key.endsWith('-detalle')?'&cerca=1':'');
+ select('#layout').hidden=select('#reference').hidden=!['suelo','piedra','junta','isla','cocina'].includes(key);
+ select('#after').alt=views[key][0]+' en la edición actual';
+ select('#before').alt=views[key][0]+' en la edición anterior';
+ select('#caption').textContent=views[key][1];
+}
+const buttons=Object.entries(views).map(([id,[name]])=>{
+ const b=document.createElement('button');b.textContent=name;select('nav[aria-label="Elegir encuadre"]').append(b);
+ b.onclick=()=>{location.hash=id;show(id)};return [id,b];
+});
+range.oninput=split;
+addEventListener('resize',split);
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+show(location.hash.slice(1));split();
+</script>
+</body>
+</html>
