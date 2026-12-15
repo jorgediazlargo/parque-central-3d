@@ -1,6 +1,6 @@
 import * as THREE from './assets/three.module.js';
 import {textile,textileNormal,textileNormalScale} from './textiles.mjs?v=3bf5800d88';
-import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs?v=3a07b3e32a';
+import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs?v=f75826824a';
 
 // Irradiance baked for the whole dwelling in one Cycles solution (scripts/bake_house.py).
 // Each house.bin vertex gets a lightmap UV: (page + u) / 2 and v, with 1,1 for surfaces

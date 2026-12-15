@@ -1,5 +1,5 @@
 import {sourceUniforms} from './geometria-luz.mjs?v=15bdc0f7ef';
-import {contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=c78973c525';
+import {contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=a7acc015e6';
 import {Lens} from './optica.mjs?v=eb225bc8b6';
 import {solar} from './sol.mjs?v=1c0728f863';
 import * as THREE from './assets/three.module.js';
@@ -229,8 +229,12 @@ export class Post{
       if(grid){ao.closeDims.value.copy(grid.dimensions);ao.closeOrigin.value.copy(grid.origin);ao.closeScale.value=grid.scale;}
       this.pass(this.aoMat,aoA);
       const b=this.aoBlur.uniforms;
-      b.src.value=aoA.texture;b.dir.value.set(1/aoA.width,0);this.pass(this.aoBlur,aoB);
-      b.src.value=aoB.texture;b.dir.value.set(0,1/aoA.height);this.pass(this.aoBlur,aoA);
+      // Motion has no past frames to average. Spread the filtered samples
+      // over a wider neighbourhood, still testing the plane at each tap.
+      for(let stride=1;stride<=(motion?3:1);stride+=2){
+        b.src.value=aoA.texture;b.dir.value.set(stride/aoA.width,0);this.pass(this.aoBlur,aoB);
+        b.src.value=aoB.texture;b.dir.value.set(0,stride/aoA.height);this.pass(this.aoBlur,aoA);
+      }
     }
     // Running linear HDR mean, before exposure, bloom or display transform.
     // Motion replaces the entire previous frame. No velocity estimates or reprojection.

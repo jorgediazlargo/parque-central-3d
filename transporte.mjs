@@ -75,12 +75,22 @@ void main(){
   float R=radiusScreen*projScale.y/(z*pixel.y);
   float phase=fract(samplePhase+52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float jitter=fract(phase*23.71);
+  // With only one or two rays and no temporal average, deriving both
+  // angles from the same phase leaves visible bands on flat surfaces.
+  // Stratify the two disk coordinates independently in each 4x4 tile.
+  bool sparse=rayCount>0&&rayCount<=2;
+  if(sparse){
+    vec2 cell=floor(gl_FragCoord.xy);
+    vec2 strata=mod(cell+2.*cell.yx,4.);
+    phase=(strata.x+phase)*.25;
+    jitter=(strata.y+jitter)*.25;
+  }
   float obscured=0.,openArc=0.,other=0.;
   float bounce=0.;
   // Adapt the angular quadrature while navigating. Retain the same
   // radius and surface response, including at the lowest resolution.
-  int slices=rayCount>0&&rayCount<=2?2:3;
-  int steps=rayCount>0&&rayCount<=2?4:6;
+  int slices=sparse?2:3;
+  int steps=sparse?4:6;
   for(int i=0;i<slices;i++){
     float angle=(float(i)+phase)*pi/float(slices);
     vec2 axis=vec2(cos(angle),sin(angle));
