@@ -1,40 +1,41 @@
 import {soportal,footShadow} from './soportal.mjs?v=f44fdd064a';
 import {lavadero} from './lavadero.mjs?v=65130d6e7b';
 import {potFootprint} from './olivo.mjs?v=3acefffeba';
-import {installCulling} from './descarte.mjs?v=add71eec42';
+import {installCulling} from './descarte.mjs?v=6826a1be15';
 import {parkShadows} from './parc-shadow.mjs?v=67f0efc45a';
 import {parc} from './parc.mjs?v=c910e0909f';
 import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
-import {crearVentanas} from './ventanas.mjs?v=8e4992dda7';
+import {crearVentanas} from './ventanas.mjs?v=fcf2da8008';
 import {vida,portOpenings} from './vida.mjs?v=fc9bdac86b';
 import {attach,field,wireLamp} from './circuitos.mjs?v=7e42876a62';
 import {porcelainGLSL,floorGLSL,measureFloorPalette} from './pavimento.mjs?v=bc380f5330';
-import {createReflections} from './reflejos.mjs?v=1c7de40f9f';
+import {createReflections} from './reflejos.mjs?v=14f7872837';
+import {profile} from './materiales.mjs?v=44842e3346';
 let refreshPlanes;
 let ventanas,grifos,cotidianos,circuitos,localLight;
 import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=23f026151f';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=103d6352a7';
+import {detallesObjetos} from './detalles-objetos.mjs?v=aa8143529e';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
-import {entorno} from './entorno.mjs?v=32fb6b2396';
+import {entorno} from './entorno.mjs?v=449588e85c';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
-import {styling} from './styling.mjs?v=d3980b5b4f';
+import {styling} from './styling.mjs?v=2f034262b5';
 import {previewYaw,menu,startIndex,inspectionViews} from './visita.mjs?v=916abe5a61';
-import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=1c0728f863';
+import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=f75826824a';
-import {Post} from './post.mjs?v=025ba84eab';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=355ce8b832';
+import {Post} from './post.mjs?v=c5d0b2246d';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=dc79510c6d';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=3921985818';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
-import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=3bf5800d88';
+import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=accf7e083c';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=5ed1bdf560';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=ad443545ec';
-import {loadImageTexture,imagesReady} from './images.mjs?v=8117fdbcd3';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=d7422de866';
+import {loadImageTexture,imagesReady} from './images.mjs?v=6ea8decb58';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=90ec2c566f';
@@ -730,25 +731,22 @@ async function initScene(buffer,bake){
   // of lamplight, dark corners) instead of lifting it back to daylight brightness.
   const {key,minExposure,contrast,vignette,white}=composer.settings;
   outdoor.post=[{key,minExposure,contrast,vignette,white},{key:.11,minExposure:.2,contrast:.5,vignette:.38,white:[1.06,1,.9]}];
-  const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer.setSize(size.x,size.y);
-  // Resolution follows the machine's speed (quality.mjs). ?calidad=N pins a level
-  // (0 = best); otherwise the last level this browser settled on is the starting point.
+  // A slow full-resolution still must not lower desktop light or mirror
+  // quality. Only touch devices carry the adaptive level across visits.
   const pinned=new URLSearchParams(location.search).get('calidad');
+  composer.navigation=pinned===null;
   const levels=qualityLevels(renderer.getPixelRatio(),pinned!==null);
   let saved=0;try{saved=+localStorage.getItem('parque-quality')||0;}catch{}
-  quality=new AdaptiveQuality(levels,{start:pinned!==null?+pinned:saved,fixed:pinned!==null,apply:applyQuality,
+  quality=new AdaptiveQuality(levels,{start:pinned!==null?+pinned:mobile?saved:0,fixed:pinned!==null,apply:applyQuality,
     save:i=>{try{localStorage.setItem('parque-quality',i);}catch{}}});
   applyQuality(quality.level);
 }
 function applyQuality({ratio,samples,ao}){
-  // At rest always use the full drawing buffer on desktop. Only the
-  // separate movement targets track the persisted adaptive level.
+  // Keep the display, exposure and lighting independent of navigation speed.
   if(!quality.fixed){
-    composer.motionAO=ao;ao=true;
-    if(!mobile){
-      composer.motionScale=ratio/quality.levels[0].ratio;
-      ratio=quality.levels[0].ratio;
-    }
+    ao=true;
+    if(!mobile)ratio=quality.levels[0].ratio;
+    composer.motionPixels=mobile?8e5:1.02e6;
   }
   composer.settings.ao=ao?1:0;tune();live?.quality(quality?.index??0);
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
@@ -895,7 +893,7 @@ async function enableLive(initial){
   Object.assign(lighting.uniforms,live.uniforms);
   live.quality(quality.index);liveSky();
   liveModule.setLiveDefine(scene,true);
-  for(let i=0;i<8;i++)live.frame(camera.position);
+  if(mobile)for(let i=0;i<8;i++)live.frame(camera.position);
 }
 // Link errors, reported as three would at first draw (renderer.debug.checkShaderErrors).
 const checkedPrograms=new Set();
@@ -990,7 +988,36 @@ function updateTarget(){
   }else $('touchDoor').textContent='Interactuar';
   $('touchDoor').disabled=!target;
 }
-let movingUntil=0,refreshPicking;
+// Do not queue multiple expensive stills ahead of the next input. Test
+// completion without blocking and keep simulating and baking in the meantime.
+let stillFence=null,lastDraw=0;
+function deferStill(time,moving,changed){
+  const gl=renderer.getContext();
+  if(stillFence){
+    const waiting=gl.clientWaitSync(stillFence,0,0)===gl.TIMEOUT_EXPIRED;
+    if(waiting&&!moving&&!changed)return true;
+    gl.deleteSync(stillFence);stillFence=null;
+  }
+  // The atlas is double-buffered. While it is still writing the hidden
+  // page, give it the spare frames instead of repeating an identical view.
+  return !moving&&!changed&&!live.ready&&time-lastDraw<66&&live.cache?.phase!=='fade';
+}
+let movingUntil=0,refreshPicking,settledSince=0;
+const editing=/[?&](editar|edicion)(=|&|$)/.test(location.search);
+// Keep the last composited image after the aperture, exposure and room
+// reflections converge. The simulation still runs at the display cadence.
+// Outside, cars and foliage need continuous frames even with a fixed camera.
+function restView(time,moving,changed){
+  const lens=composer.lens;
+  if(moving||changed||avatar||editing||quality.fixed||!live.ready||pendingRooms.size||playing&&ventanas.breezy||
+     composer.settings.flow||lens.shade!==solar.shadeDrawn.value||!lens.proj.equals(camera.projectionMatrix)||
+     grifos.taps.some(t=>t.active)||camera.position.z< -8&&!composer.settings.stillGrain){
+    settledSince=0;
+    return false;
+  }
+  if(!settledSince)settledSince=time;
+  return lens.count>=40&&time-settledSince>1800&&time-lastDraw<1000;
+}
 function frame(time){
   requestAnimationFrame(frame);const raw=(time-last)/1000,dt=Math.min(raw||0,.045);last=time;
   if(!ready)return;
@@ -1007,7 +1034,7 @@ function frame(time){
   if(playing){
     grifos.step(dt);
 
-    quality.frame(raw,!composer.moving);
+    if(mobile)quality.frame(raw,!composer.moving);
     let doorChanged=cambiaVentana;
     for(const d of doors){
       if(d.active===false||Math.abs(d.goal-d.t)<.00001)continue;
@@ -1026,15 +1053,17 @@ function frame(time){
     const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?2.05:1.32;
     const desired=[(Math.cos(yaw)*x-Math.sin(yaw)*forward)*speed,(-Math.sin(yaw)*x-Math.cos(yaw)*forward)*speed];
     const smoothing=1-Math.exp(-dt*(mag>.01?8:12));velocity=velocity.map((v,i)=>v+(desired[i]-v)*smoothing);
-    const next=physics.move(player,velocity[0]*dt,velocity[1]*dt,activeDoorPolys());
+    // At rest or turning in place, there is no swept segment to test.
+    const next=velocity[0]||velocity[1]?physics.move(player,velocity[0]*dt,velocity[1]*dt,activeDoorPolys()):player;
     const dist=Math.hypot(next[0]-player[0],next[1]-player[1]);player=next;
     stepDistance+=dist;walkPhase+=dist*Math.PI/.62;
     if(stepDistance>.62){stepDistance%=.62;step();}
     bobAmount+=(Math.min(1,dist/(dt*1.1||1))*(settings.bob?1:0)-bobAmount)*(1-Math.exp(-dt*10));
     lift*=Math.exp(-dt*7);
+    if(Math.abs(lift)<.0001)lift=0;
     camera.position.set(player[0],eye+lift+Math.sin(walkPhase*2)*.012*bobAmount,player[1]);
     // Bridge small gaps between mouse/touch events. Keep explicit quality pins exact.
-    if(dist>.0005||Math.abs(camera.rotation.y-yaw)>.0001||Math.abs(camera.rotation.x-pitch)>.0001)
+    if(Math.abs(lift)>.002||dist>.0005||Math.abs(camera.rotation.y-yaw)>.0001||Math.abs(camera.rotation.x-pitch)>.0001)
       movingUntil=time+120;
     camera.rotation.set(pitch,yaw,Math.sin(walkPhase)*.002*bobAmount,'YXZ');
     for(const c of curtains){
@@ -1063,22 +1092,38 @@ function frame(time){
       if($('room').textContent!==name){$('room').textContent=name;$('room').classList.add('fresh');clearTimeout(roomTimer);roomTimer=setTimeout(()=>$('room').classList.remove('fresh'),2600);}roomTime=0;
     }
   }
-  wallMirrors?.update(camera);
   if(avatar){avatar.root.visible=playing;if(playing)avatar.update(dt||1/60,{x:player[0],z:player[1],yaw,pitch,eye});}
-  wing?.tick?.(time/1000);outdoor.traffic?.(solar.cloudTime.value);
+  wing?.tick?.(time/1000);
   renderer.info.reset();
   const moving=playing&&!quality.fixed&&time<movingUntil;
   live?.frame(camera.position,moving);
+  const flow=playing&&grifos.near(camera.position);
+  const pace=!quality.fixed&&!mobile;
+  const changed=renderer.shadowMap.needsUpdate||composer.first||mediaChanged||flow||
+    composer.moving||composer.lens.pos.distanceToSquared(camera.position)>1e-8||composer.lens.rot.angleTo(camera.quaternion)>.00004;
+  if(restView(time,moving,changed))return;
+  if(pace&&deferStill(time,moving,changed)){
+    if(playing&&rayTime>.12){updateTarget();rayTime=0;}
+    return;
+  }
+  wallMirrors?.update(camera);
+  outdoor.traffic?.(solar.cloudTime.value);
   refreshLiveReflections(time);
   refreshPlanes?.(renderer,camera,time,moving,renderer.shadowMap.needsUpdate||composer.first);
-  const flow=playing&&grifos.near(camera.position);
   if(composer.settings.flow&&!flow)composer.lens.count=0;
   composer.settings.flow=flow;
   const stable=!moving&&!mediaChanged&&live?.ready!==false;
   composer.settings.optics=stable&&!mobile;
   composer.settings.accumulateLight=stable&&mobile;
-  camera.userData.turning=moving&&!mediaChanged&&!avatar&&!renderer.shadowMap.needsUpdate&&!composer.first;
-  composer.render(dt||1/60,moving);
+  composer.settings.dynamic=mediaChanged||!!avatar;
+  camera.userData.turning=moving&&!mobile&&!mediaChanged&&!avatar&&!renderer.shadowMap.needsUpdate&&!composer.first;
+  const exposureDt=pace&&lastDraw?Math.min(.15,(time-lastDraw)/1000):dt;
+  composer.render(exposureDt||1/60,moving);
+  lastDraw=time;
+  if(pace&&!moving){
+    const gl=renderer.getContext();
+    stillFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+  }
   // Use the matrices just rendered, after the lens restores the central ray.
   if(playing&&rayTime>.12){updateTarget();rayTime=0;}
 }
@@ -1132,9 +1177,10 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=12fc41f425').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=09d09c8bd8').then(m=>{
       liveModule=m;
-      return mobile||/[?&](editar|edicion|avatar)(=|&|$)/.test(location.search)?null:m.preloadField();
+      if(editing||new URLSearchParams(location.search).has('avatar'))return null;
+      return m.preloadField(profile,mobile);
     });
     solarStart.catch(()=>{}); // handled when the scene is complete
     const get=(url,read)=>fetch(url,{priority:'high'}).then(r=>{if(!r.ok)throw Error('No se ha podido descargar el modelo.');return read(r);});
@@ -1235,6 +1281,10 @@ async function load(){performance.mark('casa:inicio');
     // Keep the morning sun above J clear of the header and solar panel.
     if(start==='ala-j')showRoom({x:7.55,y:1.66,z:-10.42,angle:-55,fov:50,shift:.035});
     if(start==='celosias')showRoom({x:7.44,y:1.55,z:-9.40,angle:34,fov:68,shift:-.075});
+    const reflectionStart=live&&!mobile?82:75;
+    await live?.prepare(camera.position,fraction=>progress?.stage(75+(reflectionStart-75)*fraction));
+    await progress?.stage(reflectionStart);
+    performance.mark('casa:luz-inicial');
     // Capture the opening room and its neighbours at full resolution now.
     // Finish the distant tiles with the same per-frame queue used by the
     // lighting controls. Pinned reference shots always get the entire atlas.
@@ -1242,14 +1292,17 @@ async function load(){performance.mark('casa:inicio');
     reflections.rooms.forEach(({min,max},i)=>{
       const p=camera.position;
       const d=Math.hypot(Math.max(min.x-p.x,0,p.x-max.x),Math.max(min.z-p.z,0,p.z-max.z));
-      if(quality.fixed||d<3.2)near.add(i);
+      if(quality.fixed||d<3.2){near.add(i);pendingRooms.delete(i);}
       else pendingRooms.add(i);
     });
     const reflectionEnd=quality.fixed?88:94;
     for(const fraction of reflections.captureSteps(renderer,scene,reflections.size,near.size?near:null)){
-      await progress?.stage(75+(reflectionEnd-75)*fraction);
+      await progress?.stage(reflectionStart+(reflectionEnd-reflectionStart)*fraction);
     }
-    if(live)liveRecapture();
+    if(live?.ready){
+      reflectedActive=live.active;
+      captureAfter=pendingRooms.size?performance.now()+600:Infinity;
+    }else if(live)liveRecapture();
     performance.mark('casa:reflejos');
     await progress?.stage(reflectionEnd);
     // Reference renders need a fully warmed pipeline. In interactive mode
@@ -1302,4 +1355,4 @@ function tune(){
   $('evText').textContent=(ev>0?'+':'')+ev.toFixed(1).replace('.',',')+' EV';
   if(composer)composer.settings.base=.5*Math.pow(2,ev);
 }
-$('ev').oninput=tune;
+$('ev').oninput=()=>{tune();settledSince=0;};

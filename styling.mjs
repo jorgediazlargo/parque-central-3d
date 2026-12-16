@@ -1,4 +1,4 @@
-import {highDetail} from './materiales.mjs?v=9ed1fd01a1';
+import {highDetail} from './materiales.mjs?v=44842e3346';
 import * as T from './assets/three.module.js';
 
 // Details of the existing still life. Keep every baked mesh, lightmap chart,

@@ -3,7 +3,7 @@
 // kitchen) and by cocina.mjs, bano.mjs and instalaciones.mjs (Laminam «Taj Mahal» of the
 // lavadero and the three vanity tops). Maps: scripts/cocina_textures.py.
 
-import {planar} from '../reflejos.mjs?v=1c7de40f9f';
+import {planar} from '../reflejos.mjs?v=14f7872837';
 const hash=r=>{const x=Math.sin(r*12.9898+78.233)*43758.5453;return x-Math.floor(x);};
 
 // Taj Mahal quartzite (kitchen): 2 cm, polished. The photo is taken as one whole 320 x 240

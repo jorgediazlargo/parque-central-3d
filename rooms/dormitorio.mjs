@@ -10,7 +10,7 @@ import {mesilla} from '../mesilla.mjs?v=eb0386dd4c';
 
 // Measures and pieces: datos/suite.json (parametros and objetos, built with motor/construir.mjs),
 // imported as a JSON module (fetched with this module while the house loads).
-import {tejido} from '../tejido.mjs?v=6d233d0af9';
+import {tejido} from '../tejido.mjs?v=614556cce2';
 import SUITE from '../datos/suite.json?v=2bb47f579f' with {type:'json'};
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
 const P=SUITE.parametros['rooms/dormitorio.mjs'];

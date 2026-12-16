@@ -1,7 +1,8 @@
+import {TurnView,reconstruct} from './reproyeccion.mjs?v=35fb790a18';
 import {sourceUniforms} from './geometria-luz.mjs?v=15bdc0f7ef';
-import {contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=a7acc015e6';
+import {contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=02656394af';
 import {Lens} from './optica.mjs?v=eb225bc8b6';
-import {solar} from './sol.mjs?v=1c0728f863';
+import {solar} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';
 
 // HDR post-processing after one multisampled scene render:
@@ -35,28 +36,39 @@ export class Post{
     this.settings={bloom,threshold,knee,key,adapt,minExposure,maxExposure,base,grain,vignette,white,saturation,contrast,ao,aoRadius,aoBias};
     this.lens=new Lens(camera,scene);
     this.full=buffers(4);this.sceneRT=this.full.sceneRT;
-    // Match the first scene pass to reuse Metal pipelines on the first turn.
-    this.motion=buffers(4);this.moving=false;
+    // The reflection atlas already warms single-sample HDR pipelines.
+    // In motion antialias at the reconstruction grid, across subpixel views.
+    this.motion=buffers(0);this.moving=false;
+    this.turn=new TurnView();this.elapsed=0;
+    this.pair=[target(),target()];this.spareShadow=target();
+    this.previousVP=new THREE.Matrix4();
+    this.lastColour=null;
+    this.viewRay=new THREE.Matrix4();
     this.lumRT=new THREE.WebGLRenderTarget(64,64,{...half,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
     this.expRT=[0,1].map(()=>new THREE.WebGLRenderTarget(1,1,{...half,type:THREE.FloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}));
     this.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2));this.quad.frustumCulled=false;
     this.quadScene=new THREE.Scene();this.quadScene.add(this.quad);this.quadCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     const mat=(fragmentShader,uniforms,extra={})=>new THREE.ShaderMaterial({uniforms,vertexShader:quadVertex,fragmentShader,depthTest:false,depthWrite:false,toneMapped:false,...extra});
+    this.reconstruct=mat(reconstruct,{current:{value:null},previous:{value:null},valid:{value:0},
+      stillDepth:{value:null},fromStill:{value:false},depthAB:{value:new THREE.Vector2()},
+      toPrevious:{value:new THREE.Matrix4()},jitter:{value:new THREE.Vector2()}});
     this.emptyField=new THREE.DataTexture(new Uint32Array(1),1,1,THREE.RedIntegerFormat,THREE.UnsignedIntType);
     this.emptyField.internalFormat='R32UI';this.emptyField.needsUpdate=true;
     this.aoMat=mat(contactShader,{depthTex:{value:null},src:{value:null},projInv:{value:new THREE.Matrix4()},
       cameraToWorld:{value:camera.matrixWorld},closeField:{value:this.emptyField},closeDims:{value:new THREE.Vector3()},
       closeOrigin:{value:new THREE.Vector3()},closeScale:{value:0},closeShift:{value:3},rayCount:{value:0},
       samplePhase:solar.samplePhase,projScale:{value:new THREE.Vector2()},radius:{value:aoRadius},bias:{value:aoBias}});
-    this.aoBlur=mat(filterShader,{src:{value:null},dir:{value:new THREE.Vector2()}});
-    this.meter=mat(`uniform sampler2D src;varying vec2 vUv;
+    const {toPrevious,jitter}=this.reconstruct.uniforms;
+    this.aoBlur=mat(filterShader,{src:{value:null},dir:{value:new THREE.Vector2()},toPrevious,jitter,
+      previousShadow:{value:null},lastJitter:{value:new THREE.Vector2()},reuseShadow:{value:false}});
+    this.meter=mat(`uniform sampler2D src;uniform float crop;varying vec2 vUv;
       void main(){
-        vec3 c=texture2D(src,vUv).rgb;float l=dot(c,vec3(.2126,.7152,.0722));
+        vec3 c=texture2D(src,(vUv-.5)*crop+.5).rgb;float l=dot(c,vec3(.2126,.7152,.0722));
         // A NaN or Inf pixel would make the mean, then the exposure (fed back each frame), NaN for good.
         l=(floatBitsToUint(l)&0x7f800000u)==0x7f800000u?1e-4:clamp(l,1e-4,6e4);
         vec2 d=(vUv-.5)*vec2(1.3,1.0);float w=exp(-dot(d,d)*5.0);
         gl_FragColor=vec4(w*log(l),w,0.0,1.0);
-      }`,{src:{value:null}});
+      }`,{src:{value:null},crop:{value:1}});
     this.adaptMat=mat(`uniform sampler2D lum,prev;uniform float rate,key,strength,shadowAdapt,lo,hi,first;varying vec2 vUv;
       void main(){
         vec4 m=textureLod(lum,vec2(.5),8.0);float avg=exp(m.x/max(m.y,1e-6));
@@ -91,15 +103,16 @@ export class Post{
         gl_FragColor=vec4(c/12.0,1.0);
       }`,{src:{value:null},texel:{value:new THREE.Vector2()}},{blending:THREE.AdditiveBlending,transparent:true});
     this.integrate=new THREE.ShaderMaterial({
-      uniforms:{weight:{value:1},src:{value:null},aoTex:{value:null},depthTex:{value:null},
+      uniforms:{navigation:{value:false},weight:{value:1},src:{value:null},aoTex:{value:null},depthTex:{value:null},
         projInv:{value:new THREE.Matrix4()},aoTexel:{value:new THREE.Vector2(1,1)},aoStrength:{value:ao}},
       vertexShader:quadVertex,depthTest:false,depthWrite:false,
-      fragmentShader:`uniform float weight,aoStrength;uniform sampler2D src,aoTex,depthTex;
+      fragmentShader:`uniform bool navigation;uniform float weight,aoStrength;uniform sampler2D src,aoTex,depthTex;
         uniform mat4 projInv;uniform vec2 aoTexel;varying vec2 vUv;
         ${resolveShader}
         void main(){
           vec4 sampleHDR=texture2D(src,vUv);
           vec3 colour=aoStrength>0.?contact(vUv,sampleHDR):sampleHDR.rgb;
+          if(navigation){gl_FragColor=vec4(colour,viewZ(vUv));return;}
           // The street marks moving lanes in alpha. Ignore transparency
           // within the apartment and retain its full temporal integration.
           float traffic=sampleHDR.a<.99&&viewZ(vUv)>24.?1.-sampleHDR.a:0.;
@@ -109,10 +122,12 @@ export class Post{
       blendDst:THREE.OneMinusSrcAlphaFactor,blendEquation:THREE.AddEquation
     });
     this.final=new THREE.ShaderMaterial({
-      uniforms:{src:{value:null},bloomTex:{value:null},aoTex:{value:null},exposure:{value:null},bloom:{value:bloom},base:{value:base},grain:{value:grain},vignette:{value:vignette},
+      uniforms:{warp:{value:this.turn.warp},src:{value:null},bloomTex:{value:null},aoTex:{value:null},exposure:{value:null},bloom:{value:bloom},base:{value:base},grain:{value:grain},vignette:{value:vignette},
         time:{value:0},resolution:{value:new THREE.Vector2()},depthTex:{value:null},projInv:{value:new THREE.Matrix4()},aoTexel:{value:new THREE.Vector2(1,1)},white:{value:new THREE.Vector3(...white)},saturation:{value:saturation},contrast:{value:contrast},aoStrength:{value:ao},showAO:{value:0}},
-      vertexShader:quadVertex,depthTest:false,depthWrite:false,
-      fragmentShader:`uniform sampler2D src,bloomTex,aoTex,exposure,depthTex;uniform mat4 projInv;uniform vec2 aoTexel;uniform float bloom,base,grain,vignette,time,saturation,contrast,aoStrength,showAO;uniform vec2 resolution;uniform vec3 white;varying vec2 vUv;
+      vertexShader:`uniform mat4 warp;varying vec3 ray;varying vec2 vUv;
+        void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);
+          ray=(warp*vec4(position.xy,0.,1.)).xyw;}`,depthTest:false,depthWrite:false,
+      fragmentShader:`varying vec3 ray;uniform sampler2D src,bloomTex,aoTex,exposure,depthTex;uniform mat4 projInv;uniform vec2 aoTexel;uniform float bloom,base,grain,vignette,time,saturation,contrast,aoStrength,showAO;uniform vec2 resolution;uniform vec3 white;varying vec2 vUv;
         ${transferShader}
         float grainHash(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
         void main(){
@@ -120,12 +135,13 @@ export class Post{
 
           // Bounded local contrast after the aperture integration. Preserve
           // saturated highlights at the boundary between the sheers and the sky.
+          vec2 uv=ray.xy/ray.z*.5+.5;
           vec2 dp=1.15/resolution;
-          vec3 center=texture2D(src,vUv).rgb;
-          vec3 mean=.25*(texture2D(src,vUv+dp).rgb+texture2D(src,vUv-dp).rgb
-            +texture2D(src,vUv+vec2(dp.x,-dp.y)).rgb+texture2D(src,vUv+vec2(-dp.x,dp.y)).rgb);
+          vec3 center=texture2D(src,uv).rgb;
+          vec3 mean=.25*(texture2D(src,uv+dp).rgb+texture2D(src,uv-dp).rgb
+            +texture2D(src,uv+vec2(dp.x,-dp.y)).rgb+texture2D(src,uv+vec2(-dp.x,dp.y)).rgb);
           vec3 detail=clamp(.44*(center-mean),-.068*center,.075*center);
-          vec3 c=(center+detail)*e*white+texture2D(bloomTex,vUv).rgb*bloom;
+          vec3 c=(center+detail)*e*white+texture2D(bloomTex,uv).rgb*bloom;
           gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -153,24 +169,25 @@ export class Post{
     resize(this.full,w,h);this.lens.count=0;
     // Keep the canvas and exposure stable. A second, bounded set avoids
     // reallocating multisampled buffers every time the pointer starts/stops.
-    const scale=Math.min(this.motionScale??1,Math.sqrt(2.25e6/(w*h)));
-    this.canScale=scale<.93;
-    if(this.motion.sceneRT.samples!==this.sceneRT.samples){
-      this.motion.sceneRT.samples=this.sceneRT.samples;this.motion.sceneRT.dispose();
-    }
-    if(this.canScale)resize(this.motion,Math.round(w*scale),Math.round(h*scale));
-    else resize(this.motion,1,1);
+    this.turn.age=Infinity;this.lastColour=null;
+    const scale=Math.min(1,Math.sqrt((this.motionPixels??1.02e6)/(w*h)));
+    this.canScale=scale<.97;
+    const mw=Math.max(1,Math.round(w*scale)),mh=Math.max(1,Math.round(h*scale));
+    resize(this.motion,mw,mh);
+    this.spareShadow.setSize(Math.max(1,mw>>1),Math.max(1,mh>>1));
+    const out=Math.min(1,scale*1.6);
+    for(const t of this.pair)t.setSize(Math.max(1,Math.round(w*out)),Math.max(1,Math.round(h*out)));
   }
   // Starts compiling every pass's program (in the GPU process) before the first frame:
   // into a linear target as the passes do, the composite to the screen.
   compile(){
     const r=this.renderer,prior=r.getRenderTarget();
-    for(const m of [this.aoMat,this.aoBlur,this.meter,this.adaptMat,this.prefilter,this.down,this.up,this.integrate,this.final]){
+    for(const m of [this.aoMat,this.aoBlur,this.meter,this.adaptMat,this.prefilter,this.down,this.up,this.integrate,this.reconstruct,this.final]){
       this.quad.material=m;r.setRenderTarget(m===this.final?null:this.full.aoRT[0]);r.compile(this.quadScene,this.quadCam);
     }
-    if(this.canScale){
+    if(this.navigation){
       const {sceneRT,history,aoRT,mips}=this.motion;
-      for(const t of [sceneRT,history,...aoRT,...mips])r.initRenderTarget(t);
+      for(const t of [sceneRT,history,...aoRT,...mips,...this.pair,this.spareShadow])r.initRenderTarget(t);
     }
     r.setRenderTarget(prior);
   }
@@ -202,18 +219,45 @@ export class Post{
   }
   render(dt=1/60,motion=false){
     const r=this.renderer,s=this.settings;
-    const moving=motion&&this.canScale;
-    if(this.moving!==moving){this.moving=moving;this.lens.count=0;}
+    const c=this.camera,moving=!!(motion&&this.navigation);
+    // The full target still contains the pose from *before* navigation.
+    // Always replace it on exit, even if the last two eye poses coincide.
+    if(this.moving!==moving)this.lens.count=0;
+    this.moving=moving;
+    const dirty=this.first||r.shadowMap.needsUpdate;
+    const reset=dirty||s.flow||s.dynamic||this.lens.shade!==solar.shadeDrawn.value;
+    const turn=moving&&c.userData.turning&&!reset&&this.lens.pos.distanceToSquared(c.position)<1e-10;
+    this.elapsed+=dt;
+    if(reset)this.lastColour=null;
+    c.updateMatrixWorld();
+    if(this.turn.reuse(c,dt,turn)){
+      this.pass(this.final,null);
+      return;
+    }
     const {sceneRT,history,aoRT,mips}=moving?this.motion:this.full;
-    this.final.uniforms.resolution.value.set(sceneRT.width,sceneRT.height);
     solar.samplePhase.value=this.lens.begin(sceneRT.width,sceneRT.height,
-      this.first||r.shadowMap.needsUpdate,s.ao&&(s.optics!==false||s.accumulateLight),solar.shadeDrawn.value,s.optics!==false);
+      dirty||moving,s.ao&&(s.optics!==false||s.accumulateLight),solar.shadeDrawn.value,s.optics!==false);
+    this.turn.begin(c,turn);
+    if(moving){
+      const u=this.reconstruct.uniforms;
+      const e=c.projectionMatrix.elements;
+      this.viewRay.set(1/e[0],0,e[8]/e[0],0, 0,1/e[5],e[9]/e[5],0, 0,0,-1,0, 0,0,0,1);
+      u.toPrevious.value.copy(this.previousVP).multiply(c.matrixWorld).multiply(this.viewRay);
+      this.previousVP.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);
+      const i=this.frame%8;
+      solar.samplePhase.value=(i*.618033989)%1;
+      u.jitter.value.set(((i+.5)/8-.5)/sceneRT.width,(((i*3)%8+.5)/8-.5)/sceneRT.height);
+      if(!this.lastColour)u.jitter.value.set(0,0);
+      e[8]+=2*u.jitter.value.x;e[9]+=2*u.jitter.value.y;
+      c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    }
     r.setRenderTarget(sceneRT);
     const contactEnabled=this.aoMat.uniforms.liveMask?.value??15;
     const ao=contactEnabled&8?s.ao:0;
+    solar.surfaceBias.value=moving?Math.max(-1,Math.log2(sceneRT.width/this.full.sceneRT.width)):0;
     transportPass.value=ao>0;
-    try{r.render(this.scene,this.camera);}finally{transportPass.value=false;}
-    const src=history.texture;
+    try{r.render(this.scene,this.camera);}finally{solar.surfaceBias.value=0;transportPass.value=false;}
+    let src=history.texture;
     // Contact occlusion (half resolution), unless the quality level turned it off.
     const [aoA,aoB]=aoRT;
     if(ao>0){
@@ -225,32 +269,57 @@ export class Post{
       const compact=grid?.side===4;
       ao.closeShift.value=compact?2:3;
       const fast=motion||s.optics===false&&!s.accumulateLight;
-      ao.rayCount.value=grid?.texture?(fast?(compact||this.motionAO===false?1:2):(compact?3:6)):0;
+      ao.rayCount.value=grid?.texture?(fast?(compact||moving?1:2):(compact?3:6)):0;
       if(grid){ao.closeDims.value.copy(grid.dimensions);ao.closeOrigin.value.copy(grid.origin);ao.closeScale.value=grid.scale;}
       this.pass(this.aoMat,aoA);
       const b=this.aoBlur.uniforms;
-      // Motion has no past frames to average. Spread the filtered samples
-      // over a wider neighbourhood, still testing the plane at each tap.
-      for(let stride=1;stride<=(motion?3:1);stride+=2){
+      b.reuseShadow.value=!!(moving&&this.lastColour&&this.lastShadow);
+      b.previousShadow.value=b.reuseShadow.value?this.lastShadow:this.noAO;
+      // Only a cold history needs the wide filter. Preserve fine contact
+      // detail once the reconstructed radiance has temporal support.
+      for(let stride=1;stride<=(motion&&!this.lastColour?3:1);stride+=2){
         b.src.value=aoA.texture;b.dir.value.set(stride/aoA.width,0);this.pass(this.aoBlur,aoB);
         b.src.value=aoB.texture;b.dir.value.set(0,stride/aoA.height);this.pass(this.aoBlur,aoA);
       }
+      if(moving){
+        b.lastJitter.value.copy(b.jitter.value);
+        aoRT[0]=this.spareShadow;this.spareShadow=aoA;
+      }else b.lastJitter.value.set(0,0);
     }
+    this.lastShadow=ao>0?aoA.texture:null;
     // Running linear HDR mean, before exposure, bloom or display transform.
-    // Motion replaces the entire previous frame. No velocity estimates or reprojection.
+    // The navigation pass writes eye depth instead of a blending weight.
     const u=this.integrate.uniforms;
     u.src.value=sceneRT.texture;u.depthTex.value=sceneRT.depthTexture;
     u.projInv.value.copy(this.camera.projectionMatrixInverse);u.aoTex.value=ao>0?aoA.texture:this.noAO;
     u.aoTexel.value.set(1/aoA.width,1/aoA.height);u.aoStrength.value=ao;
     // Keep fine jets and droplets responsive at a stationary viewpoint.
     u.weight.value=1/Math.min(s.flow?3:12,this.lens.count);
+    u.navigation.value=moving;
+    this.integrate.blending=moving?THREE.NoBlending:THREE.CustomBlending;
     const clear=r.autoClear;r.autoClear=false;
     this.pass(this.integrate,history);r.autoClear=clear;
     this.lens.end();solar.samplePhase.value=0;
+    if(moving){
+      const h=this.reconstruct.uniforms;
+      h.fromStill.value=this.lastColour===this.full.history.texture;
+      h.stillDepth.value=this.full.sceneRT.depthTexture;
+      const projection=c.projectionMatrix.elements;
+      h.depthAB.value.set(projection[10],projection[14]);
+      h.valid.value=this.lastColour?1:0;h.current.value=src;h.previous.value=this.lastColour||this.pair[0].texture;
+      this.pass(this.reconstruct,this.pair[1]);
+      this.pair.reverse();src=this.pair[0].texture;
+    }else if(this.navigation){
+      // Seed the next turn with the converged full-resolution photograph.
+      this.previousVP.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);
+    }
+    this.lastColour=s.dynamic||s.flow?null:src;
+    this.final.uniforms.resolution.value.set(src.image.width,src.image.height);
     // Metering every frame is cheap (64²); adaptation eases over ~1.5 s.
+    this.meter.uniforms.crop.value=this.turn.warp.elements[0];
     this.meter.uniforms.src.value=src;this.pass(this.meter,this.lumRT);
     const [prev,next]=this.frame%2?[this.expRT[1],this.expRT[0]]:[this.expRT[0],this.expRT[1]];this.frame++;
-    const a=this.adaptMat.uniforms;a.lum.value=this.lumRT.texture;a.prev.value=prev.texture;a.rate.value=1-Math.exp(-dt*2.2);a.first.value=this.first?1:0;
+    const a=this.adaptMat.uniforms;a.lum.value=this.lumRT.texture;a.prev.value=prev.texture;a.rate.value=1-Math.exp(-this.elapsed*2.2);this.elapsed=0;a.first.value=this.first?1:0;
     a.key.value=s.key;a.strength.value=s.adapt;a.shadowAdapt.value=s.shadowAdapt||0;a.lo.value=s.minExposure;a.hi.value=s.maxExposure;
     this.pass(this.adaptMat,next);this.first=false;
     // Bloom chain.

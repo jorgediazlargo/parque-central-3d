@@ -1,11 +1,11 @@
-import {highDetail} from './materiales.mjs?v=9ed1fd01a1';
+import {highDetail} from './materiales.mjs?v=44842e3346';
 // Centimetres on the bolt, independent of vertex density, canvas size or field of view.
 const rolls={
   sabana:['./assets/textures/sabana-pc.webp?v=bb66ada955','./assets/textures/sabana-pc-normal.webp?v=0ca6881ef1',.17,.837,.74,.36],
   tapiz:['./assets/textures/tapiz-pc.webp?v=1e5a38e3cd','./assets/textures/tapiz-pc-normal.webp?v=0777b95bf6',.25,highDetail?.5:.846,1.28,.65],
   manta:['./assets/textures/manta-pc.webp?v=93ebc6ff22','./assets/textures/manta-pc-normal.webp?v=b750edad39',.34,.686,1.13,.77]
 };
-import {prefetchImage} from './images.mjs?v=8117fdbcd3';
+import {prefetchImage} from './images.mjs?v=6ea8decb58';
 export function preloadRolls(){
   for(const [color,normal] of Object.values(rolls)){prefetchImage(color);prefetchImage(normal);}
 }

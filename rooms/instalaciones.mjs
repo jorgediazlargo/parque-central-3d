@@ -14,7 +14,7 @@ import {remates} from './remates.mjs?v=23f026151f';
 //   they throw soft pools on the walls and floor (the terrace is not baked).
 
 import {addMechanisms} from './mecanismos.mjs?v=b96bfb6902';
-import {laminam,LAMINAM} from './slab.mjs?v=642da960b2';
+import {laminam,LAMINAM} from './slab.mjs?v=ab45461615';
 
 // B01, proyecto.py C13/C14. In house.bin the two open shells became
 // bevelled solid boxes: their upper faces hid both drains and the jets.

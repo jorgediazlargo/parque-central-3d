@@ -1,6 +1,6 @@
-import {writeSurface,transportPass} from './transporte.mjs?v=a7acc015e6';
+import {writeSurface,transportPass} from './transporte.mjs?v=02656394af';
 import {alloyShader} from './acabados.mjs?v=42b27ab1ee';
-import {bouncePars,diskFilter} from './sol.mjs?v=1c0728f863';
+import {solar,bouncePars,diskFilter} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';
 
 // Shared lighting for every surface of the house, baked or not.
@@ -356,6 +356,11 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={
       iblIrradiance+=glow*(1.-liveResolved)*(fieldLight.a*fieldLight.a*PI*lamps*(1.-lampsOn)
         +fieldLight.g*.125*max(0.,lpNormalW.y));
       #include <lights_fragment_end>`);
+  // Keep the material footprint close to display resolution during temporal
+  // sampling. Irradiance, environment LOD and shadow lookups stay untouched.
+  shader.uniforms.surfaceBias=solar.surfaceBias;
+  fs='uniform float surfaceBias;\n'+fs.replace('#include <map_fragment>',THREE.ShaderChunk.map_fragment)
+    .replace(/texture2D\(\s*map,\s*vMapUv\s*\)/g,'texture2D(map,vMapUv,surfaceBias)');
   shader.uniforms.transportPass=transportPass;
   fs='uniform bool transportPass;\n'+fs.replace('#include <opaque_fragment>',writeSurface);
   shader.fragmentShader=fs.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n'+diskFilter)

@@ -81,7 +81,9 @@ void main(){
   bool sparse=rayCount>0&&rayCount<=2;
   if(sparse){
     vec2 cell=floor(gl_FragCoord.xy);
-    vec2 strata=mod(cell+2.*cell.yx,4.);
+    // Rotate the strata as well as the jitter. A fixed stratum at a
+    // silhouette would keep missing the same side of the hemisphere.
+    vec2 strata=mod(cell+2.*cell.yx+floor(samplePhase*vec2(4.,12.)),4.);
     phase=(strata.x+phase)*.25;
     jitter=(strata.y+jitter)*.25;
   }
@@ -169,7 +171,10 @@ void main(){
 // The alpha channel carries view depth through both passes.
 export const filterShader=`
 uniform sampler2D src;
-uniform vec2 dir;
+uniform vec2 dir,jitter,lastJitter;
+uniform bool reuseShadow;
+uniform sampler2D previousShadow;
+uniform mat4 toPrevious;
 varying vec2 vUv;
 void main(){
   vec4 c=texture2D(src,vUv);
@@ -188,7 +193,20 @@ void main(){
     float k=exp(-float(i*i)*.32-dz/(.004*z+.002));
     sum+=s.rgb*k; w+=k;
   }
-  gl_FragColor=vec4(sum/w,c.a);
+  vec3 moments=sum/w;
+  // Reproject linear shadow and bounce estimates before the nonlinear
+  // diffuse solve. Keep the centre depth current, including at a jamb.
+  if(reuseShadow&&dir.y>0.&&z<32.){
+    vec4 h=toPrevious*vec4((vUv+jitter)*2.-1.,1.,1./z);
+    vec2 uv=.5*h.xy/h.w+.5-lastJitter;
+    if(h.w>0.&&all(lessThan(abs(uv-.5),vec2(.499)))){
+      vec4 old=texture2D(previousShadow,uv);
+      float dz=abs(old.a-z*h.w);
+      float confidence=1.-smoothstep(.0015,.008,dz/max(.1,z*h.w));
+      moments+=.78*confidence*clamp(old.rgb-moments,vec3(-.25),vec3(.25));
+    }
+  }
+  gl_FragColor=vec4(moments,c.a);
 }`;
 
 export const transferShader=`

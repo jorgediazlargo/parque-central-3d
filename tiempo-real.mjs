@@ -38,7 +38,7 @@ import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from '.
 import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS} from './geometria-luz.mjs?v=15bdc0f7ef';
 import {SOLID,cellRaster,opacity,distanceSeed,shadowFieldGLSL} from './sombras.mjs?v=a3a9bc1ee2';
 import * as THREE from './assets/three.module.js';
-import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=f75826824a';
+import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=355ce8b832';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -808,10 +808,14 @@ function fieldKey(scene){
   return hash(new TextEncoder().encode(JSON.stringify([5,VOX,DIMS,MIN,items.sort()])));
 }
 
-export async function preloadField(){
+export async function preloadField(profile='4k',mobile=false){
   if(!globalThis.DecompressionStream)return null;
+  const url=mobile?(profile==='auto'?'./assets/solar-movil.bin.gz?v=a72dccd3ec':null):
+    profile==='visita'?'./assets/solar-visita.bin.gz?v=fe9b0692b6':
+    profile==='4k'?'./assets/solar-inicial.bin.gz?v=d3866b0040':null;
+  if(!url)return null;
   try{
-    const r=await fetch('./assets/solar-inicial.bin.gz?v=8b963572f7');
+    const r=await fetch(url);
     if(!r.ok)return null;
     const buffer=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     let offset=0;
@@ -826,7 +830,7 @@ export async function preloadField(){
     if(!size||size%WIDTH||size>N*17+WIDTH)return null;
     fixed.near=take(Uint32Array,size);
     const {key,tris,albedos}=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,offset)));
-    return {key,fixed,occ,sdf,albedo,emit,tris,albedos};
+    return {key,side:mobile?4:8,fixed,occ,sdf,albedo,emit,tris,albedos};
   }catch(e){console.warn('Se calculará el campo solar localmente.',e);return null;}
 }
 function* voxelize(scene,want,near=null,onlyNear=false,groupLED=null){
@@ -1148,7 +1152,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   await texturesReady(scene);
   let t0=performance.now();
   const side=mobile?4:8;
-  const cached=side===8&&initial?.emit[mode]&&initial.key===fieldKey(scene);
+  const cached=initial?.side===side&&initial.emit[mode]&&initial.key===fieldKey(scene);
   let field=cached?{...initial,emit:initial.emit[mode]}:await runSliced(buildField(scene,side));
   if(cached)field.doors=runSync(voxelize(scene,doorOf,createGrid(MIN,DIMS,VOX,side,true),true));
   initial=null;
@@ -1358,7 +1362,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     startBasis(lampsOnly);
     pass.uniforms.rays.value=16;
   }
-  function stepJob(){
+  function stepJob(immediate=false){
     const t=performance.now();
     if(job.phase==='probes'){
       probeStep(job.it++);
@@ -1387,7 +1391,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
         job.phase='fade';job.fade0=performance.now();job.ms=job.fade0-job.t0;
         for(const d of job.done)if(slots[d.i].room===d.room)slots[d.i].ready=true;}
     }else if(job.phase==='fade'){
-      const f=Math.min(1,(performance.now()-job.fade0)/(job.lampsOnly?140:FADE_MS));uniforms.liveMapT.value=f;
+      const f=immediate?1:Math.min(1,(performance.now()-job.fade0)/(job.lampsOnly?140:FADE_MS));uniforms.liveMapT.value=f;
       if(f>=1){
         shown=job.light;uniforms.liveSkyPages.value[0]=job.sky;
         uniforms.liveOld.value=shown;uniforms.liveMapT.value=0;
@@ -1422,12 +1426,38 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   // -------- the active area: room boxes near the camera, their fixtures and windows
   const slots=fill(MAX_ROOMS,()=>({room:null,w:0,age:0,ready:false}));let rect=[0,0,W,H],area=[0,0,0,0],activeKey='',cam=[...(data.spawn||[9,-4])];
   const distTo=(r,x,z)=>{const [x0,z0,x1,z1]=r.cells||r.box;return Math.hypot(Math.max(x0-x,0,x-x1),Math.max(z0-z,0,z-z1));};
-  function activate(x,z,lightsOnly=false){
+  // The cache must switch a whole open space together. Otherwise a walk
+  // from the study leaves the dining floor on the daylight bake while the
+  // adjacent living area already shows the current lamps.
+  const zonesById=new Map();
+  for(const room of rooms){
+    if(!zonesById.has(room.zone))zonesById.set(room.zone,[]);
+    zonesById.get(room.zone).push(room);
+  }
+  function nearbyRooms(x,z,primary,here,held){
+    const candidates=[];
+    for(const [zone,members] of zonesById){
+      const priority=(zone&primary)?2:(zone&here)?1:0;
+      let d=Infinity;
+      for(const r of members)d=Math.min(d,distTo(r,x,z));
+      if(priority||d<(held.has(members[0])?LEAVE:REACH))candidates.push({members,priority,d});
+    }
+    const pick=[];
+    for(const {members} of candidates.sort((a,b)=>b.priority-a.priority||a.d-b.d)){
+      if(pick.length+members.length<=MAX_ROOMS)pick.push(...members);
+    }
+    return pick;
+  }
+  function activate(x,z,lightsOnly=false,moving=false){
     // The camera's zones: those within 60 cm (standing in a doorway or an arch, both rooms).
-    let here=zoneAt(rooms,x,z);for(let a=0;a<8;a++)here|=zoneAt(rooms,x+.6*Math.cos(a*Math.PI/4),z+.6*Math.sin(a*Math.PI/4));
+    const primary=zoneAt(rooms,x,z);
+    let here=primary;for(let a=0;a<8;a++)here|=zoneAt(rooms,x+.6*Math.cos(a*Math.PI/4),z+.6*Math.sin(a*Math.PI/4));
     const held=new Set(slots.filter(s=>s.room).map(s=>s.room));
-    const pick=rooms.map(r=>({r,d:distTo(r,x,z)})).filter(({r,d})=>(r.zone&here)||d<REACH||(held.has(r)&&d<LEAVE))
-      .sort((a,b)=>((b.r.zone&here)?1:0)-((a.r.zone&here)?1:0)||a.d-b.d).slice(0,MAX_ROOMS).map(p=>p.r);
+    // Keep the solved set while walking inside it. A distant room crossing
+    // the prefetch radius should not restart both light atlases mid-step.
+    // Always activate a new zone or approach to a doorway immediately.
+    if(cacheOn&&moving&&activeKey&&!rooms.some(r=>!held.has(r)&&((r.zone&here)||distTo(r,x,z)<1.5)))return;
+    const pick=nearbyRooms(x,z,primary,here,held);
     const key=pick.map(r=>r.name).sort().join('|');if(key===activeKey&&!lightsOnly)return;activeKey=key;
     // Keep the slots of rooms that stay (their fade), fill the free ones.
     for(const s of slots)if(s.room&&!pick.includes(s.room)){s.room=null;s.w=0;s.ready=false;}
@@ -1555,25 +1585,43 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     // converged (phones). settled() resolves then (window.__tiempoReal for review hooks).
     get ready(){return !building&&(cacheOn?!job&&!dirty:acc>=CONVERGED)&&slots.every(s=>!s.room||s.w>=1);},
     settled(){return new Promise(r=>{const f=()=>this.ready?r(true):requestAnimationFrame(f);f();});},
+    // Finish the initial pair before capturing reflections. No previous
+    // image is visible yet, so neither the atlas nor the rooms need a fade.
+    async prepare(position,progress){
+      if(!cacheOn)return;
+      cam[0]=position.x;cam[1]=position.z;activate(...cam);
+      if(dirty)startJob();
+      while(job){
+        for(let i=0;i<16&&job;i++)stepJob(true);
+        if(!job)break;
+        const part=job.phase==='probes'?.2*job.it/PROBE_IT:job.phase==='volume'?.2:
+          job.phase==='map'?1-.75*job.todo.length/Math.max(1,job.chunks.length):1;
+        await progress?.(uniforms.liveLamps.value>0?(Number(job.lamps)+part)/2:part);
+      }
+      slots.forEach((s,i)=>{uniforms.liveRoomW.value[i]=s.w=s.room&&s.ready?1:0;});
+    },
     // Test hook: runs a whole recompute at once, waiting for the GPU after each step (its real cost).
     bakeNow(){if(!cacheOn)return null;const px=new Uint16Array(4),gl={finish:()=>renderer.readRenderTargetPixels(rts[cur],0,0,1,1,px)};const out={};let t=performance.now();
       if(!job){restart();startJob();}
-      while(job){const p=job.phase;if(p==='fade'){gl.finish();job.fade0=-1e9;stepJob();break;}stepJob();gl.finish();
+      while(job){const p=job.phase;if(p==='fade'){gl.finish();stepJob(true);break;}stepJob();gl.finish();
         const now=performance.now();out[p]=(out[p]||0)+now-t;t=now;}
       return out;},
     // Update active rooms before drawing. Once converged, a sky change only
     // affects the uniforms read by the scene materials.
     frame(position,moving=false){
       frames++;
-      if(position){cam=[position.x,position.z];activate(cam[0],cam[1]);}
+      if(position&&(!moving||position.x!==cam[0]||position.z!==cam[1])){
+        cam[0]=position.x;cam[1]=position.z;activate(cam[0],cam[1],false,moving);
+      }
       slots.forEach((s,i)=>{if(!s.room)return;s.age++;if((cacheOn?s.ready:s.age>12)&&s.w<1)s.w=Math.min(1,s.w+1/24);uniforms.liveRoomW.value[i]=s.w;});
       slots.forEach((s,i)=>{if(!s.room)uniforms.liveRoomW.value[i]=0;});
       if(cacheOn){
         if(dirty&&job?.phase!=='fade')startJob();
         // Submit small batches while the GPU has headroom, one chunk on slow frames.
         const now=performance.now(),dt=now-lastFrame;lastFrame=now;
-        // Keep the solar bake progressing during a turn without issuing
-        // four extra passes just because the previous frame met vsync.
+        // Keep a pending bake progressing under load without queueing
+        // another map pass on every slow frame. Fades remain continuous.
+        if(moving&&job&&!job.lampsOnly&&job.phase!=='fade'&&dt>22&&frames%3)return;
         const budget=moving?1:job?.lampsOnly&&job.phase==='probes'?6:dt<21?4:dt<33?2:1;
         for(let i=0;job&&i<budget;i++){
           stepJob();

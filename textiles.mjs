@@ -1,5 +1,5 @@
 import * as THREE from './assets/three.module.js';
-import {imageTexture} from './images.mjs?v=8117fdbcd3';
+import {imageTexture} from './images.mjs?v=6ea8decb58';
 
 // Upholstery, linen and rug surfaces shared by real-time and baked rooms, from
 // photographed CC0 Poly Haven fabrics (scripts/derive_polyhaven.py):

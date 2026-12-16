@@ -6,13 +6,24 @@ import {Reflector} from './assets/Reflector.js';
 // geometry below the finish. Its texture matrix takes reflector-local positions.
 function surface(y,width,height){
   const uniforms={planeImage:{value:null},planeMatrix:{value:new T.Matrix4()},planeActive:{value:0}};
-  let mirror,previous=new T.Matrix4(),last=-Infinity;
-  const pv=new T.Matrix4(),inverse=new T.Matrix4();
-  function update(renderer,scene,camera,mirrors,time,dirty,visible){
+  let mirror,last=-Infinity;
+  const eye=new T.PerspectiveCamera(),inverse=new T.Matrix4();
+  eye.up.set(0,0,-1);
+  function update(renderer,scene,camera,mirrors,time,dirty,visible,moving,top){
+    const p=camera.position;
     uniforms.planeActive.value=0;
-    if(!visible||renderer.shadowMap.needsUpdate||camera.position.y<=y+.04){last=-Infinity;return;}
-    pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    if(dirty||!pv.equals(previous)||time-last>900){
+    if(dirty)last=-Infinity;
+    if(!visible||renderer.shadowMap.needsUpdate||p.y<=y+.04)return;
+    // Cover the entire slab from the reflected eye. Its rays only depend
+    // on eye position, not yaw or pitch. Reuse across turns and short steps.
+    if(time-last>900||eye.position.distanceToSquared(p)>(moving?.0025:1e-10)){
+      eye.position.copy(p);eye.lookAt(p.x,y,p.z);eye.updateMatrixWorld();
+      const f=eye.near/(p.y-y-.001),pad=.16;
+      // Reflector reverses the camera's right axis. Leave a border for
+      // roughness mip levels and the normal map at the edge of the stone.
+      eye.projectionMatrix.makePerspective((p.x-top.max.x-pad)*f,(p.x-top.min.x+pad)*f,
+        (p.z-top.min.z+pad)*f,(p.z-top.max.z-pad)*f,eye.near,camera.far);
+      eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
       if(!mirror){
         mirror=new Reflector(new T.PlaneGeometry(1,1),{textureWidth:width,textureHeight:height,multisample:0});
         mirror.rotation.x=-Math.PI/2;mirror.position.y=y+.001;
@@ -27,14 +38,14 @@ function surface(y,width,height){
         uniforms.planeImage.value=null;
         for(const m of hidden)m.visible=false;
         renderer.shadowMap.needsUpdate=false;
-        mirror.onBeforeRender(renderer,scene,camera);
+        mirror.onBeforeRender(renderer,scene,eye);
       }finally{
         renderer.shadowMap.needsUpdate=shadow;
         for(const m of hidden)m.visible=true;
       }
       uniforms.planeMatrix.value.multiplyMatrices(mirror.material.uniforms.textureMatrix.value,inverse);
       uniforms.planeImage.value=mirror.getRenderTarget().texture;
-      previous.copy(pv);last=time;
+      last=time;
     }
     uniforms.planeActive.value=1;
   }
@@ -49,7 +60,7 @@ export function createReflections(scene){
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     const {x,z}=camera.position;
-    island.update(renderer,scene,camera,mirrors,time,dirty,!moving&&x>7&&x<13.2&&z> -6.4&&frustum.intersectsBox(top));
+    island.update(renderer,scene,camera,mirrors,time,dirty,x>7&&x<13.2&&z> -6.4&&frustum.intersectsBox(top),moving,top);
   };
 }
 

@@ -1,3 +1,4 @@
+import {tourMaps} from './recursos-visita.mjs?v=0166a75dd6';
 // One set of optical properties for all rooms. Resolve before the bitmap cache,
 // so the same oak in a niche and on the kitchen doors shares one upload.
 const oak='polyhaven/white_oak_veneer/white_oak_veneer_';
@@ -22,8 +23,14 @@ const maps=new Map([
   ['polyhaven/poly_wool_herringbone/poly_wool_herringbone_detail_1k.webp','./assets/4k/espiga.webp?v=a853138e98'],
   ['polyhaven/poly_wool_herringbone/poly_wool_herringbone_nor_gl_1k.webp','./assets/4k/espiga-nor_gl.webp?v=c79f60403c']
 ]);
-export const highDetail=typeof location!=='undefined' &&
-  (new URLSearchParams(location.search).get('texturas')??(matchMedia('(pointer:coarse)').matches?'auto':'4k'))==='4k';
-export function surfaceURL(url,full=highDetail){
-  return full?maps.get(url.split('?')[0].replace(/^\.\/assets\//,''))??url:url;
+const params=typeof location==='undefined'?null:new URLSearchParams(location.search);
+export const profile=params?.get('texturas')??(!params||matchMedia('(pointer:coarse)').matches?'auto':
+  params.has('calidad')||params.has('editar')||params.has('edicion')||
+  ['suelo','piedra','junta','isla','tarima','almohadas','mesilla'].includes(params.get('start'))?'4k':'visita');
+export const highDetail=profile==='4k'||profile==='visita';
+export function surfaceURL(url,full){
+  if(!(full??highDetail))return url;
+  const original=maps.get(url.split('?')[0].replace(/^\.\/assets\//,''))??url;
+  if(full===undefined&&profile==='visita')return tourMaps.get(original)??original;
+  return original;
 }

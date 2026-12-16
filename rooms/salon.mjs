@@ -1,8 +1,8 @@
-import {highDetail} from '../materiales.mjs?v=9ed1fd01a1';
+import {highDetail} from '../materiales.mjs?v=44842e3346';
 import {paint,artTexture} from './arte.mjs?v=ea3764a72f';
 import {noise2} from '../cloth-maps.mjs?v=13691be8ab';
 import {turnedClay,sprig,mitredFrame} from './ornamentos.mjs?v=81ddd621df';
-import {tejido} from '../tejido.mjs?v=6d233d0af9';
+import {tejido} from '../tejido.mjs?v=614556cce2';
 // Room module: salon. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/salon.json).

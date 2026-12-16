@@ -1,8 +1,8 @@
 import * as THREE from './assets/three.module.js';
 import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
-import {lightObject} from './lighting.mjs?v=f75826824a';
-import {preloadRolls} from './tejido.mjs?v=6d233d0af9';
-import {loadImageTexture,prefetchImage} from './images.mjs?v=8117fdbcd3';
+import {lightObject} from './lighting.mjs?v=355ce8b832';
+import {preloadRolls} from './tejido.mjs?v=614556cce2';
+import {loadImageTexture,prefetchImage} from './images.mjs?v=6ea8decb58';
 import {clothMaps} from './bedding.mjs?v=5ed1bdf560';
 import {cropReflection} from './mirrors.mjs?v=802aa62062';
 import {createCurtain,createBlind} from './curtains.mjs?v=c717459465';

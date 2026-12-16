@@ -295,5 +295,5 @@ export function crearVentanas(T,{scene,data,casa,staticMeshes,mats,lightRuntimeO
     }
     return changed;
   }
-  return {hojas,persianas,celosias,at,toggle,adjust,opening,polys,tick,mute};
+  return {hojas,persianas,celosias,at,toggle,adjust,opening,polys,tick,mute,get breezy(){return breezy;}};
 }

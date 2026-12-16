@@ -2,7 +2,7 @@ import {skyUV} from './parc-sky.mjs?v=18d06a2acf';
 import * as T from './assets/three.module.js';
 
 // Legacy material uniforms stay neutral under seasonal lighting.
-export const solar = {skyScale:{value:1},cloudTime:{value:0},cloudNight:{value:0},seasonSun:{value:0},samplePhase:{value:0},lampsOn:{value:1},golden:{value:0}, shadeDrawn:{value:0}};
+export const solar = {skyScale:{value:1},cloudTime:{value:0},cloudNight:{value:0},seasonSun:{value:0},surfaceBias:{value:0},samplePhase:{value:0},lampsOn:{value:1},golden:{value:0}, shadeDrawn:{value:0}};
 // World direction towards the sun. The facade's direct-light switch only
 // controls the interior, since a viewer outside can look in any direction.
 export const skySunDirection={value:new T.Vector3(0,-1,0)};

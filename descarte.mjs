@@ -5,11 +5,11 @@ import {Box3,Frustum,Matrix4} from './assets/three.module.js';
 export function partitions(colliders){
   const walls=[];
   for(const c of colliders){
-    if(c.name!=='Tabique'||c.off||c.layer!=='shared'||c.poly.length!==4)continue;
+    if((c.name!=='Tabique'&&c.name!=='Estructura')||c.off||c.layer!=='shared'||c.poly.length!==4)continue;
     const xs=c.poly.map(p=>p[0]),zs=c.poly.map(p=>p[1]);
     if(new Set(xs).size!==2||new Set(zs).size!==2)continue;
     const x=Math.min(...xs),z=Math.min(...zs),w=Math.max(...xs)-x,d=Math.max(...zs)-z;
-    if(Math.max(w,d)<.65||Math.min(w,d)<.045)continue;
+    if(Math.max(w,d)<.45||Math.min(w,d)<.045)continue;
     walls.push(w>d?{axis:'z',at:z+d/2,lo:x+.045,hi:x+w-.045}:{axis:'x',at:x+w/2,lo:z+.045,hi:z+d-.045});
   }
   return walls;
@@ -32,14 +32,15 @@ export function behindWall(eye,{min,max},walls){
 
 export function installCulling(scene,camera,colliders){
   const walls=partitions(colliders),objects=[],hidden=[];
-  const box=new Box3(),pv=new Matrix4(),frustum=new Frustum();
+  const pv=new Matrix4(),frustum=new Frustum();
   scene.traverse(o=>{
     if(!o.isMesh||!o.frustumCulled||o.isSkinnedMesh||o.isReflector||o.morphTargetInfluences||
-       (o.isInstancedMesh&&!o.userData.mechanism)||o.material?.visible===false||
-       o.material?.isShaderMaterial||o.geometry.attributes.position?.count<100)return;
+       o.material?.visible===false||o.material?.isShaderMaterial||o.geometry.attributes.position?.count<100)return;
     const source=o.isInstancedMesh?o:o.geometry;
     if(!source.boundingBox)source.computeBoundingBox();
-    objects.push([o,source,source.attributes?.position?.version]);
+    objects.push({o,geometry:o.geometry,positions:o.geometry.attributes.position,
+      version:o.geometry.attributes.position.version,instances:o.instanceMatrix?.version,count:o.count,
+      bounds:source.boundingBox,world:new Box3(),matrix:new Matrix4().makeScale(0,0,0)});
   });
   // The main render list is built before any nested reflector pass.
   // Restore first and test each mirror with its own cropped frustum.
@@ -57,11 +58,17 @@ export function installCulling(scene,camera,colliders){
       return axis==='x'?front(at,lo)&&front(at,hi):front(lo,at)&&front(hi,at);
     }):walls;
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-    for(const [o,source,version] of objects){
-      if(!o.visible||o.layers.mask!==1||(!o.isInstancedMesh&&(source!==o.geometry||
-        source.attributes.position.version!==version)))continue;
-      box.copy(source.boundingBox).applyMatrix4(o.matrixWorld).expandByScalar(.012);
-      if(!frustum.intersectsBox(box)||behindWall(cam.position,box,solid)){
+    for(const item of objects){
+      const {o,geometry,positions,version,instances,count,bounds,world,matrix}=item;
+      // Changing instance transforms (blinds, water, curtains) invalidate
+      // their bounds. Leave them to Three instead of hiding a moving part.
+      if(!o.visible||o.layers.mask!==1||geometry!==o.geometry||geometry.attributes.position!==positions||
+        positions.version!==version||instances!==o.instanceMatrix?.version||count!==o.count)continue;
+      if(!matrix.equals(o.matrixWorld)){
+        matrix.copy(o.matrixWorld);
+        world.copy(bounds).applyMatrix4(matrix).expandByScalar(.012);
+      }
+      if(!frustum.intersectsBox(world)||behindWall(cam.position,world,solid)){
         o.layers.mask=0;hidden.push(o);
       }
     }

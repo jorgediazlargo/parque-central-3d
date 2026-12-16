@@ -21,7 +21,7 @@
 import {addSanitarios} from './sanitarios.mjs?v=7a1504bb70';
 import BANO from '../datos/suite-bano.json?v=119c3c1a79' with {type:'json'};
 import {construir,valor,material} from '../motor/construir.mjs?v=0d6cf5af10';
-import {laminam} from './slab.mjs?v=642da960b2';
+import {laminam} from './slab.mjs?v=ab45461615';
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
 
 const DATOS=BANO.parametros['rooms/bano.mjs'],S=DATOS.S;

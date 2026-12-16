@@ -2,16 +2,34 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#211c17"><link rel="manifest" href="./manifest.webmanifest?v=fd0990caa8"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Parque Central · Recorrido</title><meta name="description" content="Recorrido de la vivienda en primera persona."><link rel="stylesheet" href="./style.css?v=4742c87839">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cpath d='M2 45V21a18 18 0 0 1 36 0v24H2ZM8 45V21a12 12 0 0 1 24 0v24M14 45V21a6 6 0 0 1 12 0v24M20 45V20' fill='none' stroke='%23ae8051' stroke-width='3'/%3E%3C/svg%3E">
 <script>
-window.houseReady=Promise.all(['./assets/house.json?v=57d95f35b7','./assets/house.bin?v=3d5f678295'].map(async(url,i)=>{
+async function download(url){
   const response=await fetch(url,{priority:'high'});
   if(!response.ok)throw Error('No se ha podido descargar el modelo.');
-  return i?response.arrayBuffer():response.json();
-}));
+  return response;
+}
+async function houseGeometry(){
+  if(globalThis.DecompressionStream)try{
+    const r=await download('./assets/house-indexed.bin.gz?v=15b84e7a62');
+    const data=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const words=new Uint32Array(data),[unique,count]=words;
+    if(!count||unique>count||words.length!==2+unique*8+count)throw Error('Modelo incompleto');
+    const result=new Uint32Array(count*8);
+    // Reconstruct interleaved vertices bit for bit, including normals and UVs.
+    for(let i=0,v=0;i<count;i++){
+      v+=words[2+unique*8+i]|0;
+      if(v<0||v>=unique)throw Error('Índice de vértice inválido');
+      for(let j=0;j<8;j++)result[i*8+j]=words[2+v*8+j];
+    }
+    return result.buffer;
+  }catch(e){console.warn('Se usará el modelo original.',e);}
+  return (await download('./assets/house.bin?v=3d5f678295')).arrayBuffer();
+}
+window.houseReady=Promise.all([download('./assets/house.json?v=57d95f35b7').then(r=>r.json()),houseGeometry()]);
 window.houseReady.catch(()=>{});
 </script>
 <link rel="stylesheet" href="./solar.css?v=0caedd9adc">
 <!-- The whole module graph and the house data start downloading with the page (app.js load). -->
-<link rel="modulepreload" href="./app.js?v=88da7b3cee"><link rel="modulepreload" href="./assets/three.module.js"><link rel="modulepreload" href="./assets/three.core.js"><link rel="modulepreload" href="./assets/Reflector.js"><link rel="modulepreload" href="./lighting.mjs?v=f75826824a"><link rel="modulepreload" href="./post.mjs?v=025ba84eab"><link rel="modulepreload" href="./salon.mjs?v=a68cd3a486"><link rel="modulepreload" href="./lightmap.mjs?v=dc79510c6d"><link rel="modulepreload" href="./kitchen.mjs?v=b9b650fbe8"><link rel="modulepreload" href="./textiles.mjs?v=3bf5800d88"><link rel="modulepreload" href="./bedding.mjs?v=5ed1bdf560"><link rel="modulepreload" href="./cloth-maps.mjs?v=13691be8ab"><link rel="modulepreload" href="./physics.mjs?v=c8307dd0a4"><link rel="modulepreload" href="./rooms.mjs?v=ad443545ec"><link rel="modulepreload" href="./images.mjs?v=8117fdbcd3"><link rel="modulepreload" href="./assets/jsm/loaders/GLTFLoader.js"><link rel="modulepreload" href="./assets/jsm/utils/BufferGeometryUtils.js"><link rel="modulepreload" href="./motor/variantes.mjs?v=a7e4063ffd">
+<link rel="modulepreload" href="./app.js?v=223c0e6e0c"><link rel="modulepreload" href="./assets/three.module.js"><link rel="modulepreload" href="./assets/three.core.js"><link rel="modulepreload" href="./assets/Reflector.js"><link rel="modulepreload" href="./lighting.mjs?v=355ce8b832"><link rel="modulepreload" href="./post.mjs?v=c5d0b2246d"><link rel="modulepreload" href="./salon.mjs?v=a68cd3a486"><link rel="modulepreload" href="./lightmap.mjs?v=3921985818"><link rel="modulepreload" href="./kitchen.mjs?v=b9b650fbe8"><link rel="modulepreload" href="./textiles.mjs?v=accf7e083c"><link rel="modulepreload" href="./bedding.mjs?v=5ed1bdf560"><link rel="modulepreload" href="./cloth-maps.mjs?v=13691be8ab"><link rel="modulepreload" href="./physics.mjs?v=c8307dd0a4"><link rel="modulepreload" href="./rooms.mjs?v=d7422de866"><link rel="modulepreload" href="./images.mjs?v=6ea8decb58"><link rel="modulepreload" href="./assets/jsm/loaders/GLTFLoader.js"><link rel="modulepreload" href="./assets/jsm/utils/BufferGeometryUtils.js"><link rel="modulepreload" href="./motor/variantes.mjs?v=a7e4063ffd">
 <link rel="preload" href="./datos/variantes.json?v=ade62b168b" as="fetch" crossorigin fetchpriority="high"><link rel="preload" href="./assets/house-light.json?v=9e88134b14" as="fetch" crossorigin fetchpriority="high"><link rel="preload" href="./assets/house-light.bin?v=6f1a46df34" as="fetch" crossorigin fetchpriority="high"><script>
 // Resource Timing reports completed local downloads without piping each
 // binary through a second JS stream or replacing the browser's Response.
@@ -194,5 +212,5 @@ window.loadProgress={
  </dialog>
 </section>
 <div id="touch" hidden><div id="joystick" aria-label="Control de movimiento"><i></i></div><button id="touchDoor">Abrir / cerrar</button></div>
-<script type="module" src="./app.js?v=88da7b3cee"></script>
+<script type="module" src="./app.js?v=223c0e6e0c"></script>
 </body></html>
