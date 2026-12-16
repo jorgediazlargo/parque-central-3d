@@ -38,7 +38,7 @@ import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from '.
 import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS} from './geometria-luz.mjs?v=15bdc0f7ef';
 import {SOLID,cellRaster,opacity,distanceSeed,shadowFieldGLSL} from './sombras.mjs?v=a3a9bc1ee2';
 import * as THREE from './assets/three.module.js';
-import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=355ce8b832';
+import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=7a24ebf727';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -1448,15 +1448,15 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     }
     return pick;
   }
-  function activate(x,z,lightsOnly=false,moving=false){
+  function activate(x,z,lightsOnly=false,touring=false){
     // The camera's zones: those within 60 cm (standing in a doorway or an arch, both rooms).
     const primary=zoneAt(rooms,x,z);
     let here=primary;for(let a=0;a<8;a++)here|=zoneAt(rooms,x+.6*Math.cos(a*Math.PI/4),z+.6*Math.sin(a*Math.PI/4));
     const held=new Set(slots.filter(s=>s.room).map(s=>s.room));
-    // Keep the solved set while walking inside it. A distant room crossing
-    // the prefetch radius should not restart both light atlases mid-step.
-    // Always activate a new zone or approach to a doorway immediately.
-    if(cacheOn&&moving&&activeKey&&!rooms.some(r=>!held.has(r)&&((r.zone&here)||distTo(r,x,z)<1.5)))return;
+    // Keep the solved rooms for the whole walk, including short pauses.
+    // Do not rebake both atlases solely because the eye stopped. The menu,
+    // a lighting edit or approaching a new zone still selects a full set.
+    if(cacheOn&&touring&&activeKey&&!rooms.some(r=>!held.has(r)&&((r.zone&here)||distTo(r,x,z)<1.5)))return;
     const pick=nearbyRooms(x,z,primary,here,held);
     const key=pick.map(r=>r.name).sort().join('|');if(key===activeKey&&!lightsOnly)return;activeKey=key;
     // Keep the slots of rooms that stay (their fade), fill the free ones.
@@ -1608,10 +1608,10 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
       return out;},
     // Update active rooms before drawing. Once converged, a sky change only
     // affects the uniforms read by the scene materials.
-    frame(position,moving=false){
+    frame(position,moving=false,touring=moving){
       frames++;
-      if(position&&(!moving||position.x!==cam[0]||position.z!==cam[1])){
-        cam[0]=position.x;cam[1]=position.z;activate(cam[0],cam[1],false,moving);
+      if(position&&(!touring||position.x!==cam[0]||position.z!==cam[1])){
+        cam[0]=position.x;cam[1]=position.z;activate(cam[0],cam[1],false,touring);
       }
       slots.forEach((s,i)=>{if(!s.room)return;s.age++;if((cacheOn?s.ready:s.age>12)&&s.w<1)s.w=Math.min(1,s.w+1/24);uniforms.liveRoomW.value[i]=s.w;});
       slots.forEach((s,i)=>{if(!s.room)uniforms.liveRoomW.value[i]=0;});

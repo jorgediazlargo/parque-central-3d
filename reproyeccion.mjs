@@ -8,14 +8,27 @@ export class TurnView{
   constructor(){
     this.eye=new Vector3();
     this.capture=new Matrix4();
+    this.previousView=new Matrix4();
+    this.lead=new Vector3();
     this.warp=new Matrix4();
     this.corner=new Vector4();
     this.age=Infinity;
   }
   reuse(camera,dt,allowed){
     this.warp.identity();
+    // Place more of the existing border on the side the eye is turning
+    // towards. A reversal just fails the regular corner containment test.
+    if(allowed&&Number.isFinite(this.age)){
+      this.lead.set(0,0,-1).transformDirection(camera.matrixWorld).transformDirection(this.previousView);
+      const e=camera.projectionMatrix.elements;
+      this.lead.set(this.lead.x*e[0]*5,this.lead.y*e[5]*5,0).clampScalar(-.09,.09);
+    }else this.lead.set(0,0,0);
+    this.previousView.copy(camera.matrixWorldInverse);
     this.age+=dt;
-    if(!allowed||this.age>.085||this.eye.distanceToSquared(camera.position)>1e-10)return false;
+    // After a slow frame allow one more display interval, bounded so
+    // animated details still refresh. Never relax the spatial checks.
+    const maxAge=dt>.025?Math.min(.135,.085+dt):.085;
+    if(!allowed||this.age>maxAge||this.eye.distanceToSquared(camera.position)>1e-10)return false;
     const m=this.warp.copy(this.capture).multiply(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
     for(let i=0;i<4;i++){
       const p=this.corner.set(i&1?1:-1,i&2?1:-1,0,1).applyMatrix4(m);
@@ -31,10 +44,11 @@ export class TurnView{
     const k=1/border;
     const e=camera.projectionMatrix.elements;
     for(const i of [0,5,8,9])e[i]*=k;
+    e[8]+=this.lead.x*k;e[9]+=this.lead.y*k;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     this.capture.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     this.eye.copy(camera.position);
-    this.warp.makeScale(k,k,1);
+    this.warp.makeScale(k,k,1).setPosition(-this.lead.x*k,-this.lead.y*k,0);
     this.age=0;
   }
 }

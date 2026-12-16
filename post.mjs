@@ -1,6 +1,6 @@
-import {TurnView,reconstruct} from './reproyeccion.mjs?v=35fb790a18';
+import {TurnView,reconstruct} from './reproyeccion.mjs?v=0fdd38a6b6';
 import {sourceUniforms} from './geometria-luz.mjs?v=15bdc0f7ef';
-import {contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=02656394af';
+import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=94b2dd64d5';
 import {Lens} from './optica.mjs?v=eb225bc8b6';
 import {solar} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';
@@ -40,6 +40,9 @@ export class Post{
     // In motion antialias at the reconstruction grid, across subpixel views.
     this.motion=buffers(0);this.moving=false;
     this.turn=new TurnView();this.elapsed=0;
+    this.meterPosition=new THREE.Vector3();this.exposureIndex=0;
+    this.lightChange=0;this.shadowVP=new THREE.Matrix4();
+    this.shadowGrid=new THREE.Matrix4();
     this.pair=[target(),target()];this.spareShadow=target();
     this.previousVP=new THREE.Matrix4();
     this.lastColour=null;
@@ -54,22 +57,23 @@ export class Post{
       toPrevious:{value:new THREE.Matrix4()},jitter:{value:new THREE.Vector2()}});
     this.emptyField=new THREE.DataTexture(new Uint32Array(1),1,1,THREE.RedIntegerFormat,THREE.UnsignedIntType);
     this.emptyField.internalFormat='R32UI';this.emptyField.needsUpdate=true;
-    this.aoMat=mat(contactShader,{depthTex:{value:null},src:{value:null},projInv:{value:new THREE.Matrix4()},
+    // Shadow history uses the actual optical pose (including jitter), even
+    // when the colour history switches between navigation and MSAA.
+    const history={previousShadow:{value:null},shadowTransform:{value:new THREE.Matrix4()},reuseShadow:{value:false}};
+    this.aoMat=mat(contactShader,{...history,refreshTile:{value:-1},depthTex:{value:null},src:{value:null},projInv:{value:new THREE.Matrix4()},
       cameraToWorld:{value:camera.matrixWorld},closeField:{value:this.emptyField},closeDims:{value:new THREE.Vector3()},
       closeOrigin:{value:new THREE.Vector3()},closeScale:{value:0},closeShift:{value:3},rayCount:{value:0},
       samplePhase:solar.samplePhase,projScale:{value:new THREE.Vector2()},radius:{value:aoRadius},bias:{value:aoBias}});
-    const {toPrevious,jitter}=this.reconstruct.uniforms;
-    this.aoBlur=mat(filterShader,{src:{value:null},dir:{value:new THREE.Vector2()},toPrevious,jitter,
-      previousShadow:{value:null},lastJitter:{value:new THREE.Vector2()},reuseShadow:{value:false}});
-    this.meter=mat(`uniform sampler2D src;uniform float crop;varying vec2 vUv;
+    this.aoBlur=mat(filterShader,{...history,priorWeight:{value:0},depthTex:this.aoMat.uniforms.depthTex,src:{value:null},dir:{value:new THREE.Vector2()}});
+    this.meter=mat(`uniform sampler2D src;uniform vec3 crop;varying vec2 vUv;
       void main(){
-        vec3 c=texture2D(src,(vUv-.5)*crop+.5).rgb;float l=dot(c,vec3(.2126,.7152,.0722));
+        vec3 c=texture2D(src,(vUv-.5)*crop.x+crop.yz+.5).rgb;float l=dot(c,vec3(.2126,.7152,.0722));
         // A NaN or Inf pixel would make the mean, then the exposure (fed back each frame), NaN for good.
         l=(floatBitsToUint(l)&0x7f800000u)==0x7f800000u?1e-4:clamp(l,1e-4,6e4);
         vec2 d=(vUv-.5)*vec2(1.3,1.0);float w=exp(-dot(d,d)*5.0);
         gl_FragColor=vec4(w*log(l),w,0.0,1.0);
-      }`,{src:{value:null},crop:{value:1}});
-    this.adaptMat=mat(`uniform sampler2D lum,prev;uniform float rate,key,strength,shadowAdapt,lo,hi,first;varying vec2 vUv;
+      }`,{src:{value:null},crop:{value:new THREE.Vector3(1,0,0)}});
+    this.adaptMat=mat(`uniform sampler2D lum,prev;uniform bool walking;uniform float rate,key,strength,shadowAdapt,lo,hi,first;varying vec2 vUv;
       void main(){
         vec4 m=textureLod(lum,vec2(.5),8.0);float avg=exp(m.x/max(m.y,1e-6));
         float target=pow(key/avg,strength);
@@ -78,8 +82,14 @@ export class Post{
         float p=texture2D(prev,vec2(.5)).r;
         bool badT=(floatBitsToUint(target)&0x7f800000u)==0x7f800000u,badP=(floatBitsToUint(p)&0x7f800000u)==0x7f800000u;
         if(badT)target=badP?1.0:p;
+        // Ignore small metering differences between neighbouring views.
+        // Bound the change per metre in stops, including near a window.
+        if(walking&&!badP&&p>0.){
+          float ev=log2(target/p);
+          target=p*exp2(sign(ev)*clamp(abs(ev)-.12,0.,.65));
+        }
         gl_FragColor=vec4(first>.5||badP?target:mix(p,target,1.-pow(1.-rate,target<p?1.52:.72)),0.0,0.0,1.0);
-      }`,{lum:{value:null},prev:{value:null},rate:{value:1},key:{value:key},strength:{value:adapt},shadowAdapt:{value:0},lo:{value:minExposure},hi:{value:maxExposure},first:{value:1}});
+      }`,{walking:{value:false},lum:{value:null},prev:{value:null},rate:{value:1},key:{value:key},strength:{value:adapt},shadowAdapt:{value:0},lo:{value:minExposure},hi:{value:maxExposure},first:{value:1}});
     this.prefilter=mat(`uniform sampler2D src,exposure;uniform float threshold,knee;uniform vec2 texel;varying vec2 vUv;
       void main(){
         vec3 c=(texture2D(src,vUv+texel*vec2(-.5,-.5)).rgb+texture2D(src,vUv+texel*vec2(.5,-.5)).rgb
@@ -162,14 +172,14 @@ export class Post{
     this.first=true;this.frame=0;this.time=0;
   }
   setContactField(field,uniforms){
-    this.contactField=field;
+    this.lastShadow=null;this.contactField=field;
     for(const name of sourceUniforms)if(uniforms[name])this.aoMat.uniforms[name]=uniforms[name];
   }
   setSize(w,h){
     resize(this.full,w,h);this.lens.count=0;
     // Keep the canvas and exposure stable. A second, bounded set avoids
     // reallocating multisampled buffers every time the pointer starts/stops.
-    this.turn.age=Infinity;this.lastColour=null;
+    this.turn.age=Infinity;this.lastColour=this.lastShadow=null;
     const scale=Math.min(1,Math.sqrt((this.motionPixels??1.02e6)/(w*h)));
     this.canScale=scale<.97;
     const mw=Math.max(1,Math.round(w*scale)),mh=Math.max(1,Math.round(h*scale));
@@ -222,11 +232,14 @@ export class Post{
     const c=this.camera,moving=!!(motion&&this.navigation);
     // The full target still contains the pose from *before* navigation.
     // Always replace it on exit, even if the last two eye poses coincide.
+    const stopping=this.moving&&!moving;
     if(this.moving!==moving)this.lens.count=0;
     this.moving=moving;
     const dirty=this.first||r.shadowMap.needsUpdate;
     const reset=dirty||s.flow||s.dynamic||this.lens.shade!==solar.shadeDrawn.value;
-    const turn=moving&&c.userData.turning&&!reset&&this.lens.pos.distanceToSquared(c.position)<1e-10;
+    if(this.first)this.lightChange=0;
+    if(s.meterLight||(!this.first&&(dirty||this.lens.shade!==solar.shadeDrawn.value)))this.lightChange=1.6;
+    const turn=moving&&c.userData.turning&&!reset&&!s.relight&&this.lens.pos.distanceToSquared(c.position)<1e-10;
     this.elapsed+=dt;
     if(reset)this.lastColour=null;
     c.updateMatrixWorld();
@@ -271,10 +284,22 @@ export class Post{
       const fast=motion||s.optics===false&&!s.accumulateLight;
       ao.rayCount.value=grid?.texture?(fast?(compact||moving?1:2):(compact?3:6)):0;
       if(grid){ao.closeDims.value.copy(grid.dimensions);ao.closeOrigin.value.copy(grid.origin);ao.closeScale.value=grid.scale;}
+      // At the handoff the previous shadow texture is in the other set
+      // of buffers. Never sample the attachment currently being drawn.
+      const reuse=!!((moving||stopping)&&this.lastColour&&this.lastShadow&&!s.relight);
+      ao.reuseShadow.value=reuse;
+      this.aoBlur.uniforms.priorWeight.value=stopping?.72:.42;
+      ao.previousShadow.value=reuse?this.lastShadow:this.noAO;
+      ao.refreshTile.value=reuse&&moving?this.frame%refreshPeriod:-1;
+      if(reuse)ao.shadowTransform.value.copy(this.shadowVP).multiply(c.matrixWorld).multiply(c.projectionMatrixInverse);
+      // Each half-resolution sample is taken at pixel (2i+1, 2j+1).
+      // Register that half-pixel offset, including on odd-sized targets.
+      const w=2*aoA.width,h=2*aoA.height;
+      this.shadowGrid.set(sceneRT.width/w,0,0,(sceneRT.width-w-1)/w,
+        0,sceneRT.height/h,0,(sceneRT.height-h-1)/h, 0,0,1,0, 0,0,0,1);
+      this.shadowVP.multiplyMatrices(this.shadowGrid,c.projectionMatrix).multiply(c.matrixWorldInverse);
       this.pass(this.aoMat,aoA);
       const b=this.aoBlur.uniforms;
-      b.reuseShadow.value=!!(moving&&this.lastColour&&this.lastShadow);
-      b.previousShadow.value=b.reuseShadow.value?this.lastShadow:this.noAO;
       // Only a cold history needs the wide filter. Preserve fine contact
       // detail once the reconstructed radiance has temporal support.
       for(let stride=1;stride<=(motion&&!this.lastColour?3:1);stride+=2){
@@ -282,9 +307,8 @@ export class Post{
         b.src.value=aoB.texture;b.dir.value.set(0,stride/aoA.height);this.pass(this.aoBlur,aoA);
       }
       if(moving){
-        b.lastJitter.value.copy(b.jitter.value);
         aoRT[0]=this.spareShadow;this.spareShadow=aoA;
-      }else b.lastJitter.value.set(0,0);
+      }
     }
     this.lastShadow=ao>0?aoA.texture:null;
     // Running linear HDR mean, before exposure, bloom or display transform.
@@ -315,13 +339,27 @@ export class Post{
     }
     this.lastColour=s.dynamic||s.flow?null:src;
     this.final.uniforms.resolution.value.set(src.image.width,src.image.height);
-    // Metering every frame is cheap (64²); adaptation eases over ~1.5 s.
-    this.meter.uniforms.crop.value=this.turn.warp.elements[0];
-    this.meter.uniforms.src.value=src;this.pass(this.meter,this.lumRT);
-    const [prev,next]=this.frame%2?[this.expRT[1],this.expRT[0]]:[this.expRT[0],this.expRT[1]];this.frame++;
-    const a=this.adaptMat.uniforms;a.lum.value=this.lumRT.texture;a.prev.value=prev.texture;a.rate.value=1-Math.exp(-this.elapsed*2.2);this.elapsed=0;a.first.value=this.first?1:0;
-    a.key.value=s.key;a.strength.value=s.adapt;a.shadowAdapt.value=s.shadowAdapt||0;a.lo.value=s.minExposure;a.hi.value=s.maxExposure;
-    this.pass(this.adaptMat,next);this.first=false;
+    // A turn or the end of a step must not change the exposure. Adapt
+    // per metre travelled, ignoring vertical head bob. Actual lighting
+    // edits and reference captures keep time-based metering.
+    const distance=Math.hypot(c.position.x-this.meterPosition.x,c.position.z-this.meterPosition.z);
+    const walking=this.navigation&&!this.first&&!this.lightChange;
+    const rate=walking?distance*1.35:this.elapsed*2.2;
+    this.meterPosition.copy(c.position);
+    this.lightChange=Math.max(0,this.lightChange-this.elapsed);
+    this.elapsed=0;this.frame++;
+    if(this.first||rate>1e-5){
+      const warp=this.turn.warp.elements;
+      this.meter.uniforms.crop.value.set(warp[0],warp[12]*.5,warp[13]*.5);
+      this.meter.uniforms.src.value=src;this.pass(this.meter,this.lumRT);
+      const prev=this.expRT[this.exposureIndex];
+      this.exposureIndex=1-this.exposureIndex;
+      const a=this.adaptMat.uniforms;a.lum.value=this.lumRT.texture;a.prev.value=prev.texture;
+      a.walking.value=walking;a.rate.value=1-Math.exp(-rate);a.first.value=this.first?1:0;
+      a.key.value=s.key;a.strength.value=s.adapt;a.shadowAdapt.value=s.shadowAdapt||0;a.lo.value=s.minExposure;a.hi.value=s.maxExposure;
+      this.pass(this.adaptMat,this.expRT[this.exposureIndex]);this.first=false;
+    }
+    const next=this.expRT[this.exposureIndex];
     // Bloom chain.
     const p=this.prefilter.uniforms;p.src.value=src;p.exposure.value=next.texture;p.threshold.value=s.threshold;p.knee.value=s.knee;
     p.texel.value.set(1/sceneRT.width,1/sceneRT.height);this.pass(this.prefilter,mips[0]);

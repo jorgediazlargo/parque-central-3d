@@ -25,7 +25,27 @@ vec2 surface(float a){
   return vec2(mod(q,16.)/15.,floor(q/16.)/31.);
 }`;
 
+// Transform the measured surface, not the centre of an assumed depth
+// plane. A non-positive w or a depth discontinuity means new geometry.
+const shadowHistory=`
+uniform bool reuseShadow;
+uniform sampler2D previousShadow;
+uniform mat4 shadowTransform;
+vec4 historyAt(vec2 uv,float depth,float z){
+  vec4 h=shadowTransform*vec4(uv*2.-1.,depth*2.-1.,1.);
+  if(h.w<=0.)return vec4(0.);
+  vec2 q=.5*h.xy/h.w+.5;
+  if(any(greaterThan(abs(q-.5),vec2(.499))))return vec4(0.);
+  vec4 old=texture2D(previousShadow,q);
+  float expected=z*h.w;
+  float error=abs(old.a-expected)/max(.1,expected);
+  return vec4(old.rgb,1.-smoothstep(.001,.006,error));
+}`;
+
+export const refreshPeriod=12;
 export const contactShader=`
+${shadowHistory}
+uniform int refreshTile;
 uniform sampler2D depthTex,src;
 uniform mat4 projInv;
 uniform vec2 projScale;
@@ -52,10 +72,20 @@ float arc(float c,float s,float nt,float nv,float end){
 void main(){
   ivec2 size=textureSize(depthTex,0),mx=size-1;
   vec2 pixel=1./vec2(size);
-  ivec2 tc=ivec2(vUv*vec2(size));
+  ivec2 tc=min(ivec2(gl_FragCoord.xy)*2+1,mx);
   vec3 p=atPixel(tc,pixel);
   float z=-p.z;
   if(z>32.||z<=0.){gl_FragColor=vec4(0.,0.,0.,max(0.,z));return;}
+  // Refresh one of twelve interleaved tiles per frame. Exposed pixels
+  // always trace new rays. Mark reused pixels so that repeated filtering
+  // does not smear the same penumbra as it travels across the screen.
+  if(refreshTile>=0){
+    ivec2 tile=ivec2(gl_FragCoord.xy)/4;
+    if(((tile.x+5*tile.y)%${refreshPeriod})!=refreshTile){
+      vec4 cached=historyAt((vec2(tc)+.5)*pixel,texelFetch(depthTex,tc,0).r,z);
+      if(cached.a>=.999){gl_FragColor=vec4(cached.rgb,-z);return;}
+    }
+  }
   vec3 r=atPixel(min(tc+ivec2(1,0),mx),pixel)-p;
   vec3 l=p-atPixel(max(tc-ivec2(1,0),ivec2(0)),pixel);
   vec3 t=atPixel(min(tc+ivec2(0,1),mx),pixel)-p;
@@ -171,25 +201,29 @@ void main(){
 // The alpha channel carries view depth through both passes.
 export const filterShader=`
 uniform sampler2D src;
-uniform vec2 dir,jitter,lastJitter;
-uniform bool reuseShadow;
-uniform sampler2D previousShadow;
-uniform mat4 toPrevious;
+uniform vec2 dir;
+uniform float priorWeight;
+uniform sampler2D depthTex;
+${shadowHistory}
 varying vec2 vUv;
 void main(){
   vec4 c=texture2D(src,vUv);
+  if(c.a<0.){
+    gl_FragColor=vec4(c.rgb,dir.y>0.?-c.a:c.a);
+    return;
+  }
   // Inverse depth is affine on a plane. Respect its slope when filtering
   // oblique surfaces, rejecting samples on the far side of a silhouette.
   float z=max(c.a,.001);
-  float l=z/max(texture2D(src,vUv-dir).a,.001)-1.;
-  float r=1.-z/max(texture2D(src,vUv+dir).a,.001);
+  float l=z/max(abs(texture2D(src,vUv-dir).a),.001)-1.;
+  float r=1.-z/max(abs(texture2D(src,vUv+dir).a),.001);
   float slope=abs(l)<abs(r)?l:r;
   vec3 sum=c.rgb;
   float w=1.;
   for(int i=-3;i<=3;i++){
     if(i==0)continue;
     vec4 s=texture2D(src,vUv+dir*float(i));
-    float dz=abs((1.-slope*float(i))*s.a-z);
+    float dz=abs((1.-slope*float(i))*abs(s.a)-z);
     float k=exp(-float(i*i)*.32-dz/(.004*z+.002));
     sum+=s.rgb*k; w+=k;
   }
@@ -197,14 +231,10 @@ void main(){
   // Reproject linear shadow and bounce estimates before the nonlinear
   // diffuse solve. Keep the centre depth current, including at a jamb.
   if(reuseShadow&&dir.y>0.&&z<32.){
-    vec4 h=toPrevious*vec4((vUv+jitter)*2.-1.,1.,1./z);
-    vec2 uv=.5*h.xy/h.w+.5-lastJitter;
-    if(h.w>0.&&all(lessThan(abs(uv-.5),vec2(.499)))){
-      vec4 old=texture2D(previousShadow,uv);
-      float dz=abs(old.a-z*h.w);
-      float confidence=1.-smoothstep(.0015,.008,dz/max(.1,z*h.w));
-      moments+=.78*confidence*clamp(old.rgb-moments,vec3(-.25),vec3(.25));
-    }
+    vec2 size=vec2(textureSize(depthTex,0));
+    vec2 uv=(floor(gl_FragCoord.xy)*2.+1.5)/size;
+    vec4 old=historyAt(uv,texture2D(depthTex,uv).r,z);
+    moments+=priorWeight*old.a*clamp(old.rgb-moments,vec3(-.25),vec3(.25));
   }
   gl_FragColor=vec4(moments,c.a);
 }`;

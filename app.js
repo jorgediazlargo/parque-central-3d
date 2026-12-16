@@ -17,7 +17,7 @@ import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=23f026151f';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=aa8143529e';
+import {detallesObjetos} from './detalles-objetos.mjs?v=5ae4208796';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
 import {entorno} from './entorno.mjs?v=449588e85c';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
@@ -26,15 +26,15 @@ import {previewYaw,menu,startIndex,inspectionViews} from './visita.mjs?v=916abe5
 import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=355ce8b832';
-import {Post} from './post.mjs?v=c5d0b2246d';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=7a24ebf727';
+import {Post} from './post.mjs?v=b8fafd6008';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=3921985818';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=f93dd72475';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=accf7e083c';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=5ed1bdf560';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=d7422de866';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=2fe4381057';
 import {loadImageTexture,imagesReady} from './images.mjs?v=6ea8decb58';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -54,7 +54,7 @@ let lightmap,roomStatus={},reflections,mirrorSpan=()=>{},wallMirrors=null,avatar
 const timeOfDay={night:false,listeners:new Set()},outdoor={};
 // Probe and reflection uniforms shared by every lit material (filled in initScene).
 const lighting={uniforms:{}};
-let visit,preview=false,lift=0;
+let visit,preview=false,entryHeight=0,entryTime=0;
 let playing=false,ready=false,yaw=.05,pitch=0,velocity=[0,0],keys=new Set(),last=0,walkPhase=0,bobAmount=0,stepDistance=0;
 let touchVector=[0,0],touchLook=null,dragLook=null,audioCtx,noticeTimer,roomTimer,rayTime=0,roomTime=0;
 const mobile=matchMedia('(pointer:coarse)').matches;
@@ -857,7 +857,7 @@ function liveSky(refreshPanel=true){
   if(refreshPanel&&solarPanel&&!$('estudioSol').hidden)solarPanel.refresh();
 }
 // Do not photograph the previous lighting while a door or the slider is moving.
-let captureAfter=Infinity,liveDoors=0;
+let captureAfter=Infinity,liveDoors=0,lampEdit=false;
 const pendingRooms=new Set();
 let reflectedActive='';
 function liveRecapture(){
@@ -916,7 +916,7 @@ function pause(){
 }
 async function enter(){
   if(!ready)return;
-  lift=camera.position.y-eye;
+  entryHeight=camera.position.y-eye;entryTime=0;
   if(preview){preview=false;pitch=-.095;camera.clearViewOffset();camera.fov=camera.aspect<1?72:57;camera.updateProjectionMatrix();}
   playing=true;roomTime=rayTime=1;quality.reset();$('menu').hidden=true;$('reset').hidden=false;$('crosshair').hidden=false;$('touch').hidden=!mobile;
   // Mouse capture and full screen both need the click: ask for them before any await.
@@ -1059,8 +1059,12 @@ function frame(time){
     stepDistance+=dist;walkPhase+=dist*Math.PI/.62;
     if(stepDistance>.62){stepDistance%=.62;step();}
     bobAmount+=(Math.min(1,dist/(dt*1.1||1))*(settings.bob?1:0)-bobAmount)*(1-Math.exp(-dt*10));
-    lift*=Math.exp(-dt*7);
-    if(Math.abs(lift)<.0001)lift=0;
+    // Match the initial velocity of the old exponential, but come to
+    // rest at eye height in a finite time so turns can reuse depth.
+    entryTime+=dt;
+    const lift=entryHeight*Math.max(0,1-entryTime*1.75)**4;
+    if(!mag&&Math.hypot(...velocity)<.001)velocity=[0,0];
+    if(bobAmount<.001)bobAmount=0;
     camera.position.set(player[0],eye+lift+Math.sin(walkPhase*2)*.012*bobAmount,player[1]);
     // Bridge small gaps between mouse/touch events. Keep explicit quality pins exact.
     if(Math.abs(lift)>.002||dist>.0005||Math.abs(camera.rotation.y-yaw)>.0001||Math.abs(camera.rotation.x-pitch)>.0001)
@@ -1096,7 +1100,7 @@ function frame(time){
   wing?.tick?.(time/1000);
   renderer.info.reset();
   const moving=playing&&!quality.fixed&&time<movingUntil;
-  live?.frame(camera.position,moving);
+  live?.frame(camera.position,moving,playing&&!quality.fixed);
   const flow=playing&&grifos.near(camera.position);
   const pace=!quality.fixed&&!mobile;
   const changed=renderer.shadowMap.needsUpdate||composer.first||mediaChanged||flow||
@@ -1116,6 +1120,10 @@ function frame(time){
   composer.settings.optics=stable&&!mobile;
   composer.settings.accumulateLight=stable&&mobile;
   composer.settings.dynamic=mediaChanged||!!avatar;
+  composer.settings.relight=live?.cache?.phase==='fade'||(mobile&&live?.ready===false);
+  // A background room prefetch is independent of the light at the eye.
+  composer.settings.meterLight=lampEdit||composer.settings.relight&&(!playing||composer.lightChange>0);
+  lampEdit=false;
   camera.userData.turning=moving&&!mobile&&!mediaChanged&&!avatar&&!renderer.shadowMap.needsUpdate&&!composer.first;
   const exposureDt=pace&&lastDraw?Math.min(.15,(time-lastDraw)/1000):dt;
   composer.render(exposureDt||1/60,moving);
@@ -1177,7 +1185,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=09d09c8bd8').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=06391887b1').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);
@@ -1242,7 +1250,7 @@ async function load(){performance.mark('casa:inicio');
     for(const o of staticMeshes)if(o.userData.exported&&!o.material.userData?.bakedLit)lightObject(o,lighting);
     circuitos=attach({scene,data,lighting,curtains,ventanas,refresh:localLight.refresh,notice,changed:()=>{
       live?.circuitsChanged(circuitos.levels);
-      composer.first=true;
+      lampEdit=true;composer.first=true;
       reflections.rooms.forEach((room,i)=>{if(room.center.distanceToSquared(camera.position)<32)pendingRooms.add(i);});
       captureAfter=performance.now()+400;
     }});
