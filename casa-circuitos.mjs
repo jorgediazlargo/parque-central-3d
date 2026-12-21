@@ -5,7 +5,7 @@ import atlas from './assets/casa-circuitos.json?v=1297053b62' with {type:'json'}
 export async function houseMaps(){
   if(!globalThis.DecompressionStream)return null;
   try{
-    const response=await fetch('./assets/casa-circuitos.bin.gz?v=f0679ef9db',{signal:AbortSignal.timeout(12000)});
+    const response=await fetch('./assets/casa-circuitos.bin.gz?v=6e6f8b1f4b',{signal:AbortSignal.timeout(12000)});
     if(!response.ok)return null;
     const raw=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     if(raw.byteLength!==atlas.width*atlas.height)return null;

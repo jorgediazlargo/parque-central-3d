@@ -51,7 +51,14 @@ export const floorViews={
   isla:{room:'cocina',x:10.36,y:.41,z:-4.67,angle:177,tilt:-20,fov:51,shift:0},
   tarima:{room:'dormitorio',x:2.78,y:.41,z:-6.18,angle:7,tilt:-24,fov:52,shift:0}
 };
+// Fixed close views for the wall-to-ceiling lighting comparison.
+export const wallViews={
+  duchaprincipal:{room:'bano',label:'Ducha principal',x:1.5,y:1.42,z:-1.69,angle:180,fov:73,tilt:28,shift:0},
+  duchasecundaria:{room:'secundario',label:'Ducha secundaria',x:17.57,y:1.53,z:-3.85,angle:180,fov:51,tilt:14,shift:0},
+  cabecero:{room:'dormitorio',label:'Cabecero',x:2.64,y:1.52,z:-7.5,angle:90,fov:49,tilt:14,shift:0}
+};
 export const inspectionViews={
+  ...wallViews,
   ...floorViews,
   almohadas:{room:'dormitorio',x:2.78,y:1.2,z:-6.18,angle:57,tilt:0,fov:22,shift:-.408},
   mesilla:{room:'dormitorio',x:1.19,y:1.23,z:-6.42,angle:103,tilt:-26,fov:53,shift:0}

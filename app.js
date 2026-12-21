@@ -22,7 +22,7 @@ import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
 import {entorno} from './entorno.mjs?v=449588e85c';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
 import {styling} from './styling.mjs?v=2f034262b5';
-import {previewYaw,menu,startIndex,inspectionViews} from './visita.mjs?v=916abe5a61';
+import {previewYaw,menu,startIndex,inspectionViews} from './visita.mjs?v=6e14a3585e';
 import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
@@ -1196,14 +1196,14 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=cb5e76596e').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=2bad14018c').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);
     });
     solarStart.catch(()=>{}); // handled when the scene is complete
     const get=(url,read)=>fetch(url,{priority:'high'}).then(r=>{if(!r.ok)throw Error('No se ha podido descargar el modelo.');return read(r);});
-    const house=window.houseReady??Promise.all([get('./assets/house.json?v=57d95f35b7',r=>r.json()),get('./assets/house.bin?v=3d5f678295',r=>r.arrayBuffer())]);
+    const house=window.houseReady??Promise.all([get('./assets/house.json?v=aa349572c0',r=>r.json()),get('./assets/house.bin?v=3d5f678295',r=>r.arrayBuffer())]);
     const surfaceMaps=loadSurfaceMaps(),views=loadViews();
     const vertexLight=fetchVertexLight();
     const plans=get('./datos/casa.json?v=3babedfb0f',r=>r.json());

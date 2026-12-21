@@ -33,7 +33,7 @@
 //   the same direct light and last frame's probes (so the bounces add up over frames).
 // With the option off nothing here is loaded and no shader changes (liveHooks.on false, no
 // LIVE_LIGHT define): the tour is the baked one, pixel for pixel.
-import {houseMaps,housePass} from './casa-circuitos.mjs?v=9a55725589';
+import {houseMaps,housePass} from './casa-circuitos.mjs?v=22c44a4254';
 import {circuit} from './circuitos.mjs?v=f232b6bdee';
 import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from './superficies-luz.mjs?v=dd5f7619df';
 import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS} from './geometria-luz.mjs?v=15bdc0f7ef';
@@ -1067,11 +1067,10 @@ function fixtures(data,occ,rooms,gains=FIXTURE_GAINS){
   for(const w of data.wallLights||[]){const [x,zz]=w.at,[nx,nz]=w.normal;pts.push({p:[x+nx*.04,w.y-.03,zz+nz*.04],power:WALL_LIGHT_POWER*.3*gain(x,zz),kind:0,color:WARM,zone:z(x+nx*.2,zz+nz*.2)});}
   for(const ln of data.lightLines||[]){
     const [ax,az]=ln.a,[bx,bz]=ln.b,[tx,tz]=ln.toward,up=ln.kind==='up',mx=(ax+bx)/2,mz=(az+bz)/2;
-    // Match the top of the kitchen diffuser (2.17–2.18 m) and aim at
-    // the stone up to its junction with the ceiling. See bake_house.py.
-    const kitchen=ln.name?.startsWith('Wash Cocina');
-    const y=kitchen?2.18:Math.min(ln.y,ceilingAt(occ,mx,mz)-.03);
-    const [h,v]=up?[.12,.30]:kitchen?[.82,-1]:[.30,-1],l=Math.hypot(tx*h,v,tz*h);
+    // Wall strips have a measured diffuser height and aim in house.json.
+    // Snapping them to the voxel ceiling leaves an unlit band above the beam.
+    const y=ln.aim!=null?ln.y:Math.min(ln.y,ceilingAt(occ,mx,mz)-.03);
+    const [h,v]=up?[.12,.30]:[ln.aim??.30,-1],l=Math.hypot(tx*h,v,tz*h);
     lns.push({a:[ax,az,bx,bz],y,power:ln.power*.3*gain(mx,mz),n:[tx*h/l,v/l,tz*h/l],lip:up?ln.y-.10:-9,color:ln.color,zone:z(mx,mz)||z(mx+tx*.25,mz+tz*.25)||z(mx-tx*.25,mz-tz*.25),mid:[mx,mz]});
   }
   for(const p of pts)p.circuit=circuit(...p.p);

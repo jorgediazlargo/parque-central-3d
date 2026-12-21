@@ -31,7 +31,7 @@ footer div{display:flex;gap:14px}footer{margin-top:20px}
 <body><main>
 <header><strong>Parque Central</strong><a href="../">El salón a cinco horas del día ↗</a></header>
 <h1>La luz de la casa</h1>
-<p>Elige una estancia y desliza la línea para comparar las dos versiones del visor. Fíjate en cómo se reparte la luz por el suelo y el techo.</p>
+<p>Elige una estancia y desliza la línea para comparar las dos versiones del visor. También puedes acercarte a las duchas y al cabecero para ver cómo llega la luz al techo.</p>
 <div class="bar">
 <div id="rooms"><button id="prev" aria-label="Estancia anterior">←</button><select id="room" aria-label="Estancia"></select><button id="next" aria-label="Estancia siguiente">→</button></div>
 <div id="time" role="group" aria-label="Hora"><button data-hour="12">12:00 · Día</button><button data-hour="21">21:00 · Noche</button></div>
@@ -46,11 +46,12 @@ footer div{display:flex;gap:14px}footer{margin-top:20px}
 <p>21 de diciembre · Todas las luces encendidas. Las capturas se hicieron en ordenador con la misma cámara en ambas versiones. En la terraza, apaga y enciende las luces en el visor para ver cómo cambian los halos de luz en el suelo.</p>
 <footer><span>Imágenes originales · 960 × 540</span><div><a id="before">Ver antes ↗</a><a id="after">Ver ahora ↗</a></div></footer>
 </main><script type="module">
-import {views,destinations} from '../../visita.mjs';
+import {views,destinations as stops,wallViews} from '../../visita.mjs?v=6e14a3585e';
+const destinations=[...stops,...Object.keys(wallViews)];
 const by=id=>document.getElementById(id);
 const room=by('room'),hours=document.querySelectorAll('[data-hour]');
 const figure=document.querySelector('figure'),slider=figure.querySelector('input');
-destinations.forEach((value,i)=>room.add(new Option(views[i][0],value)));
+destinations.forEach((value,i)=>room.add(new Option(wallViews[value]?.label??views[i][0],value)));
 let hour,sequence=0;
 function choose(id,hour){
   const hash='#'+id+'-'+hour;
@@ -69,7 +70,7 @@ async function show(){
   hour=h==='12'?'12':'21';
   hours.forEach(b=>b.setAttribute('aria-pressed',b.dataset.hour===hour));
   const filename=room.value+'-'+hour+'.png';
-  const label=views[room.selectedIndex][0]+' · '+hour+':00';
+  const label=room.selectedOptions[0].textContent+' · '+hour+':00';
   by('caption').textContent=label;
   by('visit').href='../../?start='+room.value+'&estacion=invierno&hora='+hour+'00&luces=1';
   by('status').textContent='';
