@@ -42,7 +42,7 @@ import {createFronts} from './fronts.mjs?v=90ec2c566f';
 import {createVitrinas} from './vitrinas.mjs?v=ded16fb544';
 import {createMirrors} from './mirrors.mjs?v=802aa62062';
 import {finishBands} from './motor/asientos.mjs?v=8057717d43';
-import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=e11832e551';
+import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=a104a19d2d';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
 import {crearVariantes} from './motor/variantes.mjs?v=a7e4063ffd';
 
@@ -1207,7 +1207,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=f331919ed5').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=6b85a1a681').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);
@@ -1363,7 +1363,7 @@ async function load(){performance.mark('casa:inicio');
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }
 }
-if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=a777a2ccb4').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
+if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=d24cfc8e40').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
 load();
 
 function framePreview(){

@@ -30,7 +30,7 @@ import {tejido} from '../tejido.mjs?v=da40bfc57c';
 // Measures, cloths and the pieces built from data: datos/salon.json (parametros of this module; the shelved
 // recess and the sofa glb as objects built by motor/construir.mjs). sofa-lino.glb's ?v= there changes with every rebuild.
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
-import DATOS from '../datos/salon.json?v=79ba011eb8' with {type:'json'};
+import DATOS from '../datos/salon.json?v=388f1c62d8' with {type:'json'};
 const P=DATOS.parametros['rooms/salon.mjs'],OBJ=Object.fromEntries(DATOS.objetos.map(o=>[o.id,o]));
 export const modelURLs=[OBJ['glb-sofa'].url];
 export const textureURLs=['./assets/textures/lino.webp','./assets/textures/travertino-fino.webp',

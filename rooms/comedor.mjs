@@ -25,7 +25,7 @@
 
 import {oliveTree} from '../olivo.mjs?v=3acefffeba';
 import {diningParts,leafJacquard} from '../motor/asientos.mjs?v=8057717d43';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=d8f9d88ed4';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=b73884353d';
 import DATOS from '../datos/salon-comedor.json?v=dd6b2cc5ea' with {type:'json'};
 
 // All measures in datos/salon-comedor.json (parametros of this module), world metres:

@@ -33,7 +33,7 @@ span+span{left:auto;right:2%}
 <footer><div>Arrastra la línea para comparar.</div><div aria-live="polite"></div></footer>
 </main>
 <script type="module">
-const scenes={frente:'Sofá',cojin:'Cojines',sofa:'Respaldo',butaca:'Butaca',silla:'Silla',salon:'Salón',comedor:'Comedor','sofa-21':'Sofá de noche','butaca-21':'Butaca de noche','silla-21':'Silla de noche'};
+const scenes={contacto:'Contacto',apoyo:'Apoyo',frente:'Sofá',cojin:'Cojines',sofa:'Respaldo',butaca:'Butaca',silla:'Silla',salon:'Salón',comedor:'Comedor','sofa-21':'Sofá de noche','butaca-21':'Butaca de noche','silla-21':'Silla de noche'};
 const $=s=>document.querySelector(s),[after,before]=document.images,range=$('input');
 const tabs=Object.keys(scenes).map(id=>{
   const button=document.createElement('button');
@@ -44,11 +44,15 @@ const tabs=Object.keys(scenes).map(id=>{
 });
 function show(){
   const hash=location.hash.slice(1),key=Object.hasOwn(scenes,hash)?hash:'frente';
+  const joint=key==='contacto'||key==='apoyo';
+  $('span').textContent=joint?'Por separado':'Antes';
+  $('span+span').textContent=joint?'En contacto':'Ahora';
+  $('footer div').textContent=joint?'Arrastra para ver cómo cede la tela.':'Arrastra la línea para comparar.';
   const dining=key.startsWith('silla')||key==='comedor';
   $('a').href='../?start='+(dining?'comedor':'salon');
   $('footer div:last-child').textContent='21 de diciembre · '+(key.endsWith('-21')?'21:00':'12:00');
   before.src='anterior-'+key+'.webp';
-  after.src='tela-'+key+'.webp';
+  after.src='tela-'+key+'.webp?v=2';
   tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===scenes[key])));
 }
 range.oninput=()=>{
