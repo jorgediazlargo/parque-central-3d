@@ -51,7 +51,7 @@
 import {planar} from '../reflejos.mjs?v=14f7872837';
 import {kitchenInteriors} from './interiores-cocina.mjs?v=cd361452d1';
 import {mergeGeometries} from '../assets/jsm/utils/BufferGeometryUtils.js';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=b73884353d';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=adba4dde36';
 import {QUARTZITE,STONE_WHITE,pieceSeeds,slabLayout,slabStone,laminam} from './slab.mjs?v=ab45461615';
 import {construir} from '../motor/construir.mjs?v=0d6cf5af10';
 import DATOS from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};

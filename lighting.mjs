@@ -1,4 +1,4 @@
-import {writeSurface,transportPass} from './transporte.mjs?v=ae1f71da66';
+import {writeSurface,transportPass} from './transporte.mjs?v=5c65289e84';
 import {alloyShader} from './acabados.mjs?v=42b27ab1ee';
 import {solar,bouncePars,diskFilter} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';

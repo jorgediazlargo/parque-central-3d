@@ -1,6 +1,6 @@
 import {highDetail} from '../materiales.mjs?v=44842e3346';
 import {paint,artTexture} from './arte.mjs?v=ea3764a72f';
-import {Builder,armchairParts,leafJacquard,sew} from '../motor/asientos.mjs?v=8057717d43';
+import {Builder,armchairParts,leafJacquard,sew} from '../motor/asientos.mjs?v=909db34571';
 import {turnedClay,sprig,mitredFrame} from './ornamentos.mjs?v=81ddd621df';
 import {tejido} from '../tejido.mjs?v=da40bfc57c';
 // Room module: salon. Owned by this room's builder; see rooms.mjs for ctx.
@@ -30,7 +30,7 @@ import {tejido} from '../tejido.mjs?v=da40bfc57c';
 // Measures, cloths and the pieces built from data: datos/salon.json (parametros of this module; the shelved
 // recess and the sofa glb as objects built by motor/construir.mjs). sofa-lino.glb's ?v= there changes with every rebuild.
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
-import DATOS from '../datos/salon.json?v=388f1c62d8' with {type:'json'};
+import DATOS from '../datos/salon.json?v=e7599651d3' with {type:'json'};
 const P=DATOS.parametros['rooms/salon.mjs'],OBJ=Object.fromEntries(DATOS.objetos.map(o=>[o.id,o]));
 export const modelURLs=[OBJ['glb-sofa'].url];
 export const textureURLs=['./assets/textures/lino.webp','./assets/textures/travertino-fino.webp',
@@ -354,15 +354,15 @@ async function shelvedNiche(ctx){
   return root;
 }
 
-// Transferir packs the simulated contact in red, panel ID in green and
-// original support factors in blue. Keep vertex positions identical to the bake.
+// Green stores the panel ID. Use the actual dye for each cover so the
+// contact pass can compute one shadow and the correct reflected light.
 function tailored(T,mesh){
   const g=mesh.geometry,{position,color}=g.attributes;
   const rgb=new Float32Array(position.count*3);
   for(let i=0;i<position.count;i++){
     const panel=Math.round(color.getY(i)*10);
     const tint=P.COJINES[panel-5]?.tono;
-    for(let k=0;k<3;k++)rgb[3*i+k]=(tint?.[k]??1)*color.getX(i);
+    for(let k=0;k<3;k++)rgb[3*i+k]=tint?.[k]??1;
   }
   g.setAttribute('color',new T.BufferAttribute(rgb,3));
 }
@@ -398,7 +398,7 @@ export async function apply(ctx){
       diffuseColor.rgb*=clamp(1.+.49*thick+.36*weft,.73,1.22);
       #include <color_fragment>`);
   };
-  linen.defines={...linen.defines,SOFA_LINEN:1};
+  linen.defines={...linen.defines,SOFA_LINEN:1,UPHOLSTERY:1};
   const {BX,FX,NZ,SZ,CX,CZ,PL,PI}=P.SOFA;
   const sofaGroup=await construir(OBJ['glb-sofa'],{THREE:T,mats:{'local:sofa':linen},loadModel:ctx.loadModel});
   tailored(T,sofaGroup.children[0]);

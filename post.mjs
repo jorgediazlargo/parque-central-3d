@@ -1,6 +1,6 @@
 import {TurnView,reconstruct} from './reproyeccion.mjs?v=0fdd38a6b6';
 import {sourceUniforms} from './geometria-luz.mjs?v=15bdc0f7ef';
-import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=ae1f71da66';
+import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=5c65289e84';
 import {Lens} from './optica.mjs?v=eb225bc8b6';
 import {solar} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';

@@ -39,7 +39,7 @@ import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from '.
 import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS} from './geometria-luz.mjs?v=15bdc0f7ef';
 import {SOLID,cellRaster,opacity,distanceSeed,shadowFieldGLSL} from './sombras.mjs?v=a3a9bc1ee2';
 import * as THREE from './assets/three.module.js';
-import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=38beabe66c';
+import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=7c91a70afd';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -815,9 +815,9 @@ let pendingHouseMaps;
 export async function preloadField(profile='4k',mobile=false){
   if(!mobile)pendingHouseMaps??=houseMaps();
   if(!globalThis.DecompressionStream)return null;
-  const url=mobile?(profile==='auto'?'./assets/solar-movil.bin.gz?v=dc76292521':null):
-    profile==='visita'?'./assets/solar-visita.bin.gz?v=77ff84594e':
-    profile==='4k'?'./assets/solar-inicial.bin.gz?v=d55308beb0':null;
+  const url=mobile?(profile==='auto'?'./assets/solar-movil.bin.gz?v=1658ae3cb9':null):
+    profile==='visita'?'./assets/solar-visita.bin.gz?v=f1ade19e3a':
+    profile==='4k'?'./assets/solar-inicial.bin.gz?v=826abc5f9b':null;
   if(!url)return null;
   try{
     const r=await fetch(url);

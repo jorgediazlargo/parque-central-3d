@@ -970,7 +970,7 @@
    "id": "glb-sofa",
    "tipo": "glb",
    "modulo": "rooms/salon.mjs",
-   "url": "./assets/rooms/salon/sofa-lino.glb?v=5c020adb74",
+   "url": "./assets/rooms/salon/sofa-lino.glb?v=1c8192585a",
    "nota": "Patrones y relleno en scripts/sofa_lino.py. Reconstruir luz con transferir.py y tapiceria.py.",
    "malla": true,
    "material": "local:sofa",

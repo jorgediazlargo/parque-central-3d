@@ -14,6 +14,13 @@ export const writeSurface=`
     const vec3 luma=vec3(.2126,.7152,.0722);
     float rho=clamp(dot(material.diffuseColor,luma),0.,1.);
     float share=clamp(dot(reflectedLight.indirectDiffuse,luma)/max(1e-5,dot(outgoingLight,luma)),0.,1.);
+    #ifdef UPHOLSTERY
+      // Approximate the broad return from neighbouring fibres. Use bulk dye
+      // reflectance, not the weave texel, to avoid tracing individual threads.
+      // Only the additional short-range loss is reduced. Keep shadows cast
+      // onto the floor and the irradiance of the room unchanged.
+      share*=mix(.74,.43,smoothstep(.12,.72,dot(diffuse,luma)));
+    #endif
     gl_FragColor.a=(floor(share*31.+.5)*16.+floor(rho*15.+.5)+.5)/512.;
   }
 #endif`;

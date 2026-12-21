@@ -132,13 +132,9 @@ export function diningParts(THREE,CHAIRS,seatSpec=SEAT,backSpec=BACK,compact=fal
   }
 
   const clothGeo=merge(THREE,cloth);
-  const {position:p}=clothGeo.attributes,colors=[];
-  for(let i=0;i<p.count;i++){
-    const y=p.getY(i),seat=y<=SEAT.top+.001;
-    const f=seat ? .75+.25*Math.min(1,(y-SEAT.bottom)/.05):.91+.09*Math.sin(Math.PI*(y-BACK.y+BACK.height)/(2*BACK.height));
-    colors.push(f,f,f);
-  }
-  clothGeo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  // Keep the dye independent of height. The lighting pass sees the actual rim.
+  const colors=new Float32Array(clothGeo.attributes.position.count*3).fill(1);
+  clothGeo.setAttribute('color',new THREE.BufferAttribute(colors,3));
   return [clothGeo,merge(THREE,metal)];
 }
 
@@ -386,7 +382,7 @@ export function armchairParts(T,entries=[standardArmchair()],{deferBands=false}=
     }
 
     // Two round cushions stacked, nearly the same thickness, the lower one
-    // a little smaller, with a deep shadowed joint between them.
+    // a little smaller, with a rounded joint between them.
     chairs.add(slab(T,{outline:smooth(base,40),y0:.235,y1:.345,r:.034,bulge:.006,seed:50,bottom:true,seam:false,bottomSeam:false}));
     chairs.add(slab(T,{outline:smooth(seat,48),y0:.345,y1:.48,r:.048,crown:.02,sag:.008,bulge:.009,wrinkle:.004,seed:51}));
     // Back roll: circle fitted to the outer arc of the exported back, band 9 cm thick.
@@ -455,13 +451,12 @@ export function upholsterySeams(type){
     float px=max(.0004,fwidth(yC));
     float stitch=(1.-smoothstep(.00052,.00099+px,distC))*.0014/(.0014+px);
     float rim=(1.-smoothstep(.00058,.0012+px,abs(distC-.0021)))*.0018/(.0018+px);
-    diffuseColor.rgb*=1.-stitch*.46+rim*.18;
-    ${arm?'diffuseColor.rgb*=1.-.52*exp(-abs(yC-.345)/.015);':''}
+    diffuseColor.rgb*=1.-stitch*.14+rim*.055;
   }`;
 }
 export function sew(shader,type){
   shader.vertexShader='varying float vClothHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvClothHeight=position.y;');
-  shader.fragmentShader='varying float vClothHeight;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+upholsterySeams(type));
+  shader.fragmentShader='#define UPHOLSTERY\nvarying float vClothHeight;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+upholsterySeams(type));
 }
 
 // Browser-ready catalogue item. Supply your own tileable fabric or use the
