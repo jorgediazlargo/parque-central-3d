@@ -261,12 +261,20 @@ float viewZ(vec2 uv){
 }
 vec3 contact(vec2 uv,vec4 beauty){
   float z=viewZ(uv);
-  vec2 q=uv/aoTexel-.5,f=fract(q),b=(floor(q)+.5)*aoTexel;
+  // The trace uses pixel 2i+1, not the midpoint of the four full-res pixels.
+  // Project each neighbour onto the receiver plane before the depth test.
+  // Otherwise steep ceilings lose every other row of contact lighting.
+  vec2 q=uv*vec2(textureSize(depthTex,0))*.5-.75,f=fract(q),b=(floor(q)+.5)*aoTexel;
+  float iz=1./max(z,.001);
+  vec2 slope=vec2(dFdx(iz),dFdy(iz));
+  slope*=1.-step(vec2(.045*iz),abs(slope));
   vec3 sum=vec3(0.);
   float w=0.;
   for(int j=0;j<2;j++)for(int i=0;i<2;i++){
     vec4 s=texture2D(aoTex,b+vec2(float(i),float(j))*aoTexel);
-    float a=(i==0?1.-f.x:f.x)*(j==0?1.-f.y:f.y)*exp(-abs(s.a-z)/(.005*z+.0015));
+    float predicted=iz+2.*dot(slope,vec2(float(i),float(j))-f);
+    float dz=abs(s.a*predicted-1.)*z;
+    float a=(i==0?1.-f.x:f.x)*(j==0?1.-f.y:f.y)*exp(-dz/(.005*z+.0015));
     sum+=s.rgb*a;w+=a;
   }
   // With no matching sample, prefer the existing world-space solution.

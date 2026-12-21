@@ -17,7 +17,7 @@ import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=23f026151f';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=5ae4208796';
+import {detallesObjetos} from './detalles-objetos.mjs?v=662b2f6e36';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
 import {entorno} from './entorno.mjs?v=449588e85c';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
@@ -26,15 +26,15 @@ import {previewYaw,menu,startIndex,inspectionViews} from './visita.mjs?v=916abe5
 import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=7a24ebf727';
-import {Post} from './post.mjs?v=b8fafd6008';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=38beabe66c';
+import {Post} from './post.mjs?v=47b96460a8';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=f93dd72475';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=ccc2e94bdf';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=accf7e083c';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=5ed1bdf560';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=2fe4381057';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=919d57413e';
 import {loadImageTexture,imagesReady} from './images.mjs?v=6ea8decb58';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -837,6 +837,12 @@ function liveSky(refreshPanel=true){
   // reflected daylight. The metering curve stays unchanged in bright rooms.
   composer.settings.maxExposure=timeOfDay.night?2.6:12;
   composer.settings.shadowAdapt=timeOfDay.night?0:.32;
+  // The exterior keeps the solar colour. Compensate warm interior bounce as
+  // a camera would, fading into the existing evening profile through twilight.
+  const dayMix=THREE.MathUtils.smoothstep(sky.scale,0,.24);
+  composer.settings.white=[1.035-.055*dayMix,1,.95+.11*dayMix];
+  composer.settings.contrast=.43+.035*dayMix;
+  composer.settings.bloom=.052;
   const direct=!timeOfDay.night&&sun.front;
   skySunDirection.value.fromArray(sun.dir);
   solar.seasonSun.value=direct?1:0;
@@ -862,7 +868,11 @@ const pendingRooms=new Set();
 let reflectedActive='';
 function liveRecapture(){
   captureAfter=performance.now()+600;
-  reflections.rooms.forEach((room,i)=>pendingRooms.add(i));
+  // Refresh nearby cubes only. Distant rooms are recaptured on activation.
+  const active=new Set(live?.active?.split('|'));
+  reflections.rooms.forEach((room,i)=>{
+    if(!live||active.has(room.name)||room.center.distanceToSquared(camera.position)<32)pendingRooms.add(i);
+  });
 }
 function refreshLiveReflections(time){
   if(live&&!live.ready)return;
@@ -1185,7 +1195,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=06391887b1').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=3a47e78a62').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);

@@ -1,6 +1,6 @@
 import {TurnView,reconstruct} from './reproyeccion.mjs?v=0fdd38a6b6';
 import {sourceUniforms} from './geometria-luz.mjs?v=15bdc0f7ef';
-import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=94b2dd64d5';
+import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=ae1f71da66';
 import {Lens} from './optica.mjs?v=eb225bc8b6';
 import {solar} from './sol.mjs?v=4cb4673adb';
 import * as THREE from './assets/three.module.js';
@@ -71,13 +71,15 @@ export class Post{
         // A NaN or Inf pixel would make the mean, then the exposure (fed back each frame), NaN for good.
         l=(floatBitsToUint(l)&0x7f800000u)==0x7f800000u?1e-4:clamp(l,1e-4,6e4);
         vec2 d=(vUv-.5)*vec2(1.3,1.0);float w=exp(-dot(d,d)*5.0);
-        gl_FragColor=vec4(w*log(l),w,0.0,1.0);
+        gl_FragColor=vec4(w*log(l),w,w*smoothstep(3.,16.,l),0.0);
       }`,{src:{value:null},crop:{value:new THREE.Vector3(1,0,0)}});
     this.adaptMat=mat(`uniform sampler2D lum,prev;uniform bool walking;uniform float rate,key,strength,shadowAdapt,lo,hi,first;varying vec2 vUv;
       void main(){
         vec4 m=textureLod(lum,vec2(.5),8.0);float avg=exp(m.x/max(m.y,1e-6));
         float target=pow(key/avg,strength);
         target*=pow(max(1.0,.026/avg),shadowAdapt);
+        // Preserve the window when a substantial part of the frame is very bright.
+        target*=1.-.16*smoothstep(.025,.24,m.z/max(m.y,1e-6));
         target=clamp(target,lo,hi);
         float p=texture2D(prev,vec2(.5)).r;
         bool badT=(floatBitsToUint(target)&0x7f800000u)==0x7f800000u,badP=(floatBitsToUint(p)&0x7f800000u)==0x7f800000u;

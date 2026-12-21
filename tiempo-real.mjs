@@ -33,12 +33,13 @@
 //   the same direct light and last frame's probes (so the bounces add up over frames).
 // With the option off nothing here is loaded and no shader changes (liveHooks.on false, no
 // LIVE_LIGHT define): the tour is the baked one, pixel for pixel.
+import {salonMaps,salonPass} from './salon-circuitos.mjs?v=6fa77bbc2a';
 import {circuit} from './circuitos.mjs?v=7e42876a62';
 import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from './superficies-luz.mjs?v=dd5f7619df';
 import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS} from './geometria-luz.mjs?v=15bdc0f7ef';
 import {SOLID,cellRaster,opacity,distanceSeed,shadowFieldGLSL} from './sombras.mjs?v=a3a9bc1ee2';
 import * as THREE from './assets/three.module.js';
-import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=7a24ebf727';
+import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=38beabe66c';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -664,10 +665,11 @@ const MAP_FS=`
 #define LIVE_HQ
 #define LIVE_GATHER
 ${GLSL}
+${salonPass}
 uniform int liveBakeSlot;varying vec3 vP,vN;varying float vBaked;
 void main(){
   if(vBaked<.999||liveSlot(vP)!=liveBakeSlot)discard;
-  gl_FragColor=vec4(liveEnc(liveIrradianceHQ(vP,vN),gl_FragCoord.xy),1.0);
+  gl_FragColor=vec4(liveEnc(salonLight(vP,vN,liveIrradianceHQ(vP,vN)),gl_FragCoord.xy),1.0);
 }`;
 const VOL_FS=`
 #define LIVE_LIGHT
@@ -701,7 +703,8 @@ export function skyFor(alt,az,orientation=bearing){
   let k=smooth(-7,10,alt)*(.22+.78*Math.min(1.25,Math.pow(s/ref,.6)));
   const facing=Math.max(0,Math.cos((az-orientation)*Math.PI/180));
   k*=1+.7*facing*Math.pow(1-s,3)*smooth(-3,2,alt);
-  let col=mix3(DAY,[1,.64,.42],1-smooth(2,28,alt));
+  // A low sun colours the beam much more than the diffuse sky at a north window.
+  let col=mix3(DAY,[1,.90,.80],1-smooth(2,28,alt));
   col=mix3(col,[.42,.52,1],smooth(1,-6,alt));
   return {scale:k,color:col,sunInFront:alt>0&&facing>.02};
 }
@@ -808,7 +811,9 @@ function fieldKey(scene){
   return hash(new TextEncoder().encode(JSON.stringify([5,VOX,DIMS,MIN,items.sort()])));
 }
 
+let pendingSalon;
 export async function preloadField(profile='4k',mobile=false){
+  if(!mobile)pendingSalon??=salonMaps();
   if(!globalThis.DecompressionStream)return null;
   const url=mobile?(profile==='auto'?'./assets/solar-movil.bin.gz?v=a72dccd3ec':null):
     profile==='visita'?'./assets/solar-visita.bin.gz?v=fe9b0692b6':
@@ -1149,6 +1154,8 @@ async function texturesReady(scene){
   if(waits.size)await Promise.race([Promise.all(waits),new Promise(r=>setTimeout(r,4000))]);
 }
 export async function createLiveLight({renderer,scene,data,lighting,mobile,refreshPicking,initial,mode,levels}){
+  const mapsReady=mobile?null:(pendingSalon??salonMaps());
+  pendingSalon=undefined;
   await texturesReady(scene);
   let t0=performance.now();
   const side=mobile?4:8;
@@ -1255,7 +1262,10 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     renderer.setRenderTarget(rt);renderer.setClearColor(0x000000,0);renderer.clear(true,false,false);rt.scissorTest=false;renderer.setRenderTarget(prior);};
   if(cacheOn)for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}
   Object.assign(uniforms,{liveMap:{value:mapRT?.texture||null},liveVol:{value:volRT?.texture||null},liveMapT:{value:0},liveOld:{value:0},liveSkyPages:{value:new Int32Array(2)}});
-  const mapMat=new THREE.ShaderMaterial({uniforms:{...uniforms,...basis,liveBakeSlot:{value:-1}},vertexShader:MAP_VS,fragmentShader:'#define PI 3.141592653589793\n'+MAP_FS,side:THREE.DoubleSide,depthTest:false,depthWrite:false});
+  const maps=await mapsReady;
+  const salonUniforms={salonAvailable:{value:!!maps},salonBanks:{value:maps?.lamps??null},
+    salonSky:{value:maps?.sky??null},salonPower:{value:power.subarray(10,14)}};
+  const mapMat=new THREE.ShaderMaterial({uniforms:{...uniforms,...basis,...salonUniforms,liveBakeSlot:{value:-1}},vertexShader:MAP_VS,fragmentShader:'#define PI 3.141592653589793\n'+MAP_FS,side:THREE.DoubleSide,depthTest:false,depthWrite:false});
   const volMat=new THREE.ShaderMaterial({uniforms:{...uniforms,...basis,liveVolX0:{value:0}},vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',fragmentShader:'#define PI 3.141592653589793\n'+VOL_FS,depthTest:false,depthWrite:false});
   const volScene=new THREE.Scene(),volQuad=new THREE.Mesh(quad.geometry,volMat);volQuad.frustumCulled=false;volScene.add(volQuad);
   // The house's lightmapped meshes, drawn again in their lightmap UVs (same geometry, no copy).
@@ -1406,7 +1416,11 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   const CONVERGED=96,WARMUP=24;
   let frames=0,acc=0,lastFrame=0;
   let dirty=true,skyDirty=true;
-  const restart=(lampsOnly=false)=>{acc=0;dirty=true;if(!lampsOnly)skyDirty=true;};
+  const restart=(lampsOnly=false)=>{
+    if(!lampsOnly)skyDirty=true;
+    acc=mobile&&!skyDirty&&!power.some(Boolean)?CONVERGED:0;
+    dirty=true;
+  };
   // calib: matched to the bake (scripts/tiempo-real.mjs calib, mean luminance of the three salon views):
   // sky ×1.25 at the reference sun (the light the live path leaves out: Cycles' world through the
   // openings, a second sheer bounce), fixtures ×1.35 (the joinery LED strips and the shelf lights,
@@ -1533,6 +1547,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     building=(async()=>{
       do{
         again=false;
+        salonUniforms.salonAvailable.value=false; // edited furniture no longer matches Cycles
         await texturesReady(scene);
         scene.updateMatrixWorld(true);
         const t=performance.now();
@@ -1548,7 +1563,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   }
   const api={
     contactField,uniforms,get buildMs(){return buildMs;},get regionMs(){return regionMs;},get tris(){return field.tris;},get albedos(){return field.albedos;},dims:DIMS,state,
-    get rooms(){return rooms;},get charts(){return chartInfo;},get memory(){return {near:detailTex?.image.data.byteLength||0,sdf:2*N,albedo:AN*4,emit:AN*8,probes:W*H*8*2*(mobile?2:1),rooms:DIMS[0]*DIMS[2]*2,map:cacheOn&&awake?MAP[0]*MAP[1]*4*4:0,volume:cacheOn&&awake?VW*VH*4*4:0};},get active(){return activeKey;},
+    get rooms(){return rooms;},get charts(){return chartInfo;},get memory(){return {salon:maps?384*480*5:0,near:detailTex?.image.data.byteLength||0,sdf:2*N,albedo:AN*4,emit:AN*8,probes:W*H*8*2*(mobile?2:1),rooms:DIMS[0]*DIMS[2]*2,map:cacheOn&&awake?MAP[0]*MAP[1]*4*4:0,volume:cacheOn&&awake?VW*VH*4*4:0};},get active(){return activeKey;},
     rebuild:rebuildAll,refresh:rebuildAll,
     // Doors that finished opening or closing: their leaves again in the field, the distances
     // redone round their swing only.
@@ -1631,11 +1646,16 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
       }
       if(acc>=CONVERGED)return;
       const next=1-cur;
-      pass.uniforms.prevProbe.value=rts[cur].texture;pass.uniforms.frameSeed.value=frames;
+      pass.uniforms.prevProbe.value=rts[cur].texture;pass.uniforms.frameSeed.value=acc;
       acc++;pass.uniforms.blend.value=1/(3+Math.max(0,acc-WARMUP));
       // Two small probe fields share one sampler. Use identical rays and depths.
-      selectBasis(false);
-      draw(rts[next],passScene,rect);
+      // A dimmer change must not resample daylight. Once both ping-pong
+      // targets have converged, only changes of geometry invalidate the sky.
+      if(skyDirty){
+        selectBasis(false);
+        draw(rts[next],passScene,rect);
+        if(acc===CONVERGED)skyDirty=false;
+      }
       if(uniforms.liveLamps.value>0){
         selectBasis(true);
         draw(rts[next],passScene,[rect[0],rect[1]+H,rect[2],rect[3]]);
@@ -1645,7 +1665,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     // Option off: the map and the volume (120 MB) are given back; on again, rebuild() recomputes them.
     sleep(){if(!cacheOn||!awake)return;awake=false;job=null;mapRT.dispose();volRT.dispose();slots.forEach(s=>{s.ready=false;s.w=0;});dirty=true;},
     wake(){if(!cacheOn||awake)return;awake=true;for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}shown=0;uniforms.liveOld.value=0;uniforms.liveSkyPages.value.fill(0);uniforms.liveMapT.value=0;restart();},
-    dispose(){detailTex?.dispose();roomTex.dispose();sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());mapRT?.dispose();volRT?.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
+    dispose(){maps?.lamps.dispose();maps?.sky.dispose();detailTex?.dispose();roomTex.dispose();sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());mapRT?.dispose();volRT?.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
   };
   globalThis.__tiempoReal=api;  // review hooks: await __tiempoReal.settled()
   return api;

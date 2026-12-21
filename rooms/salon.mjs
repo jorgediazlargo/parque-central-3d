@@ -321,6 +321,11 @@ export async function upholstery(ctx,source,{color,tile,detail,normal,mottle=.05
       diffuseColor.rgb*=1.+tuft*pile*${key==='sofa'?'.245':'.385'};
       float mot=(salonVN(mo)+.5*salonVN(mo*2.3+7.1))/1.5-.5,sb=salonVN(sl)-.5;
       diffuseColor.rgb*=1.0+${mottle.toFixed(3)}*mot*fm+${slub.toFixed(3)}*sb*fs;}`);
+    // Derive a small change in fibre roughness from the same photographed
+    // weave as the albedo. Its mip chain approaches neutral at a distance.
+    if(flax)s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      float yarnHeight=texture2D(map,vMapUv).r-.5;
+      roughnessFactor=clamp(roughnessFactor-.32*yarnHeight,.81,1.);`);
     if(pattern){
       // Woven motif (jacquard): tonal, in the yarn itself, so it fades with distance like
       // the weave (mipmapped canvas, UVs in metres).
@@ -479,7 +484,13 @@ function nicheLedShader(m,uniform){
       ${comps.map(([lo,hi])=>`{float inside=step(${(lo-.002).toFixed(3)},lpWorld.y)*step(lpWorld.y,${(hi+.002).toFixed(3)})*step(lpWorld.x,${(N.x1+.02).toFixed(3)});
         vec3 s=vec3(${xs},${hi.toFixed(3)},clamp(lpWorld.z,${zs[0]},${zs[1]}));vec3 l=s-lpWorld;float d=max(length(l),.05);l/=d;
         float ce=max(dot(-l,emit),0.0);nE+=inside*max(dot(nN,l),0.0)*ce/(d*d*4.0+.08);}`).join('\n      ')}
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*nE*nicheLed*vec3(1.0,.70,.42);
+      // Angular visibility of the shelf opening from the wood and its objects.
+      // The room field supplies daylight. The local strip remains inside the cavity.
+      float inset=clamp(${N.x1.toFixed(3)}-lpWorld.x,0.,.30);
+      float cavity=inset*inset/(inset*inset+.045);
+      reflectedLight.indirectDiffuse*=1.-.41*cavity;
+      vec3 oakReturn=vec3(.055,.032,.017)*cavity;
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*nicheLed*(nE*vec3(1.0,.70,.42)+oakReturn);
       // The room irradiance grid cannot resolve the recess. Shade only
       // the wood in the last few centimetres of each inside corner.
       ${m.name==='salon baldas roble'?`
