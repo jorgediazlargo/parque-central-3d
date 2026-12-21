@@ -47,11 +47,11 @@
     ],
     "specular": 0.25,
     "sheen": 0.3,
-    "color": "#aaa099"
+    "color": "#918477"
    },
    "SOFA_WEAVE": {
     "cloth": "rough_linen",
-    "color": "#f0eae0",
+    "color": "#eae1d2",
     "tile": 0.285,
     "detail": 1.21,
     "normal": 0.98,
@@ -970,7 +970,7 @@
    "id": "glb-sofa",
    "tipo": "glb",
    "modulo": "rooms/salon.mjs",
-   "url": "./assets/rooms/salon/sofa-lino.glb?v=6da235da61",
+   "url": "./assets/rooms/salon/sofa-lino.glb?v=3559ed410d",
    "nota": "Patrones y relleno en scripts/sofa_lino.py. Reconstruir luz con transferir.py y tapiceria.py.",
    "malla": true,
    "material": "local:sofa",

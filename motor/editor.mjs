@@ -39,7 +39,7 @@
 //   material, no posición.
 import * as THREE from '../assets/three.module.js';
 import CASA from '../datos/casa.json?v=3babedfb0f' with {type:'json'};
-import SALON from '../datos/salon.json?v=ce37f53b3f' with {type:'json'};
+import SALON from '../datos/salon.json?v=79ba011eb8' with {type:'json'};
 import COMEDOR from '../datos/salon-comedor.json?v=dd6b2cc5ea' with {type:'json'};
 import SUITE from '../datos/suite.json?v=2bb47f579f' with {type:'json'};
 import BANO from '../datos/suite-bano.json?v=119c3c1a79' with {type:'json'};

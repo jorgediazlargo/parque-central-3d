@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tapicerías · Parque Central</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#191815;color:#f6f1e7;font:15px system-ui;min-height:100svh;display:grid;place-items:center}
+main{width:min(94vw,1280px,max(540px,calc((100svh - 155px)*1.6)));max-width:94vw;margin:22px auto}
+header,footer,nav{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+h1{font:normal clamp(23px,3vw,34px) Georgia;margin:0}
+a,button{color:inherit;text-decoration:none;background:none;border:0;font:inherit;cursor:pointer;padding:9px 0}
+a:hover{color:#dfbb96}
+nav{margin:12px 0;justify-content:start;column-gap:20px;row-gap:0}
+button{color:#b4aea2;border-bottom:1px solid transparent}
+button[aria-pressed=true]{color:white;border-color:#e4cbb2}
+footer{color:#c7c0b3;margin-top:8px;font-size:13px}
+figure{position:relative;margin:0;aspect-ratio:8/5;overflow:hidden;--cut:43%;background:#272623}
+img,input{position:absolute;inset:0;width:100%;height:100%;margin:0}
+img+img{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+input{cursor:ew-resize;opacity:0}
+figure:focus-within{outline:2px solid #e6c6a9;outline-offset:3px}
+i{position:absolute;left:var(--cut);height:100%;width:2px;background:white;transform:translateX(-1px);box-shadow:0 0 6px #0005}
+i:after{content:'‹  ›';white-space:pre;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:#fff;color:#2d2b26;text-align:center;width:42px;font:22px/42px Georgia;box-shadow:0 1px 9px #0003}
+span{position:absolute;top:3%;left:2%;font-size:12px;background:#1f1b16bc;padding:5px 10px;border-radius:20px}
+span+span{left:auto;right:2%}
+@media(max-width:680px){nav{column-gap:15px}a,button{min-height:44px}header{gap:4px}body{font-size:14px}footer{gap:4px}}
+</style>
+<main>
+<header><h1>Parque Central · Tapicerías</h1><a href="../?start=salon">Explorar en 3D ↗</a></header>
+<nav aria-label="Vista"></nav>
+<figure><img alt="Tapicería nueva"><img alt="Tapicería anterior"><span>Antes</span><span>Ahora</span><i></i><input aria-label="Porcentaje de la versión anterior" type="range" min="0" max="100" value="43"></figure>
+<footer><div>Arrastra la línea para comparar.</div><div aria-live="polite"></div></footer>
+</main>
+<script type="module">
+const scenes={frente:'Sofá',cojin:'Cojines',sofa:'Respaldo',butaca:'Butaca',silla:'Silla',salon:'Salón',comedor:'Comedor','sofa-21':'Sofá de noche','butaca-21':'Butaca de noche','silla-21':'Silla de noche'};
+const $=s=>document.querySelector(s),[after,before]=document.images,range=$('input');
+const tabs=Object.keys(scenes).map(id=>{
+  const button=document.createElement('button');
+  button.textContent=scenes[id];
+  button.onclick=()=>{location.hash=id};
+  $('nav').append(button);
+  return button;
+});
+function show(){
+  const hash=location.hash.slice(1),key=Object.hasOwn(scenes,hash)?hash:'frente';
+  const dining=key.startsWith('silla')||key==='comedor';
+  $('a').href='../?start='+(dining?'comedor':'salon');
+  $('footer div:last-child').textContent='21 de diciembre · '+(key.endsWith('-21')?'21:00':'12:00');
+  before.src='anterior-'+key+'.webp';
+  after.src='tela-'+key+'.webp';
+  tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===scenes[key])));
+}
+range.oninput=()=>{
+  $('figure').style.setProperty('--cut',range.value+'%');
+  $('span').hidden=range.value<20;
+  $('span+span').hidden=range.value>80;
+};
+window.addEventListener('hashchange',show);
+show();
+</script>
+</html>

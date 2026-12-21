@@ -7,8 +7,7 @@
 // blotchy. They are rebuilt at the same places as smooth parametric upholstery (round
 // seat cushion, curved band back with rounded ends, slim dark legs whose rear pair
 // rises into the back), with metric UVs for the shared linen and probe light.
-// Round 6: about 2.3k triangles per chair (analytic normals keep them smooth) and all
-// six merged into one mesh per material.
+// The shared catalogue batches all six chairs by material.
 //
 // Round 7 (render 2):
 // - F05 has no wall light in the dining room (its light is the cove and the pendant
@@ -25,7 +24,8 @@
 // small stone cylinder in the middle becomes the wide, low taupe bowl of the render.
 
 import {oliveTree} from '../olivo.mjs?v=3acefffeba';
-import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=2d3b13fcf8';
+import {diningParts,leafJacquard} from '../motor/asientos.mjs?v=8057717d43';
+import {upholstery,CHAIR_WEAVE} from './salon.mjs?v=d8f9d88ed4';
 import DATOS from '../datos/salon-comedor.json?v=dd6b2cc5ea' with {type:'json'};
 
 // All measures in datos/salon-comedor.json (parametros of this module), world metres:
@@ -56,30 +56,14 @@ export async function apply(ctx){
   }
   ctx.removeExported({material:['fabric','dark'],box:boxes});
 
-  // Same upholstery as the salon armchairs, as in renders 2 and 2a: the heathered taupe
-  // wool weave of rooms/salon.mjs (texture, scale and slubs). The table gets more neutral
-  // daylight than the armchairs, so the cool grey base read grey here: a touch warmer
-  // base gives the same taupe (R/G 1.15 -> 1.2 in the render 2 pose).
-  const fabric=await upholstery(ctx,ctx.mats.linen,{...CHAIR_WEAVE,color:'#a29da2',key:'dining'});
+  // Dining chairs use the same weave as the lounge pair, with a fainter pattern.
+  const fabric=await upholstery(ctx,ctx.mats.linen,{...CHAIR_WEAVE,color:'#918477',key:'dining',pattern:{texture:leafJacquard(THREE),tile:.185,k:.41}});
   const legs=ctx.cloneMaterial(ctx.mats.dark);legs.roughness=.38;
 
-  const seatGeo=seat(THREE),backGeo=back(THREE),legGeo=new THREE.CylinderGeometry(.0105,.0075,1,7,1,true);
-  legGeo.translate(0,.5,0);
-  const cloth=[],metal=[],q=new THREE.Quaternion(),one=new THREE.Vector3(1,1,1);
-  for(const [x,z,side] of CHAIRS){
-    const chair=new THREE.Matrix4().compose(new THREE.Vector3(x,0,z),q.setFromAxisAngle(new THREE.Vector3(0,1,0),side<0?0:Math.PI),one);
-    cloth.push([seatGeo,chair],[backGeo,chair]);
-    // Front legs splay slightly; rear legs run up behind the seat into the back band.
-    const post=a=>[BACK.r*Math.cos(Math.PI+a),BACK.r*Math.sin(Math.PI+a)];
-    for(const sz of [-1,1]){
-      metal.push([legGeo,chair.clone().multiply(rod(THREE,[.165,0,sz*.165],[.135,SEAT.bottom+.004,sz*.14]))]);
-      const [px,pz]=post(sz*48*Math.PI/180);
-      metal.push([legGeo,chair.clone().multiply(rod(THREE,[px-.035,0,pz*1.06],[px+.006,BACK.y,pz]))]);
-    }
-  }
-  const clothGeo=merge(THREE,cloth);fabric.vertexColors=false;
+  const [clothGeo,metalGeo]=diningParts(THREE,CHAIRS,SEAT,BACK);
+  fabric.vertexColors=true;
   const chairs=new THREE.Group();chairs.name='comedor:sillas';
-  chairs.add(new THREE.Mesh(clothGeo,fabric),new THREE.Mesh(merge(THREE,metal),legs));
+  chairs.add(new THREE.Mesh(clothGeo,fabric),new THREE.Mesh(metalGeo,legs));
   chairs.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
   ctx.group.add(chairs);ctx.lightRuntimeObject(chairs);
 
@@ -203,50 +187,6 @@ function merge(THREE,parts,names=['position','normal','uv']){
   r.setIndex(idx);r.computeBoundingSphere();return r;
 }
 
-// Matrix taking the unit-height cylinder onto the segment a-b.
-function rod(THREE,a,b){
-  const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),len=d.length();
-  const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
-  return new THREE.Matrix4().compose(A,q,new THREE.Vector3(1,len,1));
-}
-
-// Grid surface P(u,v) with normals from the parametric derivatives (exact and smooth,
-// no faceting) and caller UVs.
-function parametric(THREE,P,nu,nv,uvOf,fallback){
-  const pos=[],nor=[],uv=[],idx=[],e=1e-4,a=new THREE.Vector3(),b=new THREE.Vector3(),n=new THREE.Vector3();
-  const at=(u,v)=>new THREE.Vector3(...P(u,v));
-  for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
-    const u=i/nu,v=j/nv,p=at(u,v);
-    a.copy(at(Math.min(1,u+e),v)).sub(at(Math.max(0,u-e),v));
-    b.copy(at(u,Math.min(1,v+e))).sub(at(u,Math.max(0,v-e)));
-    n.crossVectors(a,b);
-    if(!(n.lengthSq()>1e-8*a.lengthSq()*b.lengthSq()))n.set(...fallback(u,v));
-    n.normalize();pos.push(p.x,p.y,p.z);nor.push(n.x,n.y,n.z);uv.push(...uvOf(u,v,p));
-  }
-  for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){
-    const k=j*(nu+1)+i;idx.push(k,k+1,k+nu+1,k+1,k+nu+2,k+nu+1);
-  }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
-  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  g.setIndex(idx);g.computeBoundingSphere();return g;
-}
-
-// Seat profile (radius, height): domed top, round edge, flat foot. Few rings on the
-// flat parts, more on the rounds (silhouette).
-function seatProfile(){
-  const {r,top,bottom,edge,foot}=SEAT,pts=[];
-  const domeAt=x=>top-.006*(x/r)**2;
-  for(let i=0;i<=4;i++){const x=(r-edge)*i/4;pts.push([x,domeAt(x)]);}
-  const yc=domeAt(r-edge)-edge*.85,xc=r-edge;
-  for(let i=1;i<=6;i++){const a=Math.PI/2*(1-i/6);pts.push([xc+edge*Math.cos(a),yc+edge*.85*Math.sin(a)]);}
-  const ybot=bottom+foot;
-  pts.push([r,ybot]);
-  for(let i=1;i<=3;i++){const a=-Math.PI/2*i/3;pts.push([r-foot+foot*Math.cos(a),ybot+foot*Math.sin(a)]);}
-  for(let i=1;i<=2;i++){const x=(r-foot)*(1-i/2);pts.push([x,bottom]);}
-  return profile(pts);
-}
 // [radius, height] points, traversed with the outside on the left (top first, then
 // down the side): arc length and normals from the profile tangent.
 function profile(pts){
@@ -275,25 +215,4 @@ function lathe(THREE,prof,seg,sq=1,uvOf=(p,a)=>[p.s*Math.cos(a),p.s*Math.sin(a)]
   g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   g.setIndex(idx);g.computeBoundingSphere();return g;
-}
-function seat(THREE){return lathe(THREE,seatProfile(),36,SEAT.squash);}
-// Curved band back: rounded-rectangle section swept along an arc behind the seat,
-// leaning back, closed by rounded ends.
-function back(THREE){
-  const {r,half,cap,thick,height,y,lean,n}=BACK;
-  const capA=cap/r,span=half+capA;
-  const se=(c,p)=>Math.sign(c)*Math.abs(c)**(2/p);
-  const P=(u,v)=>{
-    const phi=span-2*span*u,over=Math.max(0,Math.abs(phi)-half)/capA;
-    const kh=Math.max(0,1-over**2.4)**(1/2.4),kt=over<.55?1:Math.sqrt(Math.max(0,1-((over-.55)/.45)**2));
-    const psi=v*Math.PI*2-Math.PI/2;
-    const t=thick*kt*se(Math.cos(psi),n),h=height*kh*se(Math.sin(psi),n);
-    const rr=r+t+h*lean,a=Math.PI+phi;
-    return [rr*Math.cos(a),y+h,rr*Math.sin(a)];
-  };
-  // More columns on the rounded ends than along the plain band.
-  const nu=30,warp=u=>{const k=u*2-1;return .5+.5*Math.sign(k)*(1.38*Math.abs(k)-.38*Math.abs(k)**3);};
-  const perim=2*(thick+height)*1.75;
-  const uvOf=(u,v)=>[2*span*r*warp(u),perim*v];
-  return parametric(THREE,(u,v)=>P(warp(u),v),nu,18,uvOf,(u)=>{const a=Math.PI+(span-2*span*warp(u));const s=u<.5?1:-1;return [-Math.sin(a)*s,0,Math.cos(a)*s];});
 }

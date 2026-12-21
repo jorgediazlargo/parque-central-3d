@@ -41,7 +41,8 @@ import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=90ec2c566f';
 import {createVitrinas} from './vitrinas.mjs?v=ded16fb544';
 import {createMirrors} from './mirrors.mjs?v=802aa62062';
-import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=7e2457a3f5';
+import {finishBands} from './motor/asientos.mjs?v=8057717d43';
+import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=e11832e551';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
 import {crearVariantes} from './motor/variantes.mjs?v=a7e4063ffd';
 
@@ -1196,7 +1197,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=2bad14018c').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=f331919ed5').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);
@@ -1233,6 +1234,10 @@ async function load(){performance.mark('casa:inicio');
     solar.shadeDrawn.value=1-(curtains.find(c=>c.name.startsWith('Cortina'))?.t??1);
     // The salon's furniture: light baked per vertex instead of the probes (vertex-light.mjs).
     await applyVertexLight(THREE,{scene,lightmap,prefetched:vertexLight}).catch(e=>console.warn('Sin luz por vértice en el salón:',e));
+    // Split the UV cut only after copying the original vertex lighting.
+    scene.getObjectByName('salon:butacas')?.traverse(o=>{
+      if(o.isMesh)finishBands(THREE,o.geometry);
+    });
     const casa=await plans;
     const lightRuntimeObject=g=>lightObject(g,lighting);
     joinery({group:scene,data,staticMeshes,lightRuntimeObject});
@@ -1348,7 +1353,7 @@ async function load(){performance.mark('casa:inicio');
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }
 }
-if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=a19770296b').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
+if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=a777a2ccb4').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
 load();
 
 function framePreview(){

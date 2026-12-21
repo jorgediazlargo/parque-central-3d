@@ -815,9 +815,9 @@ let pendingHouseMaps;
 export async function preloadField(profile='4k',mobile=false){
   if(!mobile)pendingHouseMaps??=houseMaps();
   if(!globalThis.DecompressionStream)return null;
-  const url=mobile?(profile==='auto'?'./assets/solar-movil.bin.gz?v=a72dccd3ec':null):
-    profile==='visita'?'./assets/solar-visita.bin.gz?v=fe9b0692b6':
-    profile==='4k'?'./assets/solar-inicial.bin.gz?v=d3866b0040':null;
+  const url=mobile?(profile==='auto'?'./assets/solar-movil.bin.gz?v=f773c1172b':null):
+    profile==='visita'?'./assets/solar-visita.bin.gz?v=03c6c31586':
+    profile==='4k'?'./assets/solar-inicial.bin.gz?v=6670858598':null;
   if(!url)return null;
   try{
     const r=await fetch(url);
