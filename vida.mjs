@@ -864,15 +864,15 @@ function desk(T,root,print,controls){
   b.finish();keys.finish();
 }
 
-// F06 locates the screens. The optical axes meet the finished vertical faces
-// of the coves in house.bin, above the LED channel and below the ceiling track.
+// F06 locates the screens. Only the living room has a recessed lens.
+// In the bedroom the beam origin is illustrative, with continuous plaster.
 const ports=[
-  {label:'salón',point:2,width:1.90,px:5.79166,py:2.428,r:.021},
-  {label:'dormitorio',point:0,width:1.60,px:.19965,py:2.508,r:.016}
+  {label:'salón',point:2,width:1.90,px:5.79166,py:2.428,r:.021,recessed:true},
+  {label:'dormitorio',point:0,width:1.60,px:.19965,py:2.508,r:.016,recessed:false}
 ];
-// Cut the plaster only at the two optical ports. Keep the baked wall UVs intact.
+// Cut the plaster only for recessed optics. Keep the baked wall UVs intact.
 export function portOpenings(data){
-  return ports.map(({point,px,py,r})=>{
+  return ports.filter(p=>p.recessed).map(({point,px,py,r})=>{
     const z=data.installations.ceilingPoints[point][1];
     return `if(abs(houseWorld.x-${px})<.009 && distance(houseWorld.yz,vec2(${py},${z}))<${r})discard;`;
   }).join('\n');
@@ -966,7 +966,7 @@ function recessedOptics(T,r){
   return [bore,new T.Mesh(new T.CircleGeometry(r*.81,64).rotateY(PI/2),glass)];
 }
 
-function projection(T,root,screenPoint,{width,label,px,py,r},print,controls,obstacles,getPlayer,staticMeshes){
+function projection(T,root,screenPoint,{width,label,px,py,r,recessed},print,controls,obstacles,getPlayer,staticMeshes){
   const [x,z,height]=screenPoint;
   const state={name:'Proyector · '+label,media:true,goal:0,t:0};
   const blocked=()=>{
@@ -981,11 +981,14 @@ function projection(T,root,screenPoint,{width,label,px,py,r},print,controls,obst
     o.position.set(cx,cy,z);o.updateMatrixWorld();o.userData.media=state;staticMeshes.push(o);
   }
   hit(new T.PlaneGeometry(.19,width+.04).rotateX(PI/2),x,height-.002);
-  hit(new T.PlaneGeometry(.17,.14).rotateY(PI/2),px+.002,py);
-  // A short splayed reveal, with the optical glass behind the plaster face.
-  const [bore,lens]=recessedOptics(T,r);
-  bore.name=state.name+' · interior del foso';bore.position.set(px-.004,py,z);root.add(bore);
-  lens.name=state.name+' · óptica empotrada';lens.position.set(px-.008,py,z);root.add(lens);
+  let lens;
+  if(recessed){
+    hit(new T.PlaneGeometry(.17,.14).rotateY(PI/2),px+.002,py);
+    const [bore,glass]=recessedOptics(T,r);
+    lens=glass;
+    bore.name=state.name+' · interior del foso';bore.position.set(px-.004,py,z);root.add(bore);
+    lens.name=state.name+' · óptica empotrada';lens.position.set(px-.008,py,z);root.add(lens);
+  }
   const fieldHeight=width*9/16,header=.245,hem=.032;
   const drop=fieldHeight+header+hem,top=height;
   const [roller,fabric]=screenTrim(T,root,width,drop);
@@ -1037,8 +1040,10 @@ function projection(T,root,screenPoint,{width,label,px,py,r},print,controls,obst
     blank.visible=exposed>0&&!picture.visible;
     blank.scale.y=Math.max(.00001,exposed/fieldHeight);
     blank.position.set(picture.position.x,top-d+hem+exposed*.5,z);
-    if(picture.visible)lens.material.color.setRGB(7,6.6,5.8);
-    else lens.material.color.set('#161b1f');
+    if(lens){
+      if(picture.visible)lens.material.color.setRGB(7,6.6,5.8);
+      else lens.material.color.set('#161b1f');
+    }
     const i=obstacles.indexOf(polygon);
     if(state.t>.22&&i<0)obstacles.push(polygon);
     if(state.t<=.22&&i>=0)obstacles.splice(i,1);
