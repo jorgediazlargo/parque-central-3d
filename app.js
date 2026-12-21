@@ -27,7 +27,7 @@ import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './s
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
 import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=38beabe66c';
-import {Post} from './post.mjs?v=47b96460a8';
+import {Post} from './post.mjs?v=da46a05206';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
 import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=ccc2e94bdf';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
@@ -1148,7 +1148,7 @@ function frame(time){
   camera.userData.turning=moving&&!mobile&&!mediaChanged&&!avatar&&!renderer.shadowMap.needsUpdate&&!composer.first;
   const exposureDt=pace&&lastDraw?Math.min(.15,(time-lastDraw)/1000):dt;
   // Keep movement detection and exposure independent of the lower-resolution pass.
-  composer.render(exposureDt||1/60,moving&&(mobile||settings.reduceOnMove));
+  composer.render(exposureDt||1/60,moving,mobile||settings.reduceOnMove);
   lastDraw=time;
   if(pace&&!moving){
     const gl=renderer.getContext();

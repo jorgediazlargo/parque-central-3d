@@ -21,7 +21,7 @@ const target=()=>new THREE.WebGLRenderTarget(1,1,half);
 function buffers(samples){
   const sceneRT=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples});
   sceneRT.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
-  return {sceneRT,history:target(),aoRT:[target(),target()],mips:Array.from({length:5},target)};
+  return {sceneRT,history:target(),aoRT:[target(),target(),target()],mips:Array.from({length:5},target)};
 }
 function resize({sceneRT,history,aoRT,mips},w,h){
   sceneRT.setSize(w,h);history.setSize(w,h);
@@ -38,12 +38,12 @@ export class Post{
     this.full=buffers(4);this.sceneRT=this.full.sceneRT;
     // The reflection atlas already warms single-sample HDR pipelines.
     // In motion antialias at the reconstruction grid, across subpixel views.
-    this.motion=buffers(0);this.moving=false;
+    this.motion=buffers(0);this.moving=false;this.navigating=false;
     this.turn=new TurnView();this.elapsed=0;
     this.meterPosition=new THREE.Vector3();this.exposureIndex=0;
     this.lightChange=0;this.shadowVP=new THREE.Matrix4();
     this.shadowGrid=new THREE.Matrix4();
-    this.pair=[target(),target()];this.spareShadow=target();
+    this.pair=[target(),target()];
     this.previousVP=new THREE.Matrix4();
     this.lastColour=null;
     this.viewRay=new THREE.Matrix4();
@@ -186,7 +186,6 @@ export class Post{
     this.canScale=scale<.97;
     const mw=Math.max(1,Math.round(w*scale)),mh=Math.max(1,Math.round(h*scale));
     resize(this.motion,mw,mh);
-    this.spareShadow.setSize(Math.max(1,mw>>1),Math.max(1,mh>>1));
     const out=Math.min(1,scale*1.6);
     for(const t of this.pair)t.setSize(Math.max(1,Math.round(w*out)),Math.max(1,Math.round(h*out)));
   }
@@ -199,7 +198,7 @@ export class Post{
     }
     if(this.navigation){
       const {sceneRT,history,aoRT,mips}=this.motion;
-      for(const t of [sceneRT,history,...aoRT,...mips,...this.pair,this.spareShadow])r.initRenderTarget(t);
+      for(const t of [sceneRT,history,...aoRT,...mips,...this.pair])r.initRenderTarget(t);
     }
     r.setRenderTarget(prior);
   }
@@ -229,19 +228,21 @@ export class Post{
   pass(material,target){
     this.quad.material=material;this.renderer.setRenderTarget(target);this.renderer.render(this.quadScene,this.quadCam);
   }
-  render(dt=1/60,motion=false){
+  render(dt=1/60,motion=false,reduce=true){
     const r=this.renderer,s=this.settings;
-    const c=this.camera,moving=!!(motion&&this.navigation);
+    // Full-resolution navigation reuses only shadows. Colour and depth stay fresh.
+    const c=this.camera,navigating=!!(motion&&this.navigation),reduced=navigating&&reduce;
     // The full target still contains the pose from *before* navigation.
     // Always replace it on exit, even if the last two eye poses coincide.
-    const stopping=this.moving&&!moving;
-    if(this.moving!==moving)this.lens.count=0;
-    this.moving=moving;
+    const stopping=this.moving&&!reduced;
+    if(this.moving!==reduced||this.navigating!==navigating)this.lens.count=0;
+    this.navigating=navigating;
+    this.moving=reduced;
     const dirty=this.first||r.shadowMap.needsUpdate;
     const reset=dirty||s.flow||s.dynamic||this.lens.shade!==solar.shadeDrawn.value;
     if(this.first)this.lightChange=0;
     if(s.meterLight||(!this.first&&(dirty||this.lens.shade!==solar.shadeDrawn.value)))this.lightChange=1.6;
-    const turn=moving&&c.userData.turning&&!reset&&!s.relight&&this.lens.pos.distanceToSquared(c.position)<1e-10;
+    const turn=reduced&&c.userData.turning&&!reset&&!s.relight&&this.lens.pos.distanceToSquared(c.position)<1e-10;
     this.elapsed+=dt;
     if(reset)this.lastColour=null;
     c.updateMatrixWorld();
@@ -249,11 +250,11 @@ export class Post{
       this.pass(this.final,null);
       return;
     }
-    const {sceneRT,history,aoRT,mips}=moving?this.motion:this.full;
+    const {sceneRT,history,aoRT,mips}=reduced?this.motion:this.full;
     solar.samplePhase.value=this.lens.begin(sceneRT.width,sceneRT.height,
-      dirty||moving,s.ao&&(s.optics!==false||s.accumulateLight),solar.shadeDrawn.value,s.optics!==false);
+      dirty||navigating,s.ao&&(s.optics!==false||s.accumulateLight),solar.shadeDrawn.value,s.optics!==false);
     this.turn.begin(c,turn);
-    if(moving){
+    if(reduced){
       const u=this.reconstruct.uniforms;
       const e=c.projectionMatrix.elements;
       this.viewRay.set(1/e[0],0,e[8]/e[0],0, 0,1/e[5],e[9]/e[5],0, 0,0,-1,0, 0,0,0,1);
@@ -269,11 +270,15 @@ export class Post{
     r.setRenderTarget(sceneRT);
     const contactEnabled=this.aoMat.uniforms.liveMask?.value??15;
     const ao=contactEnabled&8?s.ao:0;
-    solar.surfaceBias.value=moving?Math.max(-1,Math.log2(sceneRT.width/this.full.sceneRT.width)):0;
+    solar.surfaceBias.value=reduced?Math.max(-1,Math.log2(sceneRT.width/this.full.sceneRT.width)):0;
     transportPass.value=ao>0;
     try{r.render(this.scene,this.camera);}finally{solar.surfaceBias.value=0;transportPass.value=false;}
     let src=history.texture;
     // Contact occlusion (half resolution), unless the quality level turned it off.
+    // A turn can start from a still in the very same buffers. Keep the last
+    // filtered shadow intact for both the trace and the vertical filter.
+    const reuse=!!(ao&&(navigating||stopping)&&this.lastColour&&this.lastShadow&&!s.relight&&!s.meterLight);
+    if(reuse&&this.lastShadow===aoRT[0].texture)[aoRT[0],aoRT[2]]=[aoRT[2],aoRT[0]];
     const [aoA,aoB]=aoRT;
     if(ao>0){
       const ao=this.aoMat.uniforms,P=this.camera.projectionMatrix.elements;
@@ -284,15 +289,12 @@ export class Post{
       const compact=grid?.side===4;
       ao.closeShift.value=compact?2:3;
       const fast=motion||s.optics===false&&!s.accumulateLight;
-      ao.rayCount.value=grid?.texture?(fast?(compact||moving?1:2):(compact?3:6)):0;
+      ao.rayCount.value=grid?.texture?(fast?(compact||reduced?1:2):(compact?3:6)):0;
       if(grid){ao.closeDims.value.copy(grid.dimensions);ao.closeOrigin.value.copy(grid.origin);ao.closeScale.value=grid.scale;}
-      // At the handoff the previous shadow texture is in the other set
-      // of buffers. Never sample the attachment currently being drawn.
-      const reuse=!!((moving||stopping)&&this.lastColour&&this.lastShadow&&!s.relight);
       ao.reuseShadow.value=reuse;
       this.aoBlur.uniforms.priorWeight.value=stopping?.72:.42;
       ao.previousShadow.value=reuse?this.lastShadow:this.noAO;
-      ao.refreshTile.value=reuse&&moving?this.frame%refreshPeriod:-1;
+      ao.refreshTile.value=reuse&&navigating?this.frame%refreshPeriod:-1;
       if(reuse)ao.shadowTransform.value.copy(this.shadowVP).multiply(c.matrixWorld).multiply(c.projectionMatrixInverse);
       // Each half-resolution sample is taken at pixel (2i+1, 2j+1).
       // Register that half-pixel offset, including on odd-sized targets.
@@ -308,11 +310,8 @@ export class Post{
         b.src.value=aoA.texture;b.dir.value.set(stride/aoA.width,0);this.pass(this.aoBlur,aoB);
         b.src.value=aoB.texture;b.dir.value.set(0,stride/aoA.height);this.pass(this.aoBlur,aoA);
       }
-      if(moving){
-        aoRT[0]=this.spareShadow;this.spareShadow=aoA;
-      }
     }
-    this.lastShadow=ao>0?aoA.texture:null;
+    this.lastShadow=ao>0&&!s.relight?aoA.texture:null;
     // Running linear HDR mean, before exposure, bloom or display transform.
     // The navigation pass writes eye depth instead of a blending weight.
     const u=this.integrate.uniforms;
@@ -321,12 +320,12 @@ export class Post{
     u.aoTexel.value.set(1/aoA.width,1/aoA.height);u.aoStrength.value=ao;
     // Keep fine jets and droplets responsive at a stationary viewpoint.
     u.weight.value=1/Math.min(s.flow?3:12,this.lens.count);
-    u.navigation.value=moving;
-    this.integrate.blending=moving?THREE.NoBlending:THREE.CustomBlending;
+    u.navigation.value=reduced;
+    this.integrate.blending=reduced?THREE.NoBlending:THREE.CustomBlending;
     const clear=r.autoClear;r.autoClear=false;
     this.pass(this.integrate,history);r.autoClear=clear;
     this.lens.end();solar.samplePhase.value=0;
-    if(moving){
+    if(reduced){
       const h=this.reconstruct.uniforms;
       h.fromStill.value=this.lastColour===this.full.history.texture;
       h.stillDepth.value=this.full.sceneRT.depthTexture;
