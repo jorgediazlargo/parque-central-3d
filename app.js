@@ -65,7 +65,12 @@ const raycaster=new THREE.Raycaster();raycaster.far=2.25;
 // Respect reduced motion for head bob. The audio control also covers the exterior and shutter motors.
 const variants=crearVariantes(await fetch('./datos/variantes.json?v=ade62b168b').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
 const settings=variants.ajustes;
-try{settings.sound=JSON.parse(localStorage.getItem('parque-atardecer')||'{}').sound!==false;}catch{}
+settings.reduceOnMove=false;
+try{
+  const saved=JSON.parse(localStorage.getItem('parque-atardecer')||'{}');
+  settings.sound=saved.sound!==false;
+  settings.reduceOnMove=saved.reduceOnMove===true;
+}catch{}
 $('ambience').checked=settings.sound;
 $('ambience').onchange=()=>{settings.sound=$('ambience').checked;variants.guardar();if(!settings.sound)ventanas?.mute();};
 eye=settings.eye;
@@ -737,6 +742,10 @@ async function initScene(buffer,bake){
   // quality. Only touch devices carry the adaptive level across visits.
   const pinned=new URLSearchParams(location.search).get('calidad');
   composer.navigation=pinned===null;
+  const reduce=$('reduceOnMove');
+  reduce.parentElement.hidden=mobile||!composer.navigation;
+  reduce.checked=settings.reduceOnMove;
+  reduce.onchange=()=>{settings.reduceOnMove=reduce.checked;variants.guardar();};
   const levels=qualityLevels(renderer.getPixelRatio(),pinned!==null);
   let saved=0;try{saved=+localStorage.getItem('parque-quality')||0;}catch{}
   quality=new AdaptiveQuality(levels,{start:pinned!==null?+pinned:mobile?saved:0,fixed:pinned!==null,apply:applyQuality,
@@ -1138,7 +1147,8 @@ function frame(time){
   lampEdit=false;
   camera.userData.turning=moving&&!mobile&&!mediaChanged&&!avatar&&!renderer.shadowMap.needsUpdate&&!composer.first;
   const exposureDt=pace&&lastDraw?Math.min(.15,(time-lastDraw)/1000):dt;
-  composer.render(exposureDt||1/60,moving);
+  // Keep movement detection and exposure independent of the lower-resolution pass.
+  composer.render(exposureDt||1/60,moving&&(mobile||settings.reduceOnMove));
   lastDraw=time;
   if(pace&&!moving){
     const gl=renderer.getContext();
