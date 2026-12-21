@@ -2,7 +2,7 @@ import {paint,artTexture} from './arte.mjs?v=ea3764a72f';
 // Room module: ninas. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/ninas.json).
-import {tejido} from '../tejido.mjs?v=614556cce2';
+import {tejido} from '../tejido.mjs?v=da40bfc57c';
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
 import DATOS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
 //

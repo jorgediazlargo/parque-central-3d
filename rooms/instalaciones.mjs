@@ -318,6 +318,13 @@ export async function apply(ctx){
     for(const [x,z] of data.terraceLights.points){
       const f=new THREE.Mesh(new THREE.PlaneGeometry(2.6,2.6),mat(.9));f.rotation.x=-Math.PI/2;f.position.set(x,-.006,z);night.add(f);
     }
+    const n=data.terraceLights.sconces.length*2;
+    night.userData.setPower=(spots,wall)=>{
+      night.children.forEach((pool,i)=>{
+        pool.material.opacity=i<n?wall:spots;
+        pool.visible=pool.material.opacity>0;
+      });
+    };
     group.add(night);
     ctx.onTimeOfDay(n=>{night.visible=n;});
   }

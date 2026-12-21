@@ -1,7 +1,7 @@
 import * as THREE from './assets/three.module.js';
 import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
 import {lightObject} from './lighting.mjs?v=38beabe66c';
-import {preloadRolls} from './tejido.mjs?v=614556cce2';
+import {preloadRolls} from './tejido.mjs?v=da40bfc57c';
 import {loadImageTexture,prefetchImage} from './images.mjs?v=6ea8decb58';
 import {clothMaps} from './bedding.mjs?v=5ed1bdf560';
 import {cropReflection} from './mirrors.mjs?v=802aa62062';

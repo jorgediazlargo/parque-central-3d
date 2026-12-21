@@ -32,6 +32,9 @@ export async function tejido(ctx,material,tipo='sabana',metrosPorUV=1,ajuste={})
       float yarn=dot(threadColor,vec3(.2126,.7152,.0722));
       float reliefGain=clamp(1.+(yarn-${average.toFixed(3)})*${(strength*1.65).toFixed(3)},.25,1.65);
       diffuseColor.rgb*=reliefGain*(1.+.11*(threadColor-yarn));`);
+    // Use the same filtered thread sample for colour and fibre response.
+    sh.fragmentShader=sh.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor-.18*(reliefGain-1.),.78,1.);`);
     old.call(this,sh,r);
   };
   m.customProgramCacheKey=()=>key+'-pc-roll-'+id+'-'+strength;

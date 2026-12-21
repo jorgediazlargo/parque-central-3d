@@ -115,14 +115,17 @@ export function field(data,info,day,night){
   refresh();return {tex,refresh};
 }
 export function attach({scene,data,lighting,curtains,ventanas,refresh,notice,changed}){
+  let wardrobe;
   const hits=[],matrix=new T.Matrix4(),local=new T.Vector3(),last=levels.slice();
   scene.updateMatrixWorld(true);
   scene.traverse(o=>{
+    if(o.userData.setWardrobePower)wardrobe=o.userData.setWardrobePower;
     if(o.userData.mechanism&&o.userData.layout.includes('T'))hits.push(o);
     if(['led','ledStrip'].includes(o.userData.exported?.material))tagLamp(o);
   });
   const blinds=curtains.filter(c=>c.name.startsWith('Estor'));
   const motors={d:blinds[0],e:blinds[1],j:blinds[2],c:curtains.find(c=>c.name.startsWith('Cortina')),p:ventanas.persianas[1]};
+  const terrace=scene.getObjectByName('Terraza luz nocturna')?.userData.setPower;
   const niche=scene.getObjectByName('salon:baldas')?.userData.setPower;
   const actions=names.map((name,id)=>({name,id,get goal(){return levels[id]>0?1:0;},get percent(){return Math.round(100*levels[id]);}}));
   function at(hit){
@@ -140,11 +143,15 @@ export function attach({scene,data,lighting,curtains,ventanas,refresh,notice,cha
     const i=t.id;
     levels[i]=delta?T.MathUtils.clamp(Math.round((levels[i]+delta)*10)/10,0,1):levels[i]?0:last[i];
     if(levels[i])last[i]=levels[i];
+    if(i===4||i===5)wardrobe?.(levels[4],levels[5]);
+    if(i===29||i===30)terrace?.(levels[29],levels[30]);
     if(i===11)niche?.(levels[i]);
     refresh();changed();notice(t.name+' · '+t.percent+' %');return true;
   }
   function reset(mode){
     levels.fill(mode==='dayoff'?0:1);last.fill(1);
+    wardrobe?.(levels[4],levels[5]);
+    terrace?.(levels[29],levels[30]);
     niche?.(levels[11]);
     lighting.uniforms.circuitNight.value=mode==='night'?1:0;refresh();
   }

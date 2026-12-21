@@ -62,6 +62,9 @@ export async function apply(ctx){
   // Rails: fixed coordinate, [from, to] along the rail, outward normal, height, garments.
   const SHELVES=W.stacks;
   const INTERIORS=W.glass.map(g=>g.box);
+  // Match the emitter assignment on either side of the vanity boundary.
+  const stripPower={value:new THREE.Vector2(1,1)};
+  group.userData.setWardrobePower=(wardrobe,vanity)=>stripPower.value.set(wardrobe,vanity);
 
   let seed=20261015;
   const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
@@ -243,10 +246,12 @@ export async function apply(ctx){
     const m=piece.material,prior=m.onBeforeCompile,key=m.customProgramCacheKey.call(m);
     m.onBeforeCompile=(shader,r)=>{
       prior.call(m,shader,r);
-      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      shader.uniforms.stripPower=stripPower;
+      shader.fragmentShader='uniform vec2 stripPower;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
         {vec3 vp=houseWorld,vn=normalize(houseNormal);
         float upper=step(${(SHELF_Y-.01).toFixed(3)},vp.y),hang=smoothstep(${(HANG_Y-.02).toFixed(3)},${HANG_Y.toFixed(3)},vp.y)*(1.0-upper),inside=max(hang,upper);
         float L=upper>.5?exp(-max(0.0,${TOP_STRIP_Y.toFixed(3)}-vp.y)/.20):exp(-max(0.0,${STRIP_Y.toFixed(3)}-vp.y)/.40);
+        L*=mix(stripPower.x,stripPower.y,smoothstep(-2.61,-2.53,vp.z));
         float f=mix(.94,mix(.70,1.55,L),inside);
         f*=vn.y<-.5?.70:1.0;
         float vert=1.0-abs(vn.y);
@@ -273,12 +278,13 @@ export async function apply(ctx){
   const tint=new THREE.MeshBasicMaterial({color:new THREE.Color(.93,.875,.79),transparent:true,depthWrite:false,toneMapped:false,side:THREE.DoubleSide,
     blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.ZeroFactor,blendDst:THREE.SrcColorFactor});
   const f3=v=>v.toFixed(3);
-  const glassFns=`varying vec3 vestGlassW;varying vec3 vestGlassN;
+  const glassFns=`uniform vec2 stripPower;varying vec3 vestGlassW;varying vec3 vestGlassN;
     // A glazed front seen in reflection: along = coordinate along the front.
-    float vestFront(float y,float along,float a0,float a1,float dw){
+    float vestFront(float y,float along,float a0,float a1,float dw,float z){
       if(along<a0||along>a1||y<.103||y>2.194)return 0.0;
       float L=y>${f3(SHELF_Y)}?exp(-max(0.0,${f3(TOP_STRIP_Y)}-y)/.20):(y>${f3(HANG_Y)}?exp(-max(0.0,${f3(STRIP_Y)}-y)/.40):0.0);
-      float g=.16+1.5*L;
+      float power=mix(stripPower.x,stripPower.y,smoothstep(-2.61,-2.53,z));
+      float g=.16+1.5*L*power;
       // Hanging clothes: darker, uneven vertical stripes.
       float cl=smoothstep(${f3(HANG_Y+.02)},${f3(HANG_Y+.08)},y)*(1.0-smoothstep(1.76,1.82,y));
       g*=1.0-cl*(.35+.25*sin(along*61.0)*sin(along*23.0+1.3));
@@ -288,13 +294,13 @@ export async function apply(ctx){
       // Door frames (dark bronze) at every door edge, top and bottom.
       float u=mod(along-a0,dw),fr=min(min(u,dw-u),min(y-.103,2.194-y));
       float frame=smoothstep(.014,.024,fr);
-      return (g*frame+.22*(1.0-frame))+9.0*led*frame;
+      return (g*frame+.22*(1.0-frame))+9.0*led*frame*power;
     }
     vec3 vestReflect(vec3 P,vec3 R){
       float best=1e3,val=0.0,t;vec3 H;
-      t=(${f3(.723)}-P.x)/R.x;if(R.x<-.01&&t>.05&&t<best){H=P+R*t;float v=vestFront(H.y,H.z,-5.433,-1.993,.43);if(v>0.0){best=t;val=v;}}
-      t=(${f3(-5.060)}-P.z)/R.z;if(R.z<-.01&&t>.05&&t<best){H=P+R*t;float v=vestFront(H.y,H.x,1.623,3.584,.4902);if(v>0.0){best=t;val=v;}}
-      t=(${f3(4.334)}-P.x)/R.x;if(R.x>.01&&t>.05&&t<best){H=P+R*t;float v=vestFront(H.y,H.z,-2.730,-1.990,.37);if(v>0.0){best=t;val=v;}}
+      t=(${f3(.723)}-P.x)/R.x;if(R.x<-.01&&t>.05&&t<best){H=P+R*t;float v=vestFront(H.y,H.z,-5.433,-1.993,.43,H.z);if(v>0.0){best=t;val=v;}}
+      t=(${f3(-5.060)}-P.z)/R.z;if(R.z<-.01&&t>.05&&t<best){H=P+R*t;float v=vestFront(H.y,H.x,1.623,3.584,.4902,H.z);if(v>0.0){best=t;val=v;}}
+      t=(${f3(4.334)}-P.x)/R.x;if(R.x>.01&&t>.05&&t<best){H=P+R*t;float v=vestFront(H.y,H.z,-2.730,-1.990,.37,H.z);if(v>0.0){best=t;val=v;}}
       // Nothing glazed in that direction: the room's plaster, lit like the glass itself.
       return best<1e3?vec3(1.0,.80,.58)*val:vec3(.50,.46,.41);
     }
@@ -307,6 +313,7 @@ export async function apply(ctx){
       shader.vertexShader='varying vec3 vestGlassW;varying vec3 vestGlassN;\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\nvestGlassW=(modelMatrix*vec4(transformed,1.0)).xyz;vestGlassN=normalize(mat3(modelMatrix)*objectNormal);');
       const before=shader.fragmentShader;
+      shader.uniforms.stripPower=stripPower;
       shader.fragmentShader=glassFns+shader.fragmentShader.replace('totalSpecular*.6',
         `totalSpecular*.40+vestRefl`).replace('{float glassNV=',`
         vec3 vestV=normalize(vestGlassW-cameraPosition),vestN=normalize(vestGlassN);

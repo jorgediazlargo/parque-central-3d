@@ -7,7 +7,7 @@ import {parc} from './parc.mjs?v=c910e0909f';
 import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
 import {crearVentanas} from './ventanas.mjs?v=fcf2da8008';
 import {vida,portOpenings} from './vida.mjs?v=fc9bdac86b';
-import {attach,field,wireLamp} from './circuitos.mjs?v=7e42876a62';
+import {attach,field,wireLamp} from './circuitos.mjs?v=f232b6bdee';
 import {porcelainGLSL,floorGLSL,measureFloorPalette} from './pavimento.mjs?v=bc380f5330';
 import {createReflections} from './reflejos.mjs?v=14f7872837';
 import {profile} from './materiales.mjs?v=44842e3346';
@@ -17,7 +17,7 @@ import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=23f026151f';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=662b2f6e36';
+import {detallesObjetos} from './detalles-objetos.mjs?v=d33ebf123a';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
 import {entorno} from './entorno.mjs?v=449588e85c';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
@@ -34,7 +34,7 @@ import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=accf7e083c';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=5ed1bdf560';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=919d57413e';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=32aad9eae6';
 import {loadImageTexture,imagesReady} from './images.mjs?v=6ea8decb58';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -211,7 +211,8 @@ function material(color,kind,roughness=.7){
           float terraceMottle=sin(houseWorld.x*5.3+sin(houseWorld.z*3.1)*2.0)*sin(houseWorld.z*4.7+sin(houseWorld.x*2.3)*1.7);
           vec3 terraceColour=vec3(.64,.663,.684)*(1.0+.042*(terraceTone-.5))*(1.0+.025*terraceMottle);
           diffuseColor.rgb=mix(terraceColour,terraceColour*.67,terraceJoint);
-          ${footShadow}`);
+          ${footShadow}`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+          roughnessFactor=clamp(roughnessFactor+.12*terraceJoint+.04*terraceMottle,.68,.96);`);
         shader.fragmentShader='uniform float skyScale;\n'+shader.fragmentShader
           .replace('#include <lights_fragment_maps>','')
           .replace('#include <opaque_fragment>',`
@@ -1195,7 +1196,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=3a47e78a62').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=cb5e76596e').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);

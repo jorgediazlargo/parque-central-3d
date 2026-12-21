@@ -33,8 +33,8 @@
 //   the same direct light and last frame's probes (so the bounces add up over frames).
 // With the option off nothing here is loaded and no shader changes (liveHooks.on false, no
 // LIVE_LIGHT define): the tour is the baked one, pixel for pixel.
-import {salonMaps,salonPass} from './salon-circuitos.mjs?v=6fa77bbc2a';
-import {circuit} from './circuitos.mjs?v=7e42876a62';
+import {houseMaps,housePass} from './casa-circuitos.mjs?v=9a55725589';
+import {circuit} from './circuitos.mjs?v=f232b6bdee';
 import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from './superficies-luz.mjs?v=dd5f7619df';
 import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS} from './geometria-luz.mjs?v=15bdc0f7ef';
 import {SOLID,cellRaster,opacity,distanceSeed,shadowFieldGLSL} from './sombras.mjs?v=a3a9bc1ee2';
@@ -665,11 +665,11 @@ const MAP_FS=`
 #define LIVE_HQ
 #define LIVE_GATHER
 ${GLSL}
-${salonPass}
+${housePass}
 uniform int liveBakeSlot;varying vec3 vP,vN;varying float vBaked;
 void main(){
   if(vBaked<.999||liveSlot(vP)!=liveBakeSlot)discard;
-  gl_FragColor=vec4(liveEnc(salonLight(vP,vN,liveIrradianceHQ(vP,vN)),gl_FragCoord.xy),1.0);
+  gl_FragColor=vec4(liveEnc(houseLight(vP,vN,liveIrradianceHQ(vP,vN)),gl_FragCoord.xy),1.0);
 }`;
 const VOL_FS=`
 #define LIVE_LIGHT
@@ -811,9 +811,9 @@ function fieldKey(scene){
   return hash(new TextEncoder().encode(JSON.stringify([5,VOX,DIMS,MIN,items.sort()])));
 }
 
-let pendingSalon;
+let pendingHouseMaps;
 export async function preloadField(profile='4k',mobile=false){
-  if(!mobile)pendingSalon??=salonMaps();
+  if(!mobile)pendingHouseMaps??=houseMaps();
   if(!globalThis.DecompressionStream)return null;
   const url=mobile?(profile==='auto'?'./assets/solar-movil.bin.gz?v=a72dccd3ec':null):
     profile==='visita'?'./assets/solar-visita.bin.gz?v=fe9b0692b6':
@@ -1067,8 +1067,11 @@ function fixtures(data,occ,rooms,gains=FIXTURE_GAINS){
   for(const w of data.wallLights||[]){const [x,zz]=w.at,[nx,nz]=w.normal;pts.push({p:[x+nx*.04,w.y-.03,zz+nz*.04],power:WALL_LIGHT_POWER*.3*gain(x,zz),kind:0,color:WARM,zone:z(x+nx*.2,zz+nz*.2)});}
   for(const ln of data.lightLines||[]){
     const [ax,az]=ln.a,[bx,bz]=ln.b,[tx,tz]=ln.toward,up=ln.kind==='up',mx=(ax+bx)/2,mz=(az+bz)/2;
-    const y=Math.min(ln.y,ceilingAt(occ,mx,mz)-.03);
-    const [h,v]=up?[.12,.30]:[.30,-1],l=Math.hypot(tx*h,v,tz*h);
+    // Match the top of the kitchen diffuser (2.17–2.18 m) and aim at
+    // the stone up to its junction with the ceiling. See bake_house.py.
+    const kitchen=ln.name?.startsWith('Wash Cocina');
+    const y=kitchen?2.18:Math.min(ln.y,ceilingAt(occ,mx,mz)-.03);
+    const [h,v]=up?[.12,.30]:kitchen?[.82,-1]:[.30,-1],l=Math.hypot(tx*h,v,tz*h);
     lns.push({a:[ax,az,bx,bz],y,power:ln.power*.3*gain(mx,mz),n:[tx*h/l,v/l,tz*h/l],lip:up?ln.y-.10:-9,color:ln.color,zone:z(mx,mz)||z(mx+tx*.25,mz+tz*.25)||z(mx-tx*.25,mz-tz*.25),mid:[mx,mz]});
   }
   for(const p of pts)p.circuit=circuit(...p.p);
@@ -1154,8 +1157,8 @@ async function texturesReady(scene){
   if(waits.size)await Promise.race([Promise.all(waits),new Promise(r=>setTimeout(r,4000))]);
 }
 export async function createLiveLight({renderer,scene,data,lighting,mobile,refreshPicking,initial,mode,levels}){
-  const mapsReady=mobile?null:(pendingSalon??salonMaps());
-  pendingSalon=undefined;
+  const mapsReady=mobile?null:(pendingHouseMaps??houseMaps());
+  pendingHouseMaps=undefined;
   await texturesReady(scene);
   let t0=performance.now();
   const side=mobile?4:8;
@@ -1263,9 +1266,8 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   if(cacheOn)for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}
   Object.assign(uniforms,{liveMap:{value:mapRT?.texture||null},liveVol:{value:volRT?.texture||null},liveMapT:{value:0},liveOld:{value:0},liveSkyPages:{value:new Int32Array(2)}});
   const maps=await mapsReady;
-  const salonUniforms={salonAvailable:{value:!!maps},salonBanks:{value:maps?.lamps??null},
-    salonSky:{value:maps?.sky??null},salonPower:{value:power.subarray(10,14)}};
-  const mapMat=new THREE.ShaderMaterial({uniforms:{...uniforms,...basis,...salonUniforms,liveBakeSlot:{value:-1}},vertexShader:MAP_VS,fragmentShader:'#define PI 3.141592653589793\n'+MAP_FS,side:THREE.DoubleSide,depthTest:false,depthWrite:false});
+  const houseUniforms={houseAvailable:{value:!!maps},houseMapsTex:{value:maps},housePower:{value:power}};
+  const mapMat=new THREE.ShaderMaterial({uniforms:{...uniforms,...basis,...houseUniforms,liveBakeSlot:{value:-1}},vertexShader:MAP_VS,fragmentShader:'#define PI 3.141592653589793\n'+MAP_FS,side:THREE.DoubleSide,depthTest:false,depthWrite:false});
   const volMat=new THREE.ShaderMaterial({uniforms:{...uniforms,...basis,liveVolX0:{value:0}},vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',fragmentShader:'#define PI 3.141592653589793\n'+VOL_FS,depthTest:false,depthWrite:false});
   const volScene=new THREE.Scene(),volQuad=new THREE.Mesh(quad.geometry,volMat);volQuad.frustumCulled=false;volScene.add(volQuad);
   // The house's lightmapped meshes, drawn again in their lightmap UVs (same geometry, no copy).
@@ -1547,7 +1549,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     building=(async()=>{
       do{
         again=false;
-        salonUniforms.salonAvailable.value=false; // edited furniture no longer matches Cycles
+        houseUniforms.houseAvailable.value=false; // edited furniture no longer matches Cycles
         await texturesReady(scene);
         scene.updateMatrixWorld(true);
         const t=performance.now();
@@ -1563,7 +1565,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   }
   const api={
     contactField,uniforms,get buildMs(){return buildMs;},get regionMs(){return regionMs;},get tris(){return field.tris;},get albedos(){return field.albedos;},dims:DIMS,state,
-    get rooms(){return rooms;},get charts(){return chartInfo;},get memory(){return {salon:maps?384*480*5:0,near:detailTex?.image.data.byteLength||0,sdf:2*N,albedo:AN*4,emit:AN*8,probes:W*H*8*2*(mobile?2:1),rooms:DIMS[0]*DIMS[2]*2,map:cacheOn&&awake?MAP[0]*MAP[1]*4*4:0,volume:cacheOn&&awake?VW*VH*4*4:0};},get active(){return activeKey;},
+    get rooms(){return rooms;},get charts(){return chartInfo;},get memory(){return {casa:maps?.image.data.byteLength||0,near:detailTex?.image.data.byteLength||0,sdf:2*N,albedo:AN*4,emit:AN*8,probes:W*H*8*2*(mobile?2:1),rooms:DIMS[0]*DIMS[2]*2,map:cacheOn&&awake?MAP[0]*MAP[1]*4*4:0,volume:cacheOn&&awake?VW*VH*4*4:0};},get active(){return activeKey;},
     rebuild:rebuildAll,refresh:rebuildAll,
     // Doors that finished opening or closing: their leaves again in the field, the distances
     // redone round their swing only.
@@ -1665,7 +1667,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     // Option off: the map and the volume (120 MB) are given back; on again, rebuild() recomputes them.
     sleep(){if(!cacheOn||!awake)return;awake=false;job=null;mapRT.dispose();volRT.dispose();slots.forEach(s=>{s.ready=false;s.w=0;});dirty=true;},
     wake(){if(!cacheOn||awake)return;awake=true;for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}shown=0;uniforms.liveOld.value=0;uniforms.liveSkyPages.value.fill(0);uniforms.liveMapT.value=0;restart();},
-    dispose(){maps?.lamps.dispose();maps?.sky.dispose();detailTex?.dispose();roomTex.dispose();sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());mapRT?.dispose();volRT?.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
+    dispose(){maps?.dispose();detailTex?.dispose();roomTex.dispose();sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());mapRT?.dispose();volRT?.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
   };
   globalThis.__tiempoReal=api;  // review hooks: await __tiempoReal.settled()
   return api;
