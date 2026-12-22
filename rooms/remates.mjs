@@ -239,15 +239,24 @@ function skirting(ctx){
   batch.finish(ctx,'Rodapié · remate y junta H02',.65,0);
   // A 5 mm flush champagne insert on the actual H01 porcelain / oak
   // boundaries. The two P8/P9 transitions follow the central block variant.
-  const strip=new Batch(),suite=new Batch();
+  // H01 rev05 (menu group «suelo») moves the bedrooms' hall to porcelain, so its
+  // inserts sit at the doors of the play room and of the girls' room instead.
+  const strip=new Batch(),suite=new Batch(),rev05=new Batch();
   for(const [x,z,span,yaw] of [[15.008,-4.24,.748,Math.PI/2],[16.774,-4.24,.748,Math.PI/2],
     [1.123,-5.896,.799,0],[4.084,-5.896,.799,0]]){
     const put=(z===-5.896?suite:strip).at(frame(x,0,z,yaw));
     put(block(span,.001,.006),'#695b4a',0,.0001,0);
     put(block(span,.001,.0046),champagne,0,.00044,0);
   }
+  for(const [x,z,span,yaw] of [[15.002,-5.245,.748,Math.PI/2],[16.222,-5.650,.748,0]]){
+    const put=rev05.at(frame(x,0,z,yaw));
+    put(block(span,.001,.006),'#695b4a',0,.0001,0);
+    put(block(span,.001,.0046),champagne,0,.00044,0);
+  }
   suite.finish(ctx,'Umbrales P8 y P9',.36,.5);
-  strip.finish(ctx,'Transiciones de pavimento · H01',.36,.5);
+  strip.finish(ctx,'Transiciones de pavimento · H01',.36,.5).userData.suelo='actual';
+  const proposed=rev05.finish(ctx,'Transiciones de pavimento · H01 rev05',.36,.5);
+  proposed.userData.suelo='bilbao';proposed.visible=false;   // floorTransitions (app.js)
 }
 
 // Read the living, indexed triangles after room-specific replacements.

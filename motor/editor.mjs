@@ -49,7 +49,7 @@ import JUEGOS from '../datos/estudio-juegos.json?v=327a141844' with {type:'json'
 import NINAS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
 import COCINA from '../datos/cocina.json?v=24b45b0ff5' with {type:'json'};
 import INSTALACIONES from '../datos/instalaciones.json?v=98d27a0500' with {type:'json'};
-import VARIANTES from '../datos/variantes.json?v=ade62b168b' with {type:'json'};
+import VARIANTES from '../datos/variantes.json?v=d49a54c709' with {type:'json'};
 
 const ARCHIVOS={casa:CASA,salon:SALON,'salon-comedor':COMEDOR,suite:SUITE,'suite-bano':BANO,
   'suite-vestidor':VESTIDOR,estudio:ESTUDIO,'estudio-juegos':JUEGOS,ninas:NINAS,

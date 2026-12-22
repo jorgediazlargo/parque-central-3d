@@ -2,6 +2,21 @@
 // once at load time. Skip the grout and the cuts at the edges. This leaves
 // a WebGL sampler free on 16-unit devices.
 const band=.196;
+// The two floors of the menu (group «suelo»). `origin` is the setting-out point of
+// each H01 in viewer metres; `grid` is [pitch in metres, band / pitch, phase at the
+// origin]. Joints fall at 0 and at the band edge of each axis, turned 45°.
+//  actual  1.20 m module, as published since 24/9/2026.
+//  bilbao  H01 rev05 (22/12/2026): 60 × 60 pieces, 60 × 15 strips and 15 × 15 squares,
+//          pitch 0.75. The joints drawn on the plan put the centre of a 60 × 60 piece
+//          on the origin (centre of the hallway, on the line of the front door).
+export const FLOORS={
+  actual:{bilbao:0,origin:[14.086,-.218],grid:[1.20,band,.098]},
+  bilbao:{bilbao:1,origin:[14.2346,-.2209],grid:[.75,.2,.6],map:'./assets/textures/bilbao.webp?v=fa6288e27a'}
+};
+// Mean sRGB of Iris Ceramica's own photographs of both tones (22/12/2026).
+const sRGB=c=>c.map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+const glsl3=c=>`vec3(${sRGB(c).map(v=>v.toFixed(4))})`;
+const ICE=glsl3([224.2,220.1,209.9]),SAND=glsl3([205.3,192.4,175.1]);
 export function measureFloorPalette(image){
   const size=image.width;
   const canvas=document.createElement('canvas');
@@ -42,6 +57,9 @@ vec3 wallPorcelain(vec2 uv) {
 export const floorGLSL=layout+`
 uniform sampler2D poreMap,stoneGrainMap;
 uniform vec3 floorPalette[9];
+uniform vec2 floorOrigin;
+uniform vec3 floorGrid;
+uniform float floorBilbao;
 // Three areas inside the pale pieces in the owner's 3016 x 194 strip.
 // The samples are measured in pixels from the top left. The different
 // x/z scales undo the foreshortening. Keep the centre of each cut clear
@@ -72,7 +90,38 @@ float poreCut(vec2 q,vec2 cut,vec2 origin,vec2 size){
   return (local-textureLod(poreMap,coord,3.55).g)*mask;
 }
 
+// Pietra di Bilbao. poreMap holds the vein map (scripts/bilbao_texture.py) while this
+// floor is chosen. Ice and Sand share the drawing; Sand has the stronger contrast.
+vec3 bilbaoFloor(vec2 p,vec2 uv,out float pore,out vec2 grainSlope){
+  vec2 cell=floor(uv),broad=step(vec2(floorGrid.y),fract(uv));
+  float ice=broad.x*broad.y;
+  vec2 piece=cell*2.+broad;
+  vec2 cut=fract(mat2(.617,.457,.313,.743)*piece+.137*piece.yx*piece.x);
+  // Every piece is its own cut of the sheet, laid either way round. The strips
+  // run along their length.
+  vec2 q=uv*floorGrid.x;
+  bool turn=ice>.5?cut.x>.5:broad.y>broad.x;
+  if(turn)q=q.yx;
+  q*=1.-2.*step(.5,fract(cut.yx*7.31));
+  vec2 dx=dFdx(uv)*floorGrid.x,dy=dFdy(uv)*floorGrid.x;
+  if(turn){dx=dx.yx;dy=dy.yx;}
+  float vein=(textureGrad(poreMap,q/1.2+cut,dx/1.2,dy/1.2).g-.5)*3.984;
+  vec2 px=dFdx(p),py=dFdy(p);
+  vec3 layer=textureGrad(stoneGrainMap,p/1.12+cut,px/1.12,py/1.12).rgb;
+  float lightness=dot(layer,vec3(.299,.587,.114)),fine=lightness-128.22/255.;
+  vec3 body=mix(${SAND},${ICE},ice)*(1.+.022*(cut.y-.5));
+  // About half the colour correction of the current floor's pale pieces: the warm lamps
+  // turn Sand pink without it and all of it turns Ice green. The contrast makes up for
+  // the film curve.
+  body*=vec3(1.028,1.036,.972);
+  body*=1.+1.4*mix(.088,.054,ice)*vein*vec3(1.,1.02,1.14)+.30*fine;
+  pore=smoothstep(.6,2.6,-vein);
+  grainSlope=-clamp(layer.rb-lightness+vec2(1.15,1.92)/255.,-.15,.15)*.30;
+  return body;
+}
+
 vec3 stoneFloor(vec2 p,vec2 uv,out float pore,out vec2 grainSlope){
+  if(floorBilbao>.5)return bilbaoFloor(p,uv,pore,grainSlope);
   vec2 cell=floor(uv),f=fract(uv);
   vec2 broad=step(vec2(porcelainBand),f);
   float face=broad.x*broad.y;

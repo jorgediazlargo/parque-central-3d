@@ -1,12 +1,13 @@
 {
  "version":1,
  "almacen":"parque-atardecer",
- "ordenAlmacen":["luces","pantallaCompleta","altura"],
+ "ordenAlmacen":["luces","suelo","pantallaCompleta","altura"],
  "menu":"#menu .settings",
- "ordenMenu":["luces","pantallaCompleta","altura"],
+ "ordenMenu":["luces","suelo","pantallaCompleta","altura"],
  "nota":"url: parámetros que dan esa variante hoy (app.js); otros parámetros: start=kitchen (punto de partida)",
  "grupos":[
   {"id":"luces","etiqueta":"Luces encendidas","control":"checkbox","elemento":"lamps","ajuste":"lamps","url":"luces","defecto":true,"menu":true,"tecla":"L","nota":"Requiere el mapa sin lámparas (lightmap.data.dayOff).","urlOtro":true,"oculto":true},
+  {"id":"suelo","etiqueta":"Suelo","control":"select","elemento":"suelo","ajuste":"suelo","url":"suelo","defecto":"actual","menu":true,"normalizar":"defecto","nota":"«bilbao» es la propuesta de Destudio en H01 rev05 (22/12/2026), en valoración; medidas y origen en pavimento.mjs FLOORS"},
   {"id":"altura","etiqueta":"Altura de vista","control":"select","elemento":"eye","ajuste":"eye","url":"altura","defecto":1.69,"menu":true,"urlNumero":100,"normalizar":"defecto"},
   {"id":"pantallaCompleta","etiqueta":"Pantalla completa","control":"checkbox","elemento":"fullscreen","ajuste":"fullscreen","url":null,"defecto":false,"menu":true,"tecla":"F","marcado":false},
   {"id":"recibidor","etiqueta":"Recibidor","control":null,"elemento":null,"ajuste":null,"url":null,"defecto":"cal","menu":false,"nota":"siempre en cal desde el 19/11/2026 (sin casilla ni parámetro); «roble» es el plano"},
@@ -15,6 +16,8 @@
  "variantes":[
   {"grupo":"luces","id":"luces-si","valor":true,"etiqueta":"Luces encendidas","url":{"luces":"1"},"overrides":[]},
   {"grupo":"luces","id":"luces-no","valor":false,"etiqueta":"Luces apagadas","url":{"luces":"0"},"overrides":[{"op":"set","target":"estado.luz.lamparas","value":false}]},
+  {"grupo":"suelo","id":"suelo-actual","valor":"actual","etiqueta":"Actual · módulo de 120 cm","url":{"suelo":"actual"},"overrides":[]},
+  {"grupo":"suelo","id":"suelo-bilbao","valor":"bilbao","etiqueta":"Propuesta · 60 × 60 con franja de 15","url":{"suelo":"bilbao"},"overrides":[{"op":"set","target":"estado.uniformes.suelo","value":"bilbao"}]},
   {"grupo":"altura","id":"altura-169","valor":1.69,"etiqueta":"Adulto · 1,80 m","url":{"altura":"180"},"overrides":[]},
   {"grupo":"altura","id":"altura-120","valor":1.2,"etiqueta":"1,20 m","url":{"altura":"120"},"overrides":[{"op":"set","target":"estado.vista.ojos","value":1.2}]},
   {"grupo":"altura","id":"altura-95","valor":0.95,"etiqueta":"95 cm","url":{"altura":"95"},"overrides":[{"op":"set","target":"estado.vista.ojos","value":0.95}]},

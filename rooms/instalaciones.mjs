@@ -1,4 +1,4 @@
-import {remates} from './remates.mjs?v=23f026151f';
+import {remates} from './remates.mjs?v=3b55370b25';
 // Module: what the execution project installs across the whole dwelling, drawn at
 // runtime and lit by the probes (no bake, no house.bin weight). Data in house.json,
 // written by export_world.py from scripts/light_layout.py and scripts/instalaciones.py.
