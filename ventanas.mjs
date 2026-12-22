@@ -109,7 +109,7 @@ function casement(T,mats,f,{left,right,hand,z:plane,bottom:y,top}){
   const glass=mats.glass.clone();
   glass.onBeforeCompile=mats.glass.onBeforeCompile;
   glass.customProgramCacheKey=mats.glass.customProgramCacheKey.bind(mats.glass);
-  glass.side=T.FrontSide;
+  glass.defines={...glass.defines,SHEET:''};
   const sheets=[1,-1].map(side=>new T.PlaneGeometry(width-.088,height-.088)
     .rotateY(side===1?0:Math.PI).translate(hand*width/2,height/2,-.029+side*.012));
   const pane=new T.Mesh(mergeGeometries(sheets),glass);

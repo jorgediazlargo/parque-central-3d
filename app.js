@@ -1,12 +1,12 @@
 import {soportal,footShadow} from './soportal.mjs?v=f44fdd064a';
 import {lavadero} from './lavadero.mjs?v=65130d6e7b';
 import {potFootprint} from './olivo.mjs?v=3acefffeba';
-import {installCulling} from './descarte.mjs?v=6826a1be15';
+import {installCulling} from './descarte.mjs?v=2da74eb8ba';
 import {parkShadows} from './parc-shadow.mjs?v=67f0efc45a';
 import {parc} from './parc.mjs?v=c910e0909f';
 import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
-import {crearVentanas} from './ventanas.mjs?v=fcf2da8008';
-import {vida,portOpenings} from './vida.mjs?v=65ae1ca490';
+import {crearVentanas} from './ventanas.mjs?v=2c0d7b11db';
+import {vida,portOpenings} from './vida.mjs?v=1288eaeeaa';
 import {attach,field,wireLamp} from './circuitos.mjs?v=f232b6bdee';
 import {porcelainGLSL,floorGLSL,measureFloorPalette,FLOORS} from './pavimento.mjs?v=78a18fce88';
 import {createReflections} from './reflejos.mjs?v=14f7872837';
@@ -17,24 +17,24 @@ import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=3b55370b25';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=bc6cac7a6d';
+import {detallesObjetos} from './detalles-objetos.mjs?v=2210514220';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
-import {entorno} from './entorno.mjs?v=449588e85c';
+import {entorno} from './entorno.mjs?v=0b0f584db0';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
 import {styling} from './styling.mjs?v=2f034262b5';
 import {previewYaw,menu,startIndex,inspectionViews} from './visita.mjs?v=6e14a3585e';
-import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=4cb4673adb';
+import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=c7217f72ad';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=7c91a70afd';
-import {Post} from './post.mjs?v=95c1b11e83';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=4904524170';
+import {Post} from './post.mjs?v=8e8a04faed';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=7fdc2c4e0c';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=d84adebd40';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=accf7e083c';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=5ed1bdf560';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=85150dd65e';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=aa7fae17e2';
 import {loadImageTexture,imagesReady} from './images.mjs?v=6ea8decb58';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -145,14 +145,20 @@ const PLASTER_TILE=1.28;  // metres per scan of the lime finish
 function glassMaterial(){
   // Each face takes 4 % (8 % a pane) with a faint bronze body; the lit body colour is
   // kept low, since added light is what made the glazing read as a milky veil.
-  const m=new THREE.MeshPhysicalMaterial({color:'#6f6355',transparent:true,premultipliedAlpha:true,opacity:.04,roughness:.03,metalness:0,depthWrite:false,side:THREE.DoubleSide});
+  const m=new THREE.MeshPhysicalMaterial({color:'#6f6355',transparent:true,premultipliedAlpha:true,opacity:.04,roughness:.03,metalness:0,depthWrite:false});
   m.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>',`
       // Room reflections at 60 %: a 128 px probe reflected at grazing angles read as a
       // frosted smear over whatever is behind the glass.
       {float glassNV=saturate(abs(dot(normal,geometryViewDir)));
       float glassF=(.04+.96*pow(1.0-glassNV,5.0))*.6;
-      gl_FragColor=vec4(totalDiffuse*diffuseColor.a+totalSpecular*.6,diffuseColor.a+(1.0-diffuseColor.a)*glassF);}`);
+      gl_FragColor=vec4(totalDiffuse*diffuseColor.a+totalSpecular*.6,diffuseColor.a+(1.0-diffuseColor.a)*glassF);
+      // The panes are closed: every ray that enters one leaves it. Both faces reflect the same
+      // room, so the near one is shaded once and laid twice. SHEET: a single face.
+      #ifndef SHEET
+        gl_FragColor*=2.0-gl_FragColor.a;
+      #endif
+      }`);
   };
   m.customProgramCacheKey=()=>'glass';
   return m;
@@ -1230,7 +1236,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=77049f7da9').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=2746b9b618').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);
@@ -1370,7 +1376,8 @@ async function load(){performance.mark('casa:inicio');
       await composer.warmup(false);
       await progress?.stage(94);
     }
-    installCulling(scene,camera,kitchenColliders(data));
+    scene.userData.openings=portOpenings(data);
+    installCulling(scene,camera,kitchenColliders(data),doors);
     if(!mobile)refreshPlanes=createReflections(scene);
     if(!live&&pendingRooms.size)captureAfter=performance.now()+80;
     const time=await new Promise(resolve=>requestAnimationFrame(resolve));

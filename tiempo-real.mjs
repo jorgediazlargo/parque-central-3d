@@ -39,7 +39,7 @@ import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from '.
 import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS} from './geometria-luz.mjs?v=15bdc0f7ef';
 import {SOLID,cellRaster,opacity,distanceSeed,shadowFieldGLSL} from './sombras.mjs?v=a3a9bc1ee2';
 import * as THREE from './assets/three.module.js';
-import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=7c91a70afd';
+import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=4904524170';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -555,6 +555,30 @@ vec4 liveVolE(vec3 p,vec3 n){
   vec3 sn=liveVolSide(1-liveOld,p,n,wn);
   return liveBlend(so/max(wo,1e-5),step(1e-3,wo),sn/max(wn,1e-5),step(1e-3,wn));
 }
+// Clear glass returns 4 % of this light: the face it looks to is enough, not the whole cube.
+vec3 liveGlassSide(int half_,vec3 p,vec3 n,out float ws){
+  const vec3 st=vec3(${(2*VOX).toFixed(2)});vec3 o0=liveMin+st*.5,a=abs(n);
+  vec3 f=clamp((p+n*.07-o0)/st,vec3(0.0),vec3(${ADIMS.map(d=>d-1).join(',')})-.001),b=floor(f),t=f-b;
+  int face=a.x>max(a.y,a.z)?(n.x>=0.0?0:1):a.y>a.z?(n.y>=0.0?2:3):(n.z>=0.0?4:5);
+  ivec2 shift=ivec2((skyPage(half_)-half_)*${ADIMS[0]*6},0);
+  vec3 sum=vec3(0.0);ws=0.0;int zone=liveZone(p+n*.1);
+  for(int i=0;i<liveCorners;i++){
+    vec3 o=vec3(float(i&1),float((i>>1)&1),float((i>>2)&1));
+    ivec3 c=ivec3(b+o);vec3 w3=mix(1.0-t,t,o);float w=w3.x*w3.y*w3.z;
+    if(zone!=0&&(zone&liveZone(o0+vec3(c)*st))==0)continue;
+    ivec2 at=ivec2(half_*${ADIMS[0]*6}+c.x*6+face,c.z*${ADIMS[1]}+c.y);
+    vec4 e=texelFetch(liveVol,shift+at,0);
+    w*=(smoothstep(-.04,.06,dot(o0+vec3(c)*st-p,n))+.002)*e.a;
+    sum+=w*liveVolLight(at,e);ws+=w;
+  }
+  return sum;
+}
+vec4 liveGlassE(vec3 p,vec3 n){
+  n=liveDir(n);float wo,wn;vec3 so=liveGlassSide(liveOld,p,n,wo);
+  if(liveMapT<=0.0)return vec4(so/max(wo,1e-5),step(1e-3,wo));
+  vec3 sn=liveGlassSide(1-liveOld,p,n,wn);
+  return liveBlend(so/max(wo,1e-5),step(1e-3,wo),sn/max(wn,1e-5),step(1e-3,wn));
+}
 // Atlas of the live map: page 0 of the bake at half its size on the left (2048²), page 1 at
 // its own size on the right (1024², lower half).
 vec4 liveMapSide(vec2 st,int page){
@@ -586,6 +610,7 @@ vec4 liveObjectE(vec3 p,vec3 n){return liveVolE(p,n);}
 vec4 liveSurfaceE(vec3 p,vec3 n,vec2 uv){return vec4(liveIrradiance(p,n),1.0);}
 vec4 liveSurfaceEU(vec3 p,vec3 n,vec2 uv,vec2 luv){return vec4(liveIrradiance(p,n),1.0);}
 vec4 liveObjectE(vec3 p,vec3 n){return vec4(liveIrradiance(p,n),1.0);}
+vec4 liveGlassE(vec3 p,vec3 n){return liveObjectE(p,n);}
 #endif
 #endif
 `;

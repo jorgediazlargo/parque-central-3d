@@ -29,8 +29,18 @@ export const bouncePars='uniform float golden,shadeDrawn,lampsOn,seasonSun;\n';
 
 // First estimate blocker distance in metres, then integrate the solar disc.
 // A screen-space interleaved rotation decorrelates the small Poisson kernel.
+// Clear glass only takes the glint: four taps of the edge.
 export const diskFilter=`
 uniform float samplePhase;
+float solarGlint(sampler2D depths, vec2 size, float strength, float bias, float radius, vec4 sc){
+  vec3 q=sc.xyz/sc.w;
+  q.z+=bias;
+  if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;
+  vec2 r=1.12/size;
+  float result=0.;
+  for(int i=0;i<4;i++)result+=step(q.z,unpackRGBAToDepth(texture2D(depths,q.xy+r*(vec2(float(i&1),float(i>>1))-.5))));
+  return mix(1.,result*.25,strength);
+}
 float solarDisk(sampler2D depths, vec2 size, float strength, float bias, float radius, vec4 sc){
   vec3 q=sc.xyz/sc.w;
   q.z+=bias;

@@ -621,7 +621,7 @@ function terrace(T,root){
   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const wind={value:0};
   leaves.onBeforeRender=()=>{wind.value=reduced?.matches?0:performance.now()*.001;};
-  leaves.material.customProgramCacheKey=()=>'terraza-olivo';
+  leaves.material.customProgramCacheKey=()=>'terraza-olivo';leaves.material.userData.shaped=true;
   leaves.material.onBeforeCompile=shader=>{
     shader.uniforms.wind=wind;
     shader.vertexShader='attribute float flex; attribute vec2 blade; varying vec2 bladeCoord; uniform float wind;\n'+shader.vertexShader

@@ -1,6 +1,6 @@
-import {writeSurface,transportPass} from './transporte.mjs?v=5c65289e84';
+import {writeSurface,transportPass} from './transporte.mjs?v=5f6f758cf2';
 import {alloyShader} from './acabados.mjs?v=42b27ab1ee';
-import {solar,bouncePars,diskFilter} from './sol.mjs?v=4cb4673adb';
+import {solar,bouncePars,diskFilter} from './sol.mjs?v=c7217f72ad';
 import * as THREE from './assets/three.module.js';
 
 // Shared lighting for every surface of the house, baked or not.
@@ -299,7 +299,7 @@ export function lightingUniforms(probes,reflections){return {...probes.uniforms,
 // Patches a MeshStandard/Physical shader (call last in onBeforeCompile).
 // mode 'baked': lightmap materials (the fragment code sets bakedE / baked before
 // lights_fragment_end); 'runtime': probe-lit runtime objects.
-export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={}){
+export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0,glass=false}={}){
   Object.assign(shader.uniforms,uniforms);
   shader.uniforms.probeStrength={value:strength};
   shader.vertexShader='varying vec3 lpWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
@@ -326,7 +326,7 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={
   if(mode==='runtime'){
     fs=fs.replace('#include <lights_fragment_end>',`
       {float lpCover=probeInterior(lpWorld+lpNormalW*.1);
-      vec3 lpE=probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix))*probeStrength;${liveHooks.on?(translucency>0?LIVE_SHEER:LIVE_RUNTIME):''}
+      vec3 lpE=probeIrradiance(lpWorld+lpNormalW*.1,inverseTransformDirection(geometryNormal,viewMatrix))*probeStrength;${liveHooks.on?(translucency>0?LIVE_SHEER:glass?LIVE_RUNTIME.replace('liveObjectE','liveGlassE'):LIVE_RUNTIME):''}
       irradiance*=1.0-lpCover;
       iblIrradiance=mix(iblIrradiance,lpE,lpCover);
       reflectedLight.directDiffuse*=1.0-lpCover;
@@ -364,7 +364,7 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0}={
   shader.uniforms.transportPass=transportPass;
   fs='uniform bool transportPass;\n'+fs.replace('#include <opaque_fragment>',writeSurface);
   shader.fragmentShader=fs.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n'+diskFilter)
-    .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap','solarDisk( directionalShadowMap'));
+    .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap',`${glass?'solarGlint':'solarDisk'}( directionalShadowMap`));
   return shader;
 }
 
@@ -380,13 +380,14 @@ export function runtimeLit(source,lighting,strength=1){
     m.defines.LIVE_LIGHT='';
     if(lighting.uniforms.liveVol?.value)m.defines.LIVE_CACHE='';
   }
+  const glass=source.transparent&&source.premultipliedAlpha&&source.opacity<.2;
   const prior=source.onBeforeCompile,priorKey=Object.prototype.hasOwnProperty.call(source,'customProgramCacheKey')?source.customProgramCacheKey.bind(source):()=>'';
   m.userData={...source.userData,runtimeLit:true};
   m.onBeforeCompile=(shader,r)=>{
     if(prior!==THREE.Material.prototype.onBeforeCompile)prior.call(m,shader,r);
-    patchLighting(shader,lighting.uniforms,'runtime',{strength,translucency:source.userData?.translucency||0});
+    patchLighting(shader,lighting.uniforms,'runtime',{strength,translucency:source.userData?.translucency||0,glass});
   };
-  m.customProgramCacheKey=()=>priorKey()+'|runtime-lit'+(source.userData?.translucency||0);
+  m.customProgramCacheKey=()=>priorKey()+'|runtime-lit'+(source.userData?.translucency||0)+(glass?'glass':'');
   runtimeCache.set(key,m);return m;
 }
 export function lightObject(object,lighting,strength=1){

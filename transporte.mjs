@@ -35,24 +35,38 @@ vec2 surface(float a){
 // Transform the measured surface, not the centre of an assumed depth
 // plane. A non-positive w or a depth discontinuity means new geometry.
 const shadowHistory=`
-uniform bool reuseShadow;
+uniform bool reuseShadow,still;
 uniform sampler2D previousShadow;
 uniform mat4 shadowTransform;
 vec4 historyAt(vec2 uv,float depth,float z){
   vec4 h=shadowTransform*vec4(uv*2.-1.,depth*2.-1.,1.);
   if(h.w<=0.)return vec4(0.);
-  vec2 q=.5*h.xy/h.w+.5;
+  // From the same viewpoint, the same texel: following the subpixel jitter of the lens would
+  // resample the shadow in every frame and wash it out.
+  vec2 q=still?gl_FragCoord.xy/vec2(textureSize(previousShadow,0)):.5*h.xy/h.w+.5;
   if(any(greaterThan(abs(q-.5),vec2(.499))))return vec4(0.);
   vec4 old=texture2D(previousShadow,q);
   float expected=z*h.w;
   float error=abs(old.a-expected)/max(.1,expected);
+  if(error<=.001)return vec4(old.rgb,1.);
+  // Beside a silhouette the filtered depth mixes two surfaces: keep the texels of this one.
+  ivec2 size=textureSize(previousShadow,0);
+  vec2 g=q*vec2(size)-.5,f=fract(g);
+  vec4 sum=vec4(0.);
+  for(int j=0;j<4;j++){
+    ivec2 o=ivec2(j&1,j>>1);
+    vec4 s=texelFetch(previousShadow,clamp(ivec2(floor(g))+o,ivec2(0),size-1),0);
+    vec2 k=mix(1.-f,f,vec2(o));
+    sum+=vec4(s.rgb,1.)*k.x*k.y*step(abs(s.a-expected),.004*expected);
+  }
+  if(sum.a>.05)return vec4(sum.rgb/sum.a,1.);
   return vec4(old.rgb,1.-smoothstep(.001,.006,error));
 }`;
 
 export const refreshPeriod=12;
 export const contactShader=`
 ${shadowHistory}
-uniform int refreshTile;
+uniform int refreshTile,refresh;
 uniform sampler2D depthTex,src;
 uniform mat4 projInv;
 uniform vec2 projScale;
@@ -83,12 +97,13 @@ void main(){
   vec3 p=atPixel(tc,pixel);
   float z=-p.z;
   if(z>32.||z<=0.){gl_FragColor=vec4(0.,0.,0.,max(0.,z));return;}
-  // Refresh one of twelve interleaved tiles per frame. Exposed pixels
+  // Refresh one in every "refresh" interleaved tiles per frame. The tiles are larger than the groups of
+  // pixels a GPU runs together: a group with a single new ray costs as much as a full one. Exposed pixels
   // always trace new rays. Mark reused pixels so that repeated filtering
   // does not smear the same penumbra as it travels across the screen.
   if(refreshTile>=0){
-    ivec2 tile=ivec2(gl_FragCoord.xy)/4;
-    if(((tile.x+5*tile.y)%${refreshPeriod})!=refreshTile){
+    ivec2 tile=ivec2(gl_FragCoord.xy)/16;
+    if(((tile.x+5*tile.y)%refresh)!=refreshTile){
       vec4 cached=historyAt((vec2(tc)+.5)*pixel,texelFetch(depthTex,tc,0).r,z);
       if(cached.a>=.999){gl_FragColor=vec4(cached.rgb,-z);return;}
     }

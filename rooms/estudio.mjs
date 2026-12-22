@@ -241,7 +241,7 @@ function studyGlass(THREE,stileZ,[lower=.78,upper=1.87]){
   // little: less contrast, warmer), the room reflection is stronger, and the bedroom
   // window wall (WIN) is reflected analytically on the left panes and moves with the
   // viewer.
-  const m=new THREE.MeshPhysicalMaterial({color:'#8f7d6a',transparent:true,premultipliedAlpha:true,opacity:.12,roughness:.02,metalness:0,depthWrite:false,side:THREE.DoubleSide,envMapIntensity:1});
+  const m=new THREE.MeshPhysicalMaterial({color:'#8f7d6a',transparent:true,premultipliedAlpha:true,opacity:.12,roughness:.02,metalness:0,depthWrite:false,envMapIntensity:1});
   m.onBeforeCompile=shader=>{
     shader.uniforms.paneStileZ={value:zs};shader.uniforms.paneGlow=PANE_GLOW;
     shader.vertexShader='attribute vec4 paneRect;\nattribute float paneFixed;\nvarying vec4 vPaneRect;\nvarying float vPaneFixed;\nvarying vec2 vPaneLocal;\nvarying vec3 vPaneWorld;\n'+shader.vertexShader
@@ -269,7 +269,8 @@ function studyGlass(THREE,stileZ,[lower=.78,upper=1.87]){
       float t=atan(shV.z,abs(shV.x))*6.5+vPaneWorld.y*.2;
       float sheen=(pow(max(0.0,sin(t)),4.0)*.75+pow(max(0.0,sin(t*2.9+1.3)),8.0)*.25)*smoothstep(.2,1.0,vPaneWorld.y)*(1.0-.4*smoothstep(1.6,2.4,vPaneWorld.y));
       vec3 glow=(vec3(1.0,.95,.88)*(glint*.18+sheen*.2)+vec3(1.0,.96,.90)*win*${WIN.k.toFixed(3)}*(.6+4.0*glassF))*paneGlow;
-      gl_FragColor=vec4(totalDiffuse*diffuseColor.a+totalSpecular*2.0+glow,diffuseColor.a+(1.0-diffuseColor.a)*glassF*.85+glint*.05+win*.03);}`);
+      gl_FragColor=vec4(totalDiffuse*diffuseColor.a+totalSpecular*2.0+glow,diffuseColor.a+(1.0-diffuseColor.a)*glassF*.85+glint*.05+win*.03);
+      gl_FragColor*=2.0-gl_FragColor.a;}  // both faces of the pane at once (app.js, glassMaterial)`);
   };
   m.customProgramCacheKey=()=>'glass-estudio-9';
   return m;

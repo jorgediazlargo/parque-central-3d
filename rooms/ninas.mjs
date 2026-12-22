@@ -108,6 +108,7 @@ async function print(ctx){
   }
   // Glazing over the print: the house glass (4 % a face, room reflections).
   const glass=new THREE.Mesh(new THREE.PlaneGeometry(W-2*f+.004,H-2*f+.004),ctx.cloneMaterial(ctx.mats.glass));
+  glass.material.defines.SHEET='';
   glass.rotation.y=-Math.PI/2;glass.position.set(X-.021,Y,Z);g.add(glass);
   // Faint diagonal sheen of the window on the glass.
   const sc=document.createElement('canvas');sc.width=64;sc.height=128;const sk=sc.getContext('2d');

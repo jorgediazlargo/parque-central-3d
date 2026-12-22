@@ -1,8 +1,9 @@
 import {TurnView,reconstruct} from './reproyeccion.mjs?v=0fdd38a6b6';
 import {sourceUniforms} from './geometria-luz.mjs?v=15bdc0f7ef';
-import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=5c65289e84';
+import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=5f6f758cf2';
 import {Lens} from './optica.mjs?v=eb225bc8b6';
-import {solar} from './sol.mjs?v=4cb4673adb';
+import {solar} from './sol.mjs?v=c7217f72ad';
+import {History} from './reuso.mjs?v=658c37f680';
 import * as THREE from './assets/three.module.js';
 
 // HDR post-processing after one multisampled scene render:
@@ -59,8 +60,8 @@ export class Post{
     this.emptyField.internalFormat='R32UI';this.emptyField.needsUpdate=true;
     // Shadow history uses the actual optical pose (including jitter), even
     // when the colour history switches between navigation and MSAA.
-    const history={previousShadow:{value:null},shadowTransform:{value:new THREE.Matrix4()},reuseShadow:{value:false}};
-    this.aoMat=mat(contactShader,{...history,refreshTile:{value:-1},depthTex:{value:null},src:{value:null},projInv:{value:new THREE.Matrix4()},
+    const history={previousShadow:{value:null},shadowTransform:{value:new THREE.Matrix4()},reuseShadow:{value:false},still:{value:false}};
+    this.aoMat=mat(contactShader,{...history,refreshTile:{value:-1},refresh:{value:refreshPeriod},depthTex:{value:null},src:{value:null},projInv:{value:new THREE.Matrix4()},
       cameraToWorld:{value:camera.matrixWorld},closeField:{value:this.emptyField},closeDims:{value:new THREE.Vector3()},
       closeOrigin:{value:new THREE.Vector3()},closeScale:{value:0},closeShift:{value:3},rayCount:{value:0},
       samplePhase:solar.samplePhase,projScale:{value:new THREE.Vector2()},radius:{value:aoRadius},bias:{value:aoBias}});
@@ -272,12 +273,19 @@ export class Post{
     const ao=contactEnabled&8?s.ao:0;
     solar.surfaceBias.value=reduced?Math.max(-1,Math.log2(sceneRT.width/this.full.sceneRT.width)):0;
     transportPass.value=ao>0;
-    try{r.render(this.scene,this.camera);}finally{solar.surfaceBias.value=0;transportPass.value=false;}
+    // On a computer the opaque surfaces keep the shading of the previous frame while moving.
+    // Not on the terrace: the view is the street, cheaper to draw than to look up.
+    const past=navigating&&!reduce&&c.position.z>-8.7?this.past??=new History(r,this.scene.userData.openings):null;
+    if(!past&&this.past)this.past.ready=false;
+    past?.begin(this.scene,c,sceneRT,!reset&&!s.relight&&!s.meterLight);
+    try{r.render(this.scene,this.camera);}finally{
+      solar.surfaceBias.value=0;transportPass.value=false;past?.end(this.scene,c);
+    }
     let src=history.texture;
     // Contact occlusion (half resolution), unless the quality level turned it off.
     // A turn can start from a still in the very same buffers. Keep the last
     // filtered shadow intact for both the trace and the vertical filter.
-    const reuse=!!(ao&&(navigating||stopping)&&this.lastColour&&this.lastShadow&&!s.relight&&!s.meterLight);
+    const reuse=!!(ao&&(navigating||this.navigation)&&this.lastColour&&this.lastShadow&&!s.relight&&!s.meterLight);
     if(reuse&&this.lastShadow===aoRT[0].texture)[aoRT[0],aoRT[2]]=[aoRT[2],aoRT[0]];
     const [aoA,aoB]=aoRT;
     if(ao>0){
@@ -289,12 +297,15 @@ export class Post{
       const compact=grid?.side===4;
       ao.closeShift.value=compact?2:3;
       const fast=motion||s.optics===false&&!s.accumulateLight;
-      ao.rayCount.value=grid?.texture?(fast?(compact||reduced?1:2):(compact?3:6)):0;
+      ao.rayCount.value=grid?.texture?(fast?(compact||reduced?1:2):3):0;
       if(grid){ao.closeDims.value.copy(grid.dimensions);ao.closeOrigin.value.copy(grid.origin);ao.closeScale.value=grid.scale;}
       ao.reuseShadow.value=reuse;
+      ao.still.value=!navigating&&this.lens.count>1;
       this.aoBlur.uniforms.priorWeight.value=stopping?.72:.42;
       ao.previousShadow.value=reuse?this.lastShadow:this.noAO;
-      ao.refreshTile.value=reuse&&navigating?this.frame%refreshPeriod:-1;
+      // A still picture is a mean of a dozen frames: a quarter of the rays in each is enough.
+      ao.refresh.value=navigating?refreshPeriod:4;
+      ao.refreshTile.value=reuse&&(navigating||ao.still.value)?this.frame%ao.refresh.value:-1;
       if(reuse)ao.shadowTransform.value.copy(this.shadowVP).multiply(c.matrixWorld).multiply(c.projectionMatrixInverse);
       // Each half-resolution sample is taken at pixel (2i+1, 2j+1).
       // Register that half-pixel offset, including on odd-sized targets.
