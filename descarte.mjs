@@ -135,7 +135,7 @@ export function installCulling(scene,camera,colliders,doors=[]){
       return axis==='x'?front(at,lo)&&front(at,hi):front(lo,at)&&front(hi,at);
     }):walls;
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-    const eye=cam.position,plan=!glass&&eye.y>=.03&&eye.y<=2.17;
+    const eye=cam.position,plan=!glass&&eye.y>=.03&&eye.y<=2.17&&eye.z>-8.7;   // on the terrace the few things to hide do not pay for the plan
     if(plan)sight.look(eye.x,eye.z,doors.map(d=>shutDoor(d,eye.x,eye.z)).filter(Boolean));
     for(const item of objects){
       const {o,geometry,positions,version,instances,count,bounds,world,matrix}=item;

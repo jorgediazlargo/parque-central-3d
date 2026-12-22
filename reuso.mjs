@@ -26,6 +26,7 @@ uniform highp sampler2D colours,depths,tiles,tileDepths,details;
 uniform float rough,fine,plain;
 uniform highp mat4 views[${reusePeriod}],pastView;
 uniform int turn;
+uniform bool renew;
 varying highp vec3 world;
 ${phase}
 // Bicubic in five bilinear taps, a little sharper than Catmull-Rom (a = -.5).
@@ -52,7 +53,7 @@ bool inside(vec4 h,out vec2 uv){
 }
 void main(){
   int own=phaseOf(ivec2(gl_FragCoord.xy));
-  if(own==turn)discard;
+  if(renew&&own==turn)discard;
   vec2 size=vec2(textureSize(colours,0)),uv,last;
   vec4 h=pastView*vec4(world,1.);
   bool seen=inside(h,last);
@@ -64,7 +65,7 @@ void main(){
   // The latest frame that shaded this point in its own tile. No reads inside the search.
   int found=-1;
   float z=0.;
-  for(int i=1;i<${reusePeriod};i++){
+  for(int i=renew?1:0;i<${reusePeriod};i++){
     int k=(turn+${reusePeriod}-i)%${reusePeriod};
     vec4 t=views[k]*vec4(world,1.);
     vec2 u=t.xy/t.w*.5+.5;
@@ -77,7 +78,8 @@ void main(){
     gl_FragColor=vec4(colourAt(tiles,uv,size),texelFetch(tiles,ivec2(uv*size),0).a);
     return;
   }
-  if(!seen||!same(depths,last,h.w))discard;
+  // The previous frame serves once in a row: copied over and over, it would fade.
+  if(!renew||!seen||!same(depths,last,h.w))discard;
   gl_FragColor=vec4(colourAt(colours,last,size),texelFetch(colours,ivec2(last*size),0).a);
 }`;
 
@@ -91,11 +93,11 @@ export class History{
     this.colours=target(1);this.depths=target(1);this.depths.texture.format=T.RGFormat;
     this.tiles=target(2);this.tiles.textures[1].format=T.RGFormat;   // the same, each tile as shaded
     this.details=target(1);this.details.texture.format=T.RedFormat;   // fine grain, an eighth of the size
-    this.views=Array.from({length:reusePeriod},()=>new T.Matrix4());this.pastView=new T.Matrix4();
+    this.views=Array.from({length:reusePeriod},()=>new T.Matrix4());this.pastView=new T.Matrix4();this.point=new T.Vector4();
     const cut=openings.replaceAll('houseWorld','world');
     const look=(fragmentShader,extra)=>new T.ShaderMaterial({toneMapped:false,polygonOffset:true,polygonOffsetFactor:0,fragmentShader,...extra,
       uniforms:{colours:{value:this.colours.texture},depths:{value:this.depths.texture},tiles:{value:this.tiles.textures[0]},tileDepths:{value:this.tiles.textures[1]},
-        details:{value:this.details.texture},rough:{value:.014},fine:{value:.008},plain:{value:.004},turn:{value:0},pastView:{value:this.pastView},views:{value:this.views}},
+        details:{value:this.details.texture},rough:{value:.014},fine:{value:.008},plain:{value:.004},turn:{value:0},renew:{value:true},pastView:{value:this.pastView},views:{value:this.views}},
       vertexShader:`varying highp vec3 world;
         void main(){
           vec4 p=vec4(position,1.);
@@ -160,12 +162,26 @@ export class History{
   begin(scene,camera,sceneRT,allowed){
     if(this.colours.width!==sceneRT.width||this.colours.height!==sceneRT.height)this.setSize(sceneRT.width,sceneRT.height);
     this.view=camera;this.source=sceneRT;this.allowed=allowed&&this.ready;
-    if(this.allowed)this.turn=(this.turn+1)%reusePeriod;
+    // Shading a tile again changes it a little, even from the same place, and a whole tile that
+    // changes is seen as a flicker. Only do it when the view has moved on since it was shaded.
+    const next=(this.turn+1)%reusePeriod;
+    this.renew=!this.allowed||this.moved(camera,this.views[next])>2;
+    if(this.allowed&&this.renew)this.turn=next;
     scene.add(...this.marks);
+  }
+  // Pixels that the picture has shifted since a view, for what is two metres away.
+  moved(camera,view){
+    let most=0;
+    for(const [x,y] of [[0,0],[-1,-1],[1,-1],[-1,1],[1,1]]){
+      const e=camera.projectionMatrix.elements,p=this.point.set(x*2/e[0],y*2/e[5],-2,1).applyMatrix4(camera.matrixWorld).applyMatrix4(view);
+      most=Math.max(most,p.w>0?Math.hypot((p.x/p.w-x)*this.source.width,(p.y/p.w-y)*this.source.height)*.5:1e9);
+    }
+    return most;
   }
   recall(scene,camera){
     if(!this.allowed)return;
     const r=this.renderer;
+    this.single.uniforms.renew.value=this.many.uniforms.renew.value=this.renew;
     this.single.uniforms.turn.value=this.many.uniforms.turn.value=this.turn;
     const list=r.renderLists.get(scene,0).opaque.filter(({object:o,material:m})=>
       (m.userData.bakedLit||m.userData.runtimeLit)&&!m.userData.shaped&&!(m.alphaTest>0)&&!m.polygonOffset&&!m.alphaToCoverage&&!o.isSkinnedMesh&&!o.isBatchedMesh);
@@ -191,10 +207,10 @@ export class History{
     this.edges.uniforms.depths.value=this.source.depthTexture;this.edges.uniforms.ab.value.set(e[10],e[14]);
     this.keep.uniforms.turn.value=this.allowed?this.turn:-1;
     r.autoClear=false;
-    for(const [m,t] of [[this.edges,this.depths],[this.keep,this.tiles],[this.grain,this.details]]){this.quad.material=m;r.setRenderTarget(t);r.render(this.scene,this.camera);}
+    for(const [m,t] of [[this.edges,this.depths],[this.keep,this.tiles],[this.grain,this.details]])if(this.renew||m!==this.keep){this.quad.material=m;r.setRenderTarget(t);r.render(this.scene,this.camera);}
     r.autoClear=clear;
     this.pastView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    if(this.allowed)this.views[this.turn].copy(this.pastView);else for(const v of this.views)v.copy(this.pastView);
+    if(this.allowed){if(this.renew)this.views[this.turn].copy(this.pastView);}else for(const v of this.views)v.copy(this.pastView);
     this.ready=true;
   }
 }

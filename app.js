@@ -1,7 +1,7 @@
 import {soportal,footShadow} from './soportal.mjs?v=f44fdd064a';
 import {lavadero} from './lavadero.mjs?v=65130d6e7b';
 import {potFootprint} from './olivo.mjs?v=3acefffeba';
-import {installCulling} from './descarte.mjs?v=2da74eb8ba';
+import {installCulling} from './descarte.mjs?v=8e42510aea';
 import {parkShadows} from './parc-shadow.mjs?v=67f0efc45a';
 import {parc} from './parc.mjs?v=c910e0909f';
 import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
@@ -17,7 +17,7 @@ import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=3b55370b25';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=2210514220';
+import {detallesObjetos} from './detalles-objetos.mjs?v=5de6e0e137';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
 import {entorno} from './entorno.mjs?v=0b0f584db0';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
@@ -26,15 +26,15 @@ import {previewYaw,menu,startIndex,inspectionViews} from './visita.mjs?v=6e14a35
 import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=c7217f72ad';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=4904524170';
-import {Post} from './post.mjs?v=8e8a04faed';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=55d50dd6b8';
+import {Post} from './post.mjs?v=24d5da52ce';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=d84adebd40';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=bc9d312f19';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=accf7e083c';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=5ed1bdf560';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=aa7fae17e2';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=12b0907de5';
 import {loadImageTexture,imagesReady} from './images.mjs?v=6ea8decb58';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -1236,7 +1236,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=2746b9b618').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=a58cef2df1').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);

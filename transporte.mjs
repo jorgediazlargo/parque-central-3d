@@ -97,12 +97,13 @@ void main(){
   vec3 p=atPixel(tc,pixel);
   float z=-p.z;
   if(z>32.||z<=0.){gl_FragColor=vec4(0.,0.,0.,max(0.,z));return;}
-  // Refresh one in every "refresh" interleaved tiles per frame. The tiles are larger than the groups of
-  // pixels a GPU runs together: a group with a single new ray costs as much as a full one. Exposed pixels
+  // Refresh one in every "refresh" interleaved tiles per frame. Moving, the tiles are small, so that the
+  // filter blends each one with its neighbours and none is seen to change. At rest the frames are averaged:
+  // tiles larger than the groups of pixels a GPU runs together, where a single new ray costs as a full group. Exposed pixels
   // always trace new rays. Mark reused pixels so that repeated filtering
   // does not smear the same penumbra as it travels across the screen.
   if(refreshTile>=0){
-    ivec2 tile=ivec2(gl_FragCoord.xy)/16;
+    ivec2 tile=ivec2(gl_FragCoord.xy)/(still?16:4);
     if(((tile.x+5*tile.y)%refresh)!=refreshTile){
       vec4 cached=historyAt((vec2(tc)+.5)*pixel,texelFetch(depthTex,tc,0).r,z);
       if(cached.a>=.999){gl_FragColor=vec4(cached.rgb,-z);return;}

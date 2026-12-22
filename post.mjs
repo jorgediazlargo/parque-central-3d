@@ -1,9 +1,9 @@
 import {TurnView,reconstruct} from './reproyeccion.mjs?v=0fdd38a6b6';
 import {sourceUniforms} from './geometria-luz.mjs?v=15bdc0f7ef';
-import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=5f6f758cf2';
+import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=91e5a9b792';
 import {Lens} from './optica.mjs?v=eb225bc8b6';
 import {solar} from './sol.mjs?v=c7217f72ad';
-import {History} from './reuso.mjs?v=658c37f680';
+import {History} from './reuso.mjs?v=768ae8689f';
 import * as THREE from './assets/three.module.js';
 
 // HDR post-processing after one multisampled scene render:
