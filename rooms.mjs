@@ -1,10 +1,10 @@
 import * as THREE from './assets/three.module.js';
 import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
-import {lightObject} from './lighting.mjs?v=55d50dd6b8';
+import {lightObject} from './lighting.mjs?v=6e85a48640';
 import {preloadRolls} from './tejido.mjs?v=da40bfc57c';
 import {loadImageTexture,prefetchImage} from './images.mjs?v=6ea8decb58';
 import {clothMaps} from './bedding.mjs?v=5ed1bdf560';
-import {cropReflection} from './mirrors.mjs?v=802aa62062';
+import {cropReflection} from './mirrors.mjs?v=7f61dc5d47';
 import {createCurtain,createBlind} from './curtains.mjs?v=c717459465';
 
 // Per-room modules (rooms/<id>.mjs), each exporting `async function apply(ctx)`.

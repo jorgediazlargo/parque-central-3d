@@ -1,4 +1,4 @@
-import {worldRays,sourceRays} from './geometria-luz.mjs?v=15bdc0f7ef';
+import {worldRays,sourceRays} from './geometria-luz.mjs?v=0e647dae60';
 // Near-field diffuse exchange for the HDR camera. Distances are in metres.
 // No dependency on object IDs, vertex attributes, UV charts or triangle count.
 // Keep the post buffer single-target (WebGL 2 + multisampling). Opaque faces

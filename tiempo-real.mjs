@@ -36,10 +36,11 @@
 import {houseMaps,housePass} from './casa-circuitos.mjs?v=22c44a4254';
 import {circuit} from './circuitos.mjs?v=f232b6bdee';
 import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from './superficies-luz.mjs?v=dd5f7619df';
-import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS} from './geometria-luz.mjs?v=15bdc0f7ef';
+import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS,ALL_PTS,ALL_LNS} from './geometria-luz.mjs?v=0e647dae60';
+import {ContactCache} from './contacto.mjs?v=15107589cd';
 import {SOLID,cellRaster,opacity,distanceSeed,shadowFieldGLSL} from './sombras.mjs?v=a3a9bc1ee2';
 import * as THREE from './assets/three.module.js';
-import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=55d50dd6b8';
+import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=6e85a48640';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -80,8 +81,15 @@ uniform int livePortalCount;
 uniform vec2 livePortalReturn[${MAX_PORTALS}];
 uniform vec4 livePortal[${MAX_PORTALS}],livePortalInfo[${MAX_PORTALS}];
 uniform int liveMask;uniform vec4 liveWin[${MAX_WIN}];uniform vec2 liveWinY[${MAX_WIN}];uniform vec3 liveSky;uniform float liveSteps,liveLamps,liveSheer;
-uniform vec4 livePt[${MAX_PTS}],livePtInfo[${MAX_PTS}];uniform vec3 livePtCol[${MAX_PTS}];
-uniform vec4 liveLnA[${MAX_LNS}],liveLnB[${MAX_LNS}],liveLnN[${MAX_LNS}];uniform vec3 liveLnCol[${MAX_LNS}];
+#if defined(LIVE_MOBILE)||defined(LIVE_FEW)
+#define LIVE_PTS ${MAX_PTS}
+#define LIVE_LNS ${MAX_LNS}
+#else
+#define LIVE_PTS ${ALL_PTS}
+#define LIVE_LNS ${ALL_LNS}
+#endif
+uniform vec4 livePt[LIVE_PTS],livePtInfo[LIVE_PTS];uniform vec3 livePtCol[LIVE_PTS];
+uniform vec4 liveLnA[LIVE_LNS],liveLnB[LIVE_LNS],liveLnN[LIVE_LNS];uniform vec3 liveLnCol[LIVE_LNS];
 uniform highp usampler2D liveRooms;uniform int liveSlotOf[${ROOM_IDS}];uniform float liveRoomW[${MAX_ROOMS}];uniform int liveRoomZ[${MAX_ROOMS}];uniform vec2 liveRoomG[${MAX_ROOMS}];
 ${shadowFieldGLSL(VOX)}
 bool liveOutside(vec3 p){vec3 u=(p-liveMin)/liveSize;return any(lessThan(u,vec3(-.02)))||any(greaterThan(u,vec3(1.02)));}
@@ -497,7 +505,7 @@ vec3 liveIrradianceHQ(vec3 p,vec3 n){
 #ifdef LIVE_CACHE
 // Left/right are the two geometry revisions. Bottom/top are sky and fixtures.
 // Visibility is identical in both lighting passes. Apply gains AFTER decoding.
-uniform highp sampler2D liveMap,liveVol;uniform float liveMapT;uniform int liveOld;
+uniform highp sampler2D liveMap,liveVol,litVol;uniform float liveMapT;uniform int liveOld;
 uniform ivec2 liveSkyPages;
 int skyPage(int page){return page==liveOld?liveSkyPages.x:liveSkyPages.y;}
 vec4 liveBlend(vec3 eo,float vo,vec3 en,float vn){
@@ -516,12 +524,12 @@ vec3 liveVolLight(ivec2 at,vec4 sky){
   if(liveLamps>0.0)e+=electricFill(e)*liveDec(texelFetch(liveVol,at+ivec2(0,${ADIMS[1]*ADIMS[2]}),0).rgb);
   return e;
 }
+// litVol: liveVolLight() of every cell, decoded and mixed once per change (LIT_FS).
 vec3 liveVolSide(int half_,vec3 p,vec3 n,out float ws){
   const vec3 st=vec3(${(2*VOX).toFixed(2)});vec3 o0=liveMin+st*.5;
   vec3 q=p+n*.07,f=clamp((q-o0)/st,vec3(0.0),vec3(${ADIMS.map(d=>d-1).join(',')})-.001),b=floor(f),t=f-b;
   vec3 sum=vec3(0.0),n2=n*n;ws=0.0;int zone=liveZone(p+n*.1);
   ivec3 fn=ivec3(n.x>=0.0?0:1,n.y>=0.0?2:3,n.z>=0.0?4:5);
-  ivec2 shift=ivec2((skyPage(half_)-half_)*${ADIMS[0]*6},0);
   for(int i=0;i<liveCorners;i++){
     vec3 o=vec3(float(i&1),float((i>>1)&1),float((i>>2)&1));
     ivec3 c=ivec3(b+o);vec3 w3=mix(1.0-t,t,o);float w=w3.x*w3.y*w3.z;
@@ -529,15 +537,15 @@ vec3 liveVolSide(int half_,vec3 p,vec3 n,out float ws){
     if(zone!=0&&(zone&liveZone(o0+vec3(c)*st))==0)continue;
     w*=smoothstep(-.04,.06,dot(o0+vec3(c)*st-p,n))+.002;
     ivec2 at=ivec2(half_*${ADIMS[0]*6}+c.x*6,c.z*${ADIMS[1]}+c.y);
-    vec4 ex=texelFetch(liveVol,shift+at+ivec2(fn.x,0),0),ey=texelFetch(liveVol,shift+at+ivec2(fn.y,0),0),ez=texelFetch(liveVol,shift+at+ivec2(fn.z,0),0);
+    vec4 ex=texelFetch(litVol,at+ivec2(fn.x,0),0),ey=texelFetch(litVol,at+ivec2(fn.y,0),0),ez=texelFetch(litVol,at+ivec2(fn.z,0),0);
     w*=ex.a;
-    vec3 A=liveVolLight(at+ivec2(fn.x,0),ex);
-    vec3 B=liveVolLight(at+ivec2(fn.y,0),ey);
-    vec3 C=liveVolLight(at+ivec2(fn.z,0),ez);
+    vec3 A=ex.rgb;
+    vec3 B=ey.rgb;
+    vec3 C=ez.rgb;
     ivec2 ix=at+ivec2(1-fn.x,0),iy=at+ivec2(5-fn.y,0),iz=at+ivec2(9-fn.z,0);
-    vec3 a=liveVolLight(ix,texelFetch(liveVol,shift+ix,0));
-    vec3 b_=liveVolLight(iy,texelFetch(liveVol,shift+iy,0));
-    vec3 c_=liveVolLight(iz,texelFetch(liveVol,shift+iz,0));
+    vec3 a=texelFetch(litVol,ix,0).rgb;
+    vec3 b_=texelFetch(litVol,iy,0).rgb;
+    vec3 c_=texelFetch(litVol,iz,0).rgb;
     // Opposed samples give the odd (directional) part of the irradiance
     // polynomial. Squaring the normal for both parts flattens relief when
     // a source grazes a surface. Limit undershoot where the lobe is sharp.
@@ -560,16 +568,15 @@ vec3 liveGlassSide(int half_,vec3 p,vec3 n,out float ws){
   const vec3 st=vec3(${(2*VOX).toFixed(2)});vec3 o0=liveMin+st*.5,a=abs(n);
   vec3 f=clamp((p+n*.07-o0)/st,vec3(0.0),vec3(${ADIMS.map(d=>d-1).join(',')})-.001),b=floor(f),t=f-b;
   int face=a.x>max(a.y,a.z)?(n.x>=0.0?0:1):a.y>a.z?(n.y>=0.0?2:3):(n.z>=0.0?4:5);
-  ivec2 shift=ivec2((skyPage(half_)-half_)*${ADIMS[0]*6},0);
   vec3 sum=vec3(0.0);ws=0.0;int zone=liveZone(p+n*.1);
   for(int i=0;i<liveCorners;i++){
     vec3 o=vec3(float(i&1),float((i>>1)&1),float((i>>2)&1));
     ivec3 c=ivec3(b+o);vec3 w3=mix(1.0-t,t,o);float w=w3.x*w3.y*w3.z;
     if(zone!=0&&(zone&liveZone(o0+vec3(c)*st))==0)continue;
     ivec2 at=ivec2(half_*${ADIMS[0]*6}+c.x*6+face,c.z*${ADIMS[1]}+c.y);
-    vec4 e=texelFetch(liveVol,shift+at,0);
+    vec4 e=texelFetch(litVol,at,0);
     w*=(smoothstep(-.04,.06,dot(o0+vec3(c)*st-p,n))+.002)*e.a;
-    sum+=w*liveVolLight(at,e);ws+=w;
+    sum+=w*e.rgb;ws+=w;
   }
   return sum;
 }
@@ -604,7 +611,7 @@ vec4 liveSurfaceEU(vec3 p,vec3 n,vec2 uv,vec2 luv){
   }
   return liveVolE(p,n);
 }
-// Short visibility is evaluated once per receiver in transporte.mjs.
+// Short visibility is kept apart, on the surfaces (contacto.mjs).
 vec4 liveObjectE(vec3 p,vec3 n){return liveVolE(p,n);}
 #else
 vec4 liveSurfaceE(vec3 p,vec3 n,vec2 uv){return vec4(liveIrradiance(p,n),1.0);}
@@ -781,7 +788,7 @@ function doorOf(o){return !!o.userData.door;}
 const N=DIMS[0]*DIMS[1]*DIMS[2],AN=ADIMS[0]*ADIMS[1]*ADIMS[2];
 // Occupancy (opacity per 7 cm voxel) and albedo sums (r, g, b, count per 14 cm cell) of the
 // opaque surfaces `want` accepts.
-function surfaces(scene,want){
+function surfaces(scene,want,receivers=false){
   const meshes=[],leds=[];
   scene.traverseVisible(o=>{
     if(!o.isMesh||o.isReflector||o.userData.shadowOnly||!want(o))return;
@@ -792,8 +799,8 @@ function surfaces(scene,want){
       // Animated skins and procedural backgrounds opt in to an explicit
       // pose snapshot with castShadow. Their live depth always participates.
       if((m.isShaderMaterial||o.isSkinnedMesh)&&!o.castShadow)continue;
-      if(SKIP.has(ex)||!m.depthWrite||m.transmission>0||m.userData.translucency>0)continue;
-      if(m.transparent&&!m.alphaTest&&(m.opacity<1||m.map||m.alphaMap))continue;
+      const clear=SKIP.has(ex)||m.transmission>0||m.userData.translucency>0||m.transparent&&!m.alphaTest&&(m.opacity<1||m.map||m.alphaMap);
+      if(!m.depthWrite||!!clear!==receivers)continue;
       meshes.push(draw);
     }
   });
@@ -863,14 +870,14 @@ export async function preloadField(profile='4k',mobile=false){
     return {key,side:mobile?4:8,fixed,occ,sdf,albedo,emit,tris,albedos};
   }catch(e){console.warn('Se calculará el campo solar localmente.',e);return null;}
 }
-function* voxelize(scene,want,near=null,onlyNear=false,groupLED=null){
+function* voxelize(scene,want,near=null,onlyNear=false,groupLED=null,receivers=false){
   const [nx,ny]=DIMS,[ax,ay]=ADIMS;
   const occ=onlyNear?null:new Uint8Array(N);
   const alb=onlyNear?null:new Float32Array(AN*4),emit=onlyNear?null:new Float32Array(AN*3);
   const box=new THREE.Box3(new THREE.Vector3(...MIN),new THREE.Vector3(...MAX)),wb=new THREE.Box3();
   const A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),M=new THREE.Matrix4(),IM=new THREE.Matrix4();
   const coverage=onlyNear?null:new Float32Array(N);
-  const {meshes,leds}=surfaces(scene,want),albedos={};
+  const {meshes,leds}=surfaces(scene,want,receivers),albedos={};
   let tris=0,solid=false,projected=0,tc,source;
   const raster=cellRaster(MIN,DIMS,VOX,(x,y,z,area)=>{
     const v=(z*ny+y)*nx+x;
@@ -1246,16 +1253,17 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   const bakeGains=()=>{const g=uniforms.liveBakeG.value;g.fill(1);if(!mobile)for(const r of rooms)g[r.id]=BAKED_GAIN[r.name]??BAKED_GAIN['*'];};
   const V4=(...a)=>new THREE.Vector4(...a),V3=(...a)=>new THREE.Vector3(...a),V2=(...a)=>new THREE.Vector2(...a),fill=(n,f)=>Array.from({length:n},f);
   const windows=(data.sunProtection?.shutters||[]).map(s=>({...s,zone:zoneAt(rooms,(s.x0+s.x1)/2,s.z+.4)})).filter(w=>w.zone);
+  const PTS=mobile?MAX_PTS:ALL_PTS,LNS=mobile?MAX_LNS:ALL_LNS;
   const uniforms={
     liveSdf:{value:sdf},liveAlb:{value:alb},liveEmit:{value:emit},liveLed:{value:1},liveMin:{value:V3(...MIN)},liveSize:{value:V3(...DIMS.map(d=>d*VOX))},
     liveProbe:{value:rts[0].texture},liveProbeOrigin:{value:V3(...PROBE.origin)},liveProbeStep:{value:V3(...PROBE.step)},liveProbeDims:{value:PROBE.dims},
     liveWin:{value:fill(MAX_WIN,()=>V4(0,0,-99,0))},liveWinY:{value:fill(MAX_WIN,()=>V2())},
-    liveCorners:{value:8},liveWindows:{value:MAX_WIN},livePoints:{value:MAX_PTS},liveLines:{value:MAX_LNS},
+    liveCorners:{value:8},liveWindows:{value:MAX_WIN},livePoints:{value:PTS},liveLines:{value:LNS},
     livePanels:{value:6},liveGatherRays:{value:GATHER_RAYS},liveMarchSteps:{value:64},
     livePortalCount:{value:0},livePortalReturn:{value:fill(MAX_PORTALS,()=>V2())},livePortal:{value:fill(MAX_PORTALS,()=>V4())},livePortalInfo:{value:fill(MAX_PORTALS,()=>V4())},
     liveMask:{value:15},liveCal:{value:V3(...(mobile?CAL_MOBILE:CAL))},liveGatherGain:{value:GATHER_GAIN},liveSky:{value:V3()},liveSheer:{value:1},liveSteps:{value:mobile?8:12},liveLamps:{value:1},
-    livePt:{value:fill(MAX_PTS,()=>V4())},livePtInfo:{value:fill(MAX_PTS,()=>V4())},livePtCol:{value:fill(MAX_PTS,()=>V3())},
-    liveLnA:{value:fill(MAX_LNS,()=>V4())},liveLnB:{value:fill(MAX_LNS,()=>V4())},liveLnN:{value:fill(MAX_LNS,()=>V4())},liveLnCol:{value:fill(MAX_LNS,()=>V3())},
+    livePt:{value:fill(PTS,()=>V4())},livePtInfo:{value:fill(PTS,()=>V4())},livePtCol:{value:fill(PTS,()=>V3())},
+    liveLnA:{value:fill(LNS,()=>V4())},liveLnB:{value:fill(LNS,()=>V4())},liveLnN:{value:fill(LNS,()=>V4())},liveLnCol:{value:fill(LNS,()=>V3())},
     liveRooms:{value:roomTex},liveBakeG:{value:new Float32Array(ROOM_IDS).fill(1)},liveSlotOf:{value:new Int32Array(ROOM_IDS).fill(-1)},liveRoomW:{value:new Float32Array(MAX_ROOMS)},liveRoomZ:{value:new Int32Array(MAX_ROOMS)},liveRoomG:{value:fill(MAX_ROOMS,()=>new THREE.Vector2(1,1))}
   };
   bakeGains();
@@ -1271,7 +1279,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     basis.liveProbeY.value=mobile&&lamps?H:0;
   }
   const pass=new THREE.ShaderMaterial({uniforms:{...uniforms,...basis,prevProbe:{value:rts[0].texture},frameSeed:{value:0},rays:{value:mobile?4:8},blend:{value:1}},
-    vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',fragmentShader:'#define PI 3.141592653589793\n'+PROBE_FS,depthTest:false,depthWrite:false});
+    vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',fragmentShader:(mobile?'#define LIVE_FEW\n':'')+'#define PI 3.141592653589793\n'+PROBE_FS,depthTest:false,depthWrite:false});
   const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),pass);quad.frustumCulled=false;
   const passScene=new THREE.Scene();passScene.add(quad);const passCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   for(const rt of rts){renderer.setRenderTarget(rt);renderer.setClearColor(0x000000,0);renderer.clear();}
@@ -1282,17 +1290,25 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   // Left/right: old and new geometry. Lower/upper: sky and lamps. Two samplers total.
   const rt10=(w,h,filter)=>{const rt=new THREE.WebGLRenderTarget(w,h,{type:THREE.UnsignedByteType,format:THREE.RGBAFormat,minFilter:filter,magFilter:filter,depthBuffer:false,generateMipmaps:false});rt.texture.internalFormat='RGB10_A2';rt.texture.type='UNSIGNED_INT_2_10_10_10_REV';return rt;};   // three r180 maps a GL constant's name straight to it (WebGLUtils.convert)
   const mapRT=cacheOn?rt10(2*MAP[0],2*MAP[1],THREE.LinearFilter):null,volRT=cacheOn?rt10(2*VW,2*VH,THREE.NearestFilter):null;
+  const litRT=cacheOn?new THREE.WebGLRenderTarget(2*VW,VH,{type:THREE.HalfFloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:false,generateMipmaps:false}):null;
   let shown=0,awake=true;
   const clearHalf=(rt,half,upper)=>{
     const prior=renderer.getRenderTarget(),w=rt.width/2,h=rt.height/2;
     rt.scissorTest=true;rt.scissor.set(half*w,upper?h:0,w,upper===undefined?rt.height:h);rt.viewport.set(0,0,rt.width,rt.height);
     renderer.setRenderTarget(rt);renderer.setClearColor(0x000000,0);renderer.clear(true,false,false);rt.scissorTest=false;renderer.setRenderTarget(prior);};
   if(cacheOn)for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}
-  Object.assign(uniforms,{liveMap:{value:mapRT?.texture||null},liveVol:{value:volRT?.texture||null},liveMapT:{value:0},liveOld:{value:0},liveSkyPages:{value:new Int32Array(2)}});
+  Object.assign(uniforms,{liveMap:{value:mapRT?.texture||null},liveVol:{value:volRT?.texture||null},litVol:{value:litRT?.texture||null},liveMapT:{value:0},liveOld:{value:0},liveSkyPages:{value:new Int32Array(2)}});
   const maps=await mapsReady;
   const houseUniforms={houseAvailable:{value:!!maps},houseMapsTex:{value:maps},housePower:{value:power}};
   const mapMat=new THREE.ShaderMaterial({uniforms:{...uniforms,...basis,...houseUniforms,liveBakeSlot:{value:-1}},vertexShader:MAP_VS,fragmentShader:'#define PI 3.141592653589793\n'+MAP_FS,side:THREE.DoubleSide,depthTest:false,depthWrite:false});
   const volMat=new THREE.ShaderMaterial({uniforms:{...uniforms,...basis,liveVolX0:{value:0}},vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',fragmentShader:'#define PI 3.141592653589793\n'+VOL_FS,depthTest:false,depthWrite:false});
+  const litMat=new THREE.ShaderMaterial({uniforms,defines:{LIVE_LIGHT:'',LIVE_CACHE:''},vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',fragmentShader:'#define PI 3.141592653589793\n'+GLSL+`
+void main(){
+  ivec2 at=ivec2(gl_FragCoord.xy);int page=at.x/${ADIMS[0]*6};
+  vec4 s=texelFetch(liveVol,at+ivec2((skyPage(page)-page)*${ADIMS[0]*6},0),0);
+  gl_FragColor=vec4(liveVolLight(at,s),s.a);
+}`,depthTest:false,depthWrite:false});
+  const litScene=new THREE.Scene(),litQuad=new THREE.Mesh(quad.geometry,litMat);litQuad.frustumCulled=false;litScene.add(litQuad);
   const volScene=new THREE.Scene(),volQuad=new THREE.Mesh(quad.geometry,volMat);volQuad.frustumCulled=false;volScene.add(volQuad);
   // The house's lightmapped meshes, drawn again in their lightmap UVs (same geometry, no copy).
   const mapScene=new THREE.Scene(),proxies=new Map();mapScene.matrixWorldAutoUpdate=false;
@@ -1360,6 +1376,14 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     renderer.setRenderTarget(target);renderer.render(sceneToDraw,passCam);
     target.scissorTest=false;renderer.setRenderTarget(prior);renderer.autoClear=auto;
   };
+  // The furniture's light again only when something it depends on changed.
+  let litKey='';
+  function lightVolume(){
+    if(!cacheOn||!awake)return;
+    const u=uniforms,key=[...u.liveSky.value.toArray(),u.liveLamps.value,u.liveOld.value,...u.liveSkyPages.value,job?.phase==='fade'?job.t0:0].join();
+    if(key===litKey)return;
+    litKey=key;draw(litRT,litScene,null);
+  }
   function probeStep(it){
     const next=1-cur;
     // Fixed seeds and a fixed count: the same change gives the same light, whatever the frame rate.
@@ -1463,8 +1487,22 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   }
   applySky();
 
+  // -------- the contact shadows, kept on the surfaces (contacto.mjs)
+  const contact=cacheOn&&detailTex?new ContactCache(renderer,{dims:DIMS,origin:MIN,scale:side/VOX}):null;
+  let glass=null;
+  function layContact(again=true){
+    if(!contact)return;
+    const t=performance.now();
+    // Glass receives (what is behind it is seen through its shadow) but does not cast.
+    if(again||!glass)glass=runSync(voxelize(scene,()=>true,createGrid(MIN,DIMS,VOX,side,true),true,null,true)).near;
+    contact.setHouse(withMovers(detailTex.image.data,glass,N,side),detailTex,roomTex,roomTex.image.data);
+    contact.layoutMs=performance.now()-t;
+  }
+  const contactLights=zones=>contact?.setLights({windows,points:fx.pts,lines:fx.lns,power},zones);
+  if(contact){Object.assign(uniforms,contact.uniforms);{const [x,z]=data.spawn||[9,-4];contact.eye=[x,1.6,z];}layContact();contactLights();}
+
   // -------- the active area: room boxes near the camera, their fixtures and windows
-  const slots=fill(MAX_ROOMS,()=>({room:null,w:0,age:0,ready:false}));let rect=[0,0,W,H],area=[0,0,0,0],activeKey='',cam=[...(data.spawn||[9,-4])];
+  const slots=fill(MAX_ROOMS,()=>({room:null,w:0,age:0,ready:false}));let rect=[0,0,W,H],area=[0,0,0,0],activeKey='',lacking=0,chosen=0,cam=[...(data.spawn||[9,-4])];
   const distTo=(r,x,z)=>{const [x0,z0,x1,z1]=r.cells||r.box;return Math.hypot(Math.max(x0-x,0,x-x1),Math.max(z0-z,0,z-z1));};
   // The cache must switch a whole open space together. Otherwise a walk
   // from the study leaves the dining floor on the daylight bake while the
@@ -1496,9 +1534,11 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     // Keep the solved rooms for the whole walk, including short pauses.
     // Do not rebake both atlases solely because the eye stopped. The menu,
     // a lighting edit or approaching a new zone still selects a full set.
-    if(cacheOn&&touring&&activeKey&&!rooms.some(r=>!held.has(r)&&((r.zone&here)||distTo(r,x,z)<1.5)))return;
+    // A room already solved whose fixtures did not fit in the list: once in it, choose them again.
+    const dark=lacking&here&~chosen;
+    if(cacheOn&&touring&&activeKey&&!dark&&!rooms.some(r=>!held.has(r)&&((r.zone&here)||distTo(r,x,z)<1.5)))return;
     const pick=nearbyRooms(x,z,primary,here,held);
-    const key=pick.map(r=>r.name).sort().join('|');if(key===activeKey&&!lightsOnly)return;activeKey=key;
+    const key=pick.map(r=>r.name).sort().join('|');const same=key===activeKey;if(same&&!lightsOnly&&!dark)return;if(same&&dark)lightsOnly=true;activeKey=key;
     // Keep the slots of rooms that stay (their fade), fill the free ones.
     for(const s of slots)if(s.room&&!pick.includes(s.room)){s.room=null;s.w=0;s.ready=false;}
     for(const r of pick)if(!slots.some(s=>s.room===r)){const s=slots.find(s=>!s.room);s.room=r;s.w=0;s.age=0;s.ready=false;}
@@ -1511,11 +1551,12 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     // The camera's zones first (nearest first), then the others' by distance.
     const near=(list,max,at)=>list.filter(l=>l.zone&zones).map(l=>({l,d:Math.hypot(at(l)[0]-x,at(l)[1]-z)+(l.zone&here?0:100)})).sort((a,b)=>a.d-b.d).slice(0,max).map(p=>p.l);
     const enabled=l=>power[l.circuit]>0;
-    const pts=near(fx.pts.filter(enabled),MAX_PTS,p=>[p.p[0],p.p[2]]),lns=near(fx.lns.filter(enabled),MAX_LNS,l=>l.mid),wins=near(windows,MAX_WIN,w=>[(w.x0+w.x1)/2,w.z]);
+    const pts=near(fx.pts.filter(enabled),PTS,p=>[p.p[0],p.p[2]]),lns=near(fx.lns.filter(enabled),LNS,l=>l.mid),wins=near(windows,MAX_WIN,w=>[(w.x0+w.x1)/2,w.z]);
+    lacking=0;chosen=here;for(const [all,used] of [[fx.pts,pts],[fx.lns,lns]])for(const l of all)if((l.zone&zones)&&enabled(l)&&!used.includes(l))lacking|=l.zone;
     uniforms.livePoints.value=pts.length;uniforms.liveLines.value=lns.length;uniforms.liveWindows.value=wins.length;
-    for(let i=0;i<MAX_PTS;i++){const p=pts[i];
+    for(let i=0;i<PTS;i++){const p=pts[i];
       uniforms.livePt.value[i].set(...(p?[...p.p,p.power*power[p.circuit]]:[0,-99,0,0]));uniforms.livePtInfo.value[i].set(p?.r||0,p?.kind||0,p?.zone||0,p?.circuit??-1);uniforms.livePtCol.value[i].set(...(p?.color||[0,0,0]));}
-    for(let i=0;i<MAX_LNS;i++){const l=lns[i];
+    for(let i=0;i<LNS;i++){const l=lns[i];
       uniforms.liveLnA.value[i].set(...(l?l.a:[0,0,1,0]));uniforms.liveLnB.value[i].set(l?.y||0,l?l.power*power[l.circuit]:0,l?.zone||0,l?.circuit??-1);
       uniforms.liveLnN.value[i].set(...(l?[...l.n,l.lip]:[0,-1,0,9]));uniforms.liveLnCol.value[i].set(...(l?.color||[0,0,0]));}
     for(let i=0;i<MAX_WIN;i++){const w=wins[i];
@@ -1582,13 +1623,13 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
       }while(again);
       uploadDetail();packRooms(roomTex.image.data);roomTex.needsUpdate=true;
       fx=fixtures(data,field.occ,rooms,fixGains);
-      links=null;updateEmitters();
+      links=null;updateEmitters();layContact();contactLights();
       activeKey='';activate(...cam);snapshotDoors();upload();
     })().finally(()=>{building=null;});
     return building;
   }
   const api={
-    contactField,uniforms,get buildMs(){return buildMs;},get regionMs(){return regionMs;},get tris(){return field.tris;},get albedos(){return field.albedos;},dims:DIMS,state,
+    contactField,contact,uniforms,get buildMs(){return buildMs;},get regionMs(){return regionMs;},get tris(){return field.tris;},get albedos(){return field.albedos;},dims:DIMS,state,
     get rooms(){return rooms;},get charts(){return chartInfo;},get memory(){return {casa:maps?.image.data.byteLength||0,near:detailTex?.image.data.byteLength||0,sdf:2*N,albedo:AN*4,emit:AN*8,probes:W*H*8*2*(mobile?2:1),rooms:DIMS[0]*DIMS[2]*2,map:cacheOn&&awake?MAP[0]*MAP[1]*4*4:0,volume:cacheOn&&awake?VW*VH*4*4:0};},get active(){return activeKey;},
     rebuild:rebuildAll,refresh:rebuildAll,
     // Doors that finished opening or closing: their leaves again in the field, the distances
@@ -1598,7 +1639,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
       const moved=snapshotDoors();if(!moved.length)return 0;
       const t=performance.now();
       field.doors=runSync(voxelize(scene,doorOf,createGrid(MIN,DIMS,VOX,side,true)));
-      uploadDetail();
+      uploadDetail();layContact(moved.some(d=>d.glass));
       for(const d of moved){
         const r=Math.hypot(d.b[0]-d.a[0],d.b[1]-d.a[1])+.1,xs=[d.a[0],d.b[0]],zs=[d.a[1],d.b[1]];
         const box=[Math.min(...xs)-r,Math.min(...zs)-r,Math.max(...xs)+r,Math.max(...zs)+r];
@@ -1611,8 +1652,10 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     },
     circuitsChanged(next){
       if(!power.some((v,i)=>v!==next[i]))return;
+      let zones=0;for(const l of [...fx.pts,...fx.lns])if(power[l.circuit]!==next[l.circuit])zones|=l.zone;
       power.set(next);
       state.lamps=power.some(Boolean);
+      if(zones)contactLights(zones);
       applySky();
       updateEmitters();
       activate(...cam,true);
@@ -1624,13 +1667,21 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     get cache(){const e=job?.todo?.[0];return cacheOn?{...timing,busy:!!job,dirty,phase:job?.phase||null,next:e&&job.phase==='map'?`${e.room.name} ${e.y0}+${e.h} ${e.texels}`:null}:null;},
     // Settled: nothing left to recompute and every active room faded in (desktop), or the probes
     // converged (phones). settled() resolves then (window.__tiempoReal for review hooks).
-    get ready(){return !building&&(cacheOn?!job&&!dirty:acc>=CONVERGED)&&slots.every(s=>!s.room||s.w>=1);},
+    get ready(){return !building&&!contact?.busy&&(cacheOn?!job&&!dirty:acc>=CONVERGED)&&slots.every(s=>!s.room||s.w>=1);},
     settled(){return new Promise(r=>{const f=()=>this.ready?r(true):requestAnimationFrame(f);f();});},
     // Finish the initial pair before capturing reflections. No previous
     // image is visible yet, so neither the atlas nor the rooms need a fade.
-    async prepare(position,progress){
+    // The shadows in sight of an eye, all at once: nobody is looking yet. As soon as the opening
+    // view is known, so the GPU does it while the page is still busy with everything else.
+    ahead(position,gaze=null){
+      if(!contact)return;
+      const t=performance.now();contact.eye=[position.x,position.y,position.z];contact.draft(gaze&&[gaze.x,gaze.y,gaze.z,.5]);
+      contact.solveMs=performance.now()-t;
+    },
+    async prepare(position,progress,gaze=null){
       if(!cacheOn)return;
       cam[0]=position.x;cam[1]=position.z;activate(...cam);
+      this.ahead(position,gaze);if(contact)contact.wait=0;
       if(dirty)startJob();
       while(job){
         for(let i=0;i<16&&job;i++)stepJob(true);
@@ -1640,6 +1691,7 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
         await progress?.(uniforms.liveLamps.value>0?(Number(job.lamps)+part)/2:part);
       }
       slots.forEach((s,i)=>{uniforms.liveRoomW.value[i]=s.w=s.room&&s.ready?1:0;});
+      lightVolume();
     },
     // Test hook: runs a whole recompute at once, waiting for the GPU after each step (its real cost).
     bakeNow(){if(!cacheOn)return null;const px=new Uint16Array(4),gl={finish:()=>renderer.readRenderTargetPixels(rts[cur],0,0,1,1,px)};const out={};let t=performance.now();
@@ -1649,8 +1701,16 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
       return out;},
     // Update active rooms before drawing. Once converged, a sky change only
     // affects the uniforms read by the scene materials.
-    frame(position,moving=false,touring=moving){
+    frame(...args){this.step(...args);lightVolume();},
+    step(position,moving=false,touring=moving){
       frames++;
+      if(contact){if(position)contact.eye=[position.x,position.y,position.z];
+        // The opening view is solved; let its first frames out before going on with the rest.
+        const now=performance.now();
+        if(contact.wait===0)contact.wait=now+300;
+        if(contact.wait&&now>contact.wait){contact.wait=null;contact.refine();}
+        if(!contact.wait)contact.step(moving?contact.busy?3:0:contact.busy?24:16);
+      }
       if(position&&(!touring||position.x!==cam[0]||position.z!==cam[1])){
         cam[0]=position.x;cam[1]=position.z;activate(cam[0],cam[1],false,touring);
       }
@@ -1689,9 +1749,9 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
       cur=next;uniforms.liveProbe.value=rts[cur].texture;
     },
     // Option off: the map and the volume (120 MB) are given back; on again, rebuild() recomputes them.
-    sleep(){if(!cacheOn||!awake)return;awake=false;job=null;mapRT.dispose();volRT.dispose();slots.forEach(s=>{s.ready=false;s.w=0;});dirty=true;},
+    sleep(){if(!cacheOn||!awake)return;awake=false;job=null;mapRT.dispose();volRT.dispose();litRT.dispose();litKey='';slots.forEach(s=>{s.ready=false;s.w=0;});dirty=true;},
     wake(){if(!cacheOn||awake)return;awake=true;for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}shown=0;uniforms.liveOld.value=0;uniforms.liveSkyPages.value.fill(0);uniforms.liveMapT.value=0;restart();},
-    dispose(){maps?.dispose();detailTex?.dispose();roomTex.dispose();sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());mapRT?.dispose();volRT?.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
+    dispose(){maps?.dispose();detailTex?.dispose();roomTex.dispose();sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());contact?.dispose();mapRT?.dispose();volRT?.dispose();litRT?.dispose();litMat.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
   };
   globalThis.__tiempoReal=api;  // review hooks: await __tiempoReal.settled()
   return api;

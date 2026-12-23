@@ -30,7 +30,9 @@ export class Lens{
     if(changed||!enabled||this.shade!==shade||this.pos.distanceToSquared(c.position)>1e-8||
        this.rot.angleTo(c.quaternion)>.00004||!this.proj.equals(c.projectionMatrix))this.count=0;
     this.shade=shade;this.pos.copy(c.position);this.rot.copy(c.quaternion);this.proj.copy(c.projectionMatrix);
-    const n=this.count++;
+    // count weighs the mean and may be held back; the samples go on, never repeating a few.
+    if(!this.count)this.index=0;
+    this.count++;const n=this.index++;
     if(!n)return 0;
     // Touch mode accumulates lighting samples at a fixed pinhole.
     if(!moveLens)return radical(n,2);

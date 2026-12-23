@@ -31,7 +31,7 @@ export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
   target.samples=4;target.dispose();target.scissorTest=true;
   const size=new THREE.Vector2(),crop=new THREE.Matrix4(),pv=new THREE.Matrix4(),edge=new THREE.Vector4();
   const lastEye=new THREE.Vector3(),lastPlane=new THREE.Matrix4();
-  let reuseUntil=0;
+  let reuseUntil=0,held=null;   // texels of the whole pane, for as long as the eye stays where it is
   const corners=Array.from({length:4},()=>new THREE.Vector4());
   const plane=new THREE.Plane(),normal=new THREE.Vector3(),mirrorPos=new THREE.Vector3(),camPos=new THREE.Vector3(),rot=new THREE.Matrix4();
   const look=new THREE.Vector3(),view=new THREE.Vector3(),aim=new THREE.Vector3(),clip=new THREE.Vector4(),q=new THREE.Vector4();
@@ -49,6 +49,7 @@ export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
     const now=performance.now(),turning=camera.userData.turning;
     if(turning&&now<reuseUntil&&lastEye.distanceToSquared(camPos)<1e-8&&lastPlane.equals(o.matrixWorld))return;
     reuseUntil=0;
+    const stayed=lastEye.distanceToSquared(camPos)<1e-8&&lastPlane.equals(o.matrixWorld);
     // Clip the rectangle at the near plane before dividing by w. A corner
     // passing behind the camera used to trigger a full-screen reflection.
     pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(o.matrixWorld);
@@ -67,7 +68,8 @@ export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
     renderer.getDrawingBufferSize(size);
     const mx=4/size.x,my=4/size.y;   // 2 px margin for the bilinear taps
     if(x1<=-1-mx||x0>=1+mx||y1<=-1-my||y0>=1+my||x1<=x0||y1<=y0)return;
-    if(turning&&corners.every(p=>p.w>camera.near)&&x0> -1.6&&x1<1.6&&y0> -1.6&&y1<1.6){
+    const whole=turning&&corners.every(p=>p.w>camera.near)&&x0> -1.6&&x1<1.6&&y0> -1.6&&y1<1.6;
+    if(whole){
       x0-=mx;x1+=mx;y0-=my;y1+=my;
       lastEye.copy(camPos);lastPlane.copy(o.matrixWorld);reuseUntil=now+100;
     }else{
@@ -87,7 +89,8 @@ export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
     // Match the resolution of the current scene pass without resizing the mirror.
     const pass=renderer.getRenderTarget();
     const bw=(x1-x0)/2*(pass?.width??size.x),bh=(y1-y0)/2*(pass?.height??size.y),k=Math.min(turning?.78:1,Math.sqrt(budget/(bw*bh)));
-    const w=Math.min(W,Math.ceil(bw*k)),h=Math.min(H,Math.ceil(bh*k));
+    let w=Math.min(W,Math.ceil(bw*k)),h=Math.min(H,Math.ceil(bh*k));
+    if(whole){if(stayed&&held)[w,h]=held;else held=[w,h];}else held=null;
     target.viewport.set(0,0,w,h);target.scissor.set(0,0,w,h);
     // Stock Reflector placement of the mirrored camera.
     view.reflect(normal).negate().add(mirrorPos);
@@ -97,6 +100,19 @@ export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
     virtualCamera.position.copy(view);virtualCamera.up.set(0,1,0).applyMatrix4(rot).reflect(normal);
     virtualCamera.lookAt(aim);virtualCamera.far=camera.far;virtualCamera.updateMatrixWorld();
     virtualCamera.projectionMatrix.multiplyMatrices(crop,camera.projectionMatrix);
+    if(whole){
+      // What the glass shows depends on where the eye is, not on where it looks. Drawn square on
+      // to the pane, each texel is a fixed point of it: a turn never moves the samples, and
+      // drawing it again (something may move in the reflection) gives the same picture.
+      look.copy(virtualCamera.position).add(normal);virtualCamera.up.set(0,1,0);virtualCamera.lookAt(look);virtualCamera.updateMatrixWorld();
+      let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity,d=1;
+      for(let i=0;i<4;i++){
+        const p=corners[i].set(i===1||i===2?bb.max.x:bb.min.x,i<2?bb.min.y:bb.max.y,0,1).applyMatrix4(o.matrixWorld).applyMatrix4(virtualCamera.matrixWorldInverse);
+        l=Math.min(l,p.x);r=Math.max(r,p.x);b=Math.min(b,p.y);t=Math.max(t,p.y);d=-p.z;
+      }
+      const px=2*(r-l)/w,py=2*(t-b)/h,f=camera.near/d;
+      virtualCamera.projectionMatrix.makePerspective((l-px)*f,(r+px)*f,(t+py)*f,(b-py)*f,camera.near,camera.far);
+    }
     const u=w/W,v=h/H;
     textureMatrix.set(.5*u,0,0,.5*u, 0,.5*v,0,.5*v, 0,0,.5,.5, 0,0,0,1);
     textureMatrix.multiply(virtualCamera.projectionMatrix).multiply(virtualCamera.matrixWorldInverse).multiply(o.matrixWorld);

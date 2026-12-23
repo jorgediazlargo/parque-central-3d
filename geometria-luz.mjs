@@ -195,7 +195,9 @@ vec2 worldContact(vec3 p,vec3 n,float radius,float phase,float jitter){
 // Same area sources as the irradiance cache. Estimate a source's importance
 // from its projected area and power, then sample a point on the source, not a
 // single ray to its centre. Penumbra grows with blocker/receiver separation.
-export const MAX_WIN=8,MAX_PTS=24,MAX_LNS=12;
+// ALL_*: a computer, where the lamps are only gone through while the light is being solved, takes
+// every fixture of the rooms around. A phone goes through them for each pixel: the nearest MAX_*.
+export const MAX_WIN=8,MAX_PTS=24,MAX_LNS=12,ALL_PTS=80,ALL_LNS=24;
 export const sourceUniforms=['liveWindows','livePoints','liveLines','liveRooms','liveSky','liveLamps','liveMask',
   'liveWin','liveWinY','livePt','livePtInfo','livePtCol','liveLnA','liveLnB','liveLnN','liveLnCol'];
 export const sourceRays=`
@@ -245,7 +247,7 @@ vec2 areaShadow(vec3 p,vec3 n,float ambient,vec3 random){
   float stop=0.;
   if(lamps>0.){
     vec2 disk=sqrt(random.x)*vec2(cos(2.*pi*random.y),sin(2.*pi*random.y));
-    for(int i=0;i<livePoints;i++){
+    for(int i=0;i<min(livePoints,${MAX_PTS});i++){
       vec4 info=livePtInfo[i];
       if((int(info.z)&zone)==0)continue;
       vec4 light=livePt[i];
@@ -265,7 +267,7 @@ vec2 areaShadow(vec3 p,vec3 n,float ambient,vec3 random){
       }
       if(chooseLight(w,Q,sum,L,xi))stop=info.y<.5?.075:info.x+.018;
     }
-    for(int i=0;i<liveLines;i++){
+    for(int i=0;i<min(liveLines,${MAX_LNS});i++){
       vec4 info=liveLnB[i],axis=liveLnA[i],normal=liveLnN[i];
       if((int(info.z)&zone)==0||P.y<normal.w)continue;
       vec2 uv=mix(axis.xy,axis.zw,random.x);

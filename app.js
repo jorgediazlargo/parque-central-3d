@@ -17,30 +17,30 @@ import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=3b55370b25';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=5de6e0e137';
+import {detallesObjetos} from './detalles-objetos.mjs?v=4a61dae9b1';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
 import {entorno} from './entorno.mjs?v=0b0f584db0';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
 import {styling} from './styling.mjs?v=2f034262b5';
-import {previewYaw,menu,startIndex,inspectionViews} from './visita.mjs?v=6e14a3585e';
+import {previewYaw,menu,startIndex,inspectionViews,views as visitViews} from './visita.mjs?v=6e14a3585e';
 import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=c7217f72ad';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=55d50dd6b8';
-import {Post} from './post.mjs?v=24d5da52ce';
+import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=6e85a48640';
+import {Post} from './post.mjs?v=8a44519856';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=bc9d312f19';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=59a2031f0c';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=accf7e083c';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=5ed1bdf560';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=12b0907de5';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=6b4b30f061';
 import {loadImageTexture,imagesReady} from './images.mjs?v=6ea8decb58';
 import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=90ec2c566f';
 import {createVitrinas} from './vitrinas.mjs?v=ded16fb544';
-import {createMirrors} from './mirrors.mjs?v=802aa62062';
+import {createMirrors} from './mirrors.mjs?v=7f61dc5d47';
 import {finishBands} from './motor/asientos.mjs?v=909db34571';
 import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=a104a19d2d';
 import {createAvatar} from './avatar.mjs?v=1260b64d63';
@@ -760,9 +760,8 @@ async function initScene(buffer,bake){
   camera.position.set(player[0],eye,player[1]);
   // HDR scene, contact occlusion, auto exposure, bloom, tone mapping and grain (post.mjs).
   composer=new Post(renderer,scene,camera,{grain:.006,contrast:.62,white:[.91,1,1.17]});composer.sun=sun;
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  composer.settings.stillGrain=reduced.matches;
-  reduced.addEventListener('change',e=>{composer.settings.stillGrain=e.matches;});
+  // The grain keeps its pattern: nothing in the picture changes unless something in the house does.
+  composer.settings.stillGrain=true;
   // Night exposure: a lower key and floor so the auto exposure keeps it an evening (pools
   // of lamplight, dark corners) instead of lifting it back to daylight brightness.
   const {key,minExposure,contrast,vignette,white}=composer.settings;
@@ -944,6 +943,10 @@ async function enableLive(initial){
   live.quality(quality.index);liveSky();
   liveModule.setLiveDefine(scene,true);
   if(mobile)for(let i=0;i<8;i++)live.frame(camera.position);
+  else{
+    const [x,y,z,angle,fov,shift]=visitViews[startIndex(new URLSearchParams(location.search).get('start'))].slice(3),a=previewYaw({x,y,z,angle,fov,shift},camera.aspect);
+    live.ahead({x,y,z},new THREE.Vector3(-Math.sin(a),0,-Math.cos(a)));
+  }
 }
 // Link errors, reported as three would at first draw (renderer.debug.checkShaderErrors).
 const checkedPrograms=new Set();
@@ -1050,23 +1053,30 @@ function deferStill(time,moving,changed){
   }
   // The atlas is double-buffered. While it is still writing the hidden
   // page, give it the spare frames instead of repeating an identical view.
-  return !moving&&!changed&&!live.ready&&time-lastDraw<66&&live.cache?.phase!=='fade';
+  return !moving&&!changed&&!live.ready&&time-lastDraw<66&&live.cache?.phase!=='fade'&&!live.contact?.fading;
 }
 let movingUntil=0,refreshPicking,settledSince=0;
+// A finished still is not drawn again, so whatever may change the picture has to say so: every
+// click, key or option, and every texture or model that arrives late.
+let contactSeen=0,contactQuiet=0;
+const stir=()=>{settledSince=0;if(composer)composer.follow=Math.max(composer.follow,8);};
+for(const type of ['pointerup','click','keyup','input','change'])addEventListener(type,stir,{capture:true,passive:true});
+document.addEventListener('visibilitychange',stir);THREE.DefaultLoadingManager.onLoad=stir;
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
 const editing=/[?&](editar|edicion)(=|&|$)/.test(location.search);
-// Keep the last composited image after the aperture, exposure and room
-// reflections converge. The simulation still runs at the display cadence.
+// Keep the last composited image once the aperture, the exposure and the room reflections have
+// converged, for as long as nothing changes. The simulation still runs at the display cadence.
 // Outside, cars and foliage need continuous frames even with a fixed camera.
 function restView(time,moving,changed){
   const lens=composer.lens;
   if(moving||changed||avatar||editing||quality.fixed||!live.ready||pendingRooms.size||playing&&ventanas.breezy||
      composer.settings.flow||lens.shade!==solar.shadeDrawn.value||!lens.proj.equals(camera.projectionMatrix)||
-     grifos.taps.some(t=>t.active)||camera.position.z< -8&&!composer.settings.stillGrain){
+     grifos.taps.some(t=>t.active)||camera.position.z< -8&&!calm.matches){
     settledSince=0;
     return false;
   }
   if(!settledSince)settledSince=time;
-  return lens.count>=40&&time-settledSince>1800&&time-lastDraw<1000;
+  return lens.count>=40&&time-settledSince>1800;
 }
 function frame(time){
   requestAnimationFrame(frame);const raw=(time-last)/1000,dt=Math.min(raw||0,.045);last=time;
@@ -1096,7 +1106,7 @@ function frame(time){
       d.blocked=false;d.t=next;placeDoor(d,next);doorChanged=true;
     }
     // Luz en tiempo real: once a door has stopped, its leaf back in the distance field.
-    if(doorChanged&&live){clearTimeout(liveDoors);liveDoors=setTimeout(()=>{if(live){live.doorsMoved();liveRecapture();}},150);}
+    if(doorChanged&&live){clearTimeout(liveDoors);liveDoors=setTimeout(()=>{if(live){live.doorsMoved();liveRecapture();}},50);}
     let x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)+touchVector[0];
     let forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-touchVector[1];
     const mag=Math.hypot(x,forward);if(mag>1){x/=mag;forward/=mag;}
@@ -1155,6 +1165,9 @@ function frame(time){
   const pace=!quality.fixed&&!mobile;
   const changed=renderer.shadowMap.needsUpdate||composer.first||mediaChanged||flow||
     composer.moving||composer.lens.pos.distanceToSquared(camera.position)>1e-8||composer.lens.rot.angleTo(camera.quaternion)>.00004;
+  // The kept contact shadows have a new piece in place: the still takes it in.
+  if(live?.contact&&live.contact.version!==contactSeen){contactSeen=live.contact.version;settledSince=0;}
+  if(live?.contact&&live.contact.quiet!==contactQuiet){contactQuiet=live.contact.quiet;settledSince=0;composer.lens.count=Math.min(composer.lens.count,32);}
   if(restView(time,moving,changed))return;
   if(pace&&deferStill(time,moving,changed)){
     if(playing&&rayTime>.12){updateTarget();rayTime=0;}
@@ -1167,9 +1180,14 @@ function frame(time){
   if(composer.settings.flow&&!flow)composer.lens.count=0;
   composer.settings.flow=flow;
   const stable=!moving&&!mediaChanged&&live?.ready!==false;
-  composer.settings.optics=stable&&!mobile;
+  // On a computer the still keeps its samples while the light is being solved again: starting
+  // over would draw every edge raw for a moment.
+  composer.settings.optics=!mobile&&!moving&&!mediaChanged;
   composer.settings.accumulateLight=stable&&mobile;
   composer.settings.dynamic=mediaChanged||!!avatar;
+  // Things that move by themselves in front of a camera at rest: a short mean follows them.
+  composer.settings.follow=!!live?.contact?.fading;
+  composer.settings.lively=playing&&(ventanas.breezy||camera.position.z< -8);
   composer.settings.relight=live?.cache?.phase==='fade'||(mobile&&live?.ready===false);
   // A background room prefetch is independent of the light at the eye.
   composer.settings.meterLight=lampEdit||composer.settings.relight&&(!playing||composer.lightChange>0);
@@ -1236,7 +1254,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('err
 async function load(){performance.mark('casa:inicio');
   try{
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=a58cef2df1').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=944b950091').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);
@@ -1347,7 +1365,7 @@ async function load(){performance.mark('casa:inicio');
     if(start==='suelo')showRoom({x:12.3,y:1.69,z:-4.3,angle:62,fov:62,shift:-.2});
     if(start==='celosias')showRoom({x:7.44,y:1.55,z:-9.40,angle:34,fov:68,shift:-.075});
     const reflectionStart=live&&!mobile?82:75;
-    await live?.prepare(camera.position,fraction=>progress?.stage(75+(reflectionStart-75)*fraction));
+    await live?.prepare(camera.position,fraction=>progress?.stage(75+(reflectionStart-75)*fraction),camera.getWorldDirection(new THREE.Vector3()));
     await progress?.stage(reflectionStart);
     performance.mark('casa:luz-inicial');
     // Capture the opening room and its neighbours at full resolution now.

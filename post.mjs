@@ -1,8 +1,9 @@
 import {TurnView,reconstruct} from './reproyeccion.mjs?v=0fdd38a6b6';
-import {sourceUniforms} from './geometria-luz.mjs?v=15bdc0f7ef';
-import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=91e5a9b792';
-import {Lens} from './optica.mjs?v=eb225bc8b6';
+import {sourceUniforms} from './geometria-luz.mjs?v=0e647dae60';
+import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=344ba87e6b';
+import {Lens} from './optica.mjs?v=32d5a8db23';
 import {solar} from './sol.mjs?v=c7217f72ad';
+import {contactGLSL} from './contacto.mjs?v=15107589cd';
 import {History} from './reuso.mjs?v=768ae8689f';
 import * as THREE from './assets/three.module.js';
 
@@ -116,15 +117,39 @@ export class Post{
         gl_FragColor=vec4(c/12.0,1.0);
       }`,{src:{value:null},texel:{value:new THREE.Vector2()}},{blending:THREE.AdditiveBlending,transparent:true});
     this.integrate=new THREE.ShaderMaterial({
-      uniforms:{navigation:{value:false},weight:{value:1},src:{value:null},aoTex:{value:null},depthTex:{value:null},
-        projInv:{value:new THREE.Matrix4()},aoTexel:{value:new THREE.Vector2(1,1)},aoStrength:{value:ao}},
+      uniforms:{navigation:{value:false},kept:{value:0},weight:{value:1},src:{value:null},aoTex:{value:null},depthTex:{value:null},
+        cameraToWorld:{value:new THREE.Matrix4()},projInv:{value:new THREE.Matrix4()},aoTexel:{value:new THREE.Vector2(1,1)},aoStrength:{value:ao}},
       vertexShader:quadVertex,depthTest:false,depthWrite:false,
-      fragmentShader:`uniform bool navigation;uniform float weight,aoStrength;uniform sampler2D src,aoTex,depthTex;
+      fragmentShader:`uniform bool navigation;uniform float kept,weight,aoStrength;uniform sampler2D src,aoTex,depthTex;
         uniform mat4 projInv;uniform vec2 aoTexel;varying vec2 vUv;
         ${resolveShader}
+        #ifdef KEPT
+        ${contactGLSL}
+        vec3 eyeAt(ivec2 q,vec2 pixel){
+          vec4 v=projInv*vec4((vec2(q)+.5)*pixel*2.-1.,texelFetch(depthTex,q,0).r*2.-1.,1.);return v.xyz/v.w;
+        }
+        // The kept shadow of the surface in this pixel: its place and its face come from the depth.
+        float storedContact(vec2 uv,vec4 beauty){
+          ivec2 size=textureSize(depthTex,0),mx=size-1,q=min(ivec2(uv*vec2(size)),mx);vec2 pixel=1./vec2(size);
+          if(texelFetch(depthTex,q,0).r>=1.)return 1.;
+          vec3 p=eyeAt(q,pixel);
+          if(-p.z>32.)return 1.;
+          vec3 r=eyeAt(min(q+ivec2(1,0),mx),pixel)-p,l=p-eyeAt(max(q-ivec2(1,0),ivec2(0)),pixel);
+          vec3 t=eyeAt(min(q+ivec2(0,1),mx),pixel)-p,b=p-eyeAt(max(q-ivec2(0,1),ivec2(0)),pixel);
+          vec3 N=cross(abs(r.z)<abs(l.z)&&q.x<mx.x||q.x==0?r:l,abs(t.z)<abs(b.z)&&q.y<mx.y||q.y==0?t:b);
+          N=dot(N,N)>1e-24?normalize(N):normalize(-p);
+          vec2 mat=surface(beauty.a);
+          float Y=max(dot(beauty.rgb,vec3(.2126,.7152,.0722)),.0001);
+          float light=contactLight((cameraToWorld*vec4(p,1.)).xyz,mat3(cameraToWorld)*N,mat.x,3.14159265*Y*mat.y/max(.05,mat.x));
+          return mix(1.,light,mat.y*kept*(1.-smoothstep(16.,32.,-p.z)));
+        }
+        #endif
         void main(){
           vec4 sampleHDR=texture2D(src,vUv);
           vec3 colour=aoStrength>0.?contact(vUv,sampleHDR):sampleHDR.rgb;
+          #ifdef KEPT
+          if(kept>0.)colour*=storedContact(vUv,sampleHDR);
+          #endif
           if(navigation){gl_FragColor=vec4(colour,viewZ(vUv));return;}
           // The street marks moving lanes in alpha. Ignore transparency
           // within the apartment and retain its full temporal integration.
@@ -172,10 +197,13 @@ export class Post{
     });
     // Stands in for the occlusion when the quality level turns the pass off (settings.ao 0).
     this.noAO=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);this.noAO.needsUpdate=true;
-    this.first=true;this.frame=0;this.time=0;
+    this.first=true;this.frame=0;this.time=0;this.follow=0;this.recent=5;this.swinging=0;
   }
   setContactField(field,uniforms){
-    this.lastShadow=null;this.contactField=field;
+    this.lastShadow=null;this.contactField=field;this.contactKept=uniforms.contactOn;
+    for(const name in uniforms)if(/^contact|^live(Sky|Lamps|Mask)$/.test(name))this.integrate.uniforms[name]=uniforms[name];
+    const kept=!!uniforms.contactAtlas?.value;
+    if(kept!==!!this.integrate.defines?.KEPT){this.integrate.defines=kept?{KEPT:1}:{};this.integrate.needsUpdate=true;}
     for(const name of sourceUniforms)if(uniforms[name])this.aoMat.uniforms[name]=uniforms[name];
   }
   setSize(w,h){
@@ -226,6 +254,8 @@ export class Post{
       await new Promise(resolve=>setTimeout(resolve,16));
     gl.deleteSync(sync);
   }
+  // The light may change under a camera at rest; the mean of its samples goes on from there.
+  keeps(c){return !this.first||this.lens.count>12&&this.lens.pos.distanceToSquared(c.position)<1e-8;}
   pass(material,target){
     this.quad.material=material;this.renderer.setRenderTarget(target);this.renderer.render(this.quadScene,this.quadCam);
   }
@@ -253,7 +283,7 @@ export class Post{
     }
     const {sceneRT,history,aoRT,mips}=reduced?this.motion:this.full;
     solar.samplePhase.value=this.lens.begin(sceneRT.width,sceneRT.height,
-      dirty||navigating,s.ao&&(s.optics!==false||s.accumulateLight),solar.shadeDrawn.value,s.optics!==false);
+      navigating||dirty&&!this.keeps(c),s.ao&&(s.optics!==false||s.accumulateLight),solar.shadeDrawn.value,s.optics!==false);
     this.turn.begin(c,turn);
     if(reduced){
       const u=this.reconstruct.uniforms;
@@ -270,9 +300,10 @@ export class Post{
     }
     r.setRenderTarget(sceneRT);
     const contactEnabled=this.aoMat.uniforms.liveMask?.value??15;
-    const ao=contactEnabled&8?s.ao:0;
+    // Kept on the surfaces (contacto.mjs) there is nothing to trace: the materials read it.
+    const kept=this.contactKept?.value||0,ao=contactEnabled&8?s.ao*(1-kept):0;
     solar.surfaceBias.value=reduced?Math.max(-1,Math.log2(sceneRT.width/this.full.sceneRT.width)):0;
-    transportPass.value=ao>0;
+    transportPass.value=!!(contactEnabled&8)&&s.ao>0;
     // On a computer the opaque surfaces keep the shading of the previous frame while moving.
     // Not on the terrace: the view is the street, cheaper to draw than to look up.
     const past=navigating&&!reduce&&c.position.z>-8.7?this.past??=new History(r,this.scene.userData.openings):null;
@@ -330,7 +361,15 @@ export class Post{
     u.projInv.value.copy(this.camera.projectionMatrixInverse);u.aoTex.value=ao>0?aoA.texture:this.noAO;
     u.aoTexel.value.set(1/aoA.width,1/aoA.height);u.aoStrength.value=ao;
     // Keep fine jets and droplets responsive at a stationary viewpoint.
-    u.weight.value=1/Math.min(s.flow?3:12,this.lens.count);
+    // At rest, the plain mean of all the samples: it settles. Not while the light is changing.
+    // While it is, and for as long as the mean takes to catch up, only the last few count.
+    // Few enough not to trail behind a door; a dozen where only light changes, or the edges shimmer.
+    // A lamp or the hour redraws the shadow map once; a door, frame after frame.
+    this.swinging=dirty?this.swinging+1:0;
+    if(s.relight||s.follow||dirty){const quick=this.swinging>2;this.follow=quick?14:24;this.recent=quick?5:12;}
+    if(this.follow>0){this.follow--;this.lens.count=Math.min(this.lens.count,this.recent);}
+    u.weight.value=1/Math.min(s.flow?3:s.lively?12:64,this.lens.count);
+    u.kept.value=contactEnabled&8?s.ao*kept:0;u.cameraToWorld.value.copy(this.camera.matrixWorld);
     u.navigation.value=reduced;
     this.integrate.blending=reduced?THREE.NoBlending:THREE.CustomBlending;
     const clear=r.autoClear;r.autoClear=false;
