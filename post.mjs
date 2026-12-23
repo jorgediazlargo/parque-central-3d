@@ -138,6 +138,11 @@ export class Post{
           vec3 t=eyeAt(min(q+ivec2(0,1),mx),pixel)-p,b=p-eyeAt(max(q-ivec2(0,1),ivec2(0)),pixel);
           vec3 N=cross(abs(r.z)<abs(l.z)&&q.x<mx.x||q.x==0?r:l,abs(t.z)<abs(b.z)&&q.y<mx.y||q.y==0?t:b);
           N=dot(N,N)>1e-24?normalize(N):normalize(-p);
+          // A multisampled depth is that of one sample, up to half a pixel off the centre: on a
+          // surface seen at a slant the point can fall behind it. With large pixels (a screen of
+          // scale 1, a lowered resolution) the crease test then met the wall itself and darkened
+          // all of it. Half a pixel of clearance along the normal; nothing on a face seen head on.
+          p-=N*(length(N.xy)*p.z*pixel.y*projInv[1][1]);
           vec2 mat=surface(beauty.a);
           float Y=max(dot(beauty.rgb,vec3(.2126,.7152,.0722)),.0001);
           float light=contactLight((cameraToWorld*vec4(p,1.)).xyz,mat3(cameraToWorld)*N,mat.x,3.14159265*Y*mat.y/max(.05,mat.x));

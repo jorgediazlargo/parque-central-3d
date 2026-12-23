@@ -27,7 +27,7 @@ import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './s
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
 import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=6e85a48640';
-import {Post} from './post.mjs?v=8a44519856';
+import {Post} from './post.mjs?v=a8c106b9ca';
 import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
 import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=59a2031f0c';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
@@ -36,7 +36,7 @@ import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './b
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
 import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=6b4b30f061';
 import {loadImageTexture,imagesReady} from './images.mjs?v=6ea8decb58';
-import {AdaptiveQuality,qualityLevels} from './quality.mjs?v=49d3ee0d91';
+import {AdaptiveQuality,ComputerQuality,gpuName,qualityLevels} from './quality.mjs?v=d032bb88ad';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=90ec2c566f';
 import {createVitrinas} from './vitrinas.mjs?v=ded16fb544';
@@ -65,11 +65,12 @@ const raycaster=new THREE.Raycaster();raycaster.far=2.25;
 // Respect reduced motion for head bob. The audio control also covers the exterior and shutter motors.
 const variants=crearVariantes(await fetch('./datos/variantes.json?v=d49a54c709').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
 const settings=variants.ajustes;
-settings.reduceOnMove=false;
+settings.reduceOnMove=false;settings.fullResolution=false;
 try{
   const saved=JSON.parse(localStorage.getItem('parque-atardecer')||'{}');
   settings.sound=saved.sound!==false;
   settings.reduceOnMove=saved.reduceOnMove===true;
+  settings.fullResolution=saved.fullResolution===true;
 }catch{}
 $('ambience').checked=settings.sound;
 $('ambience').onchange=()=>{settings.sound=$('ambience').checked;variants.guardar();if(!settings.sound)ventanas?.mute();};
@@ -766,28 +767,42 @@ async function initScene(buffer,bake){
   // of lamplight, dark corners) instead of lifting it back to daylight brightness.
   const {key,minExposure,contrast,vignette,white}=composer.settings;
   outdoor.post=[{key,minExposure,contrast,vignette,white},{key:.11,minExposure:.2,contrast:.5,vignette:.38,white:[1.06,1,.9]}];
-  // A slow full-resolution still must not lower desktop light or mirror
-  // quality. Only touch devices carry the adaptive level across visits.
+  // A slow full-resolution still must not lower desktop light or mirror quality: on a
+  // computer only the resolution adapts, to the chip and to the frames of the walk.
   const pinned=new URLSearchParams(location.search).get('calidad');
   composer.navigation=pinned===null;
   const reduce=$('reduceOnMove');
   reduce.parentElement.hidden=mobile||!composer.navigation;
   reduce.checked=settings.reduceOnMove;
   reduce.onchange=()=>{settings.reduceOnMove=reduce.checked;variants.guardar();};
+  if(!mobile&&pinned===null)computerQuality();
+  else{
   const levels=qualityLevels(renderer.getPixelRatio(),pinned!==null);
   let saved=0;try{saved=+localStorage.getItem('parque-quality')||0;}catch{}
   quality=new AdaptiveQuality(levels,{start:pinned!==null?+pinned:mobile?saved:0,fixed:pinned!==null,apply:applyQuality,
     save:i=>{try{localStorage.setItem('parque-quality',i);}catch{}}});
+  }
   applyQuality(quality.level);
 }
-function applyQuality({ratio,samples,ao}){
+// Menu «Resolución»: automatic, or always full.
+function computerQuality(){
+  let saved=null;try{saved=JSON.parse(localStorage.getItem('parque-resolucion'));}catch{}
+  quality=new ComputerQuality({base:renderer.getPixelRatio(),gpu:gpuName(renderer.getContext()),memory:navigator.deviceMemory,
+    saved,save:v=>{try{localStorage.setItem('parque-resolucion',JSON.stringify(v));}catch{}},
+    apply:()=>{applyQuality();composer.first=true;stir();}});
+  quality.full=settings.fullResolution;
+  const select=$('resolution');
+  select.closest('label').hidden=false;select.value=quality.full?'full':'auto';
+  select.onchange=()=>{settings.fullResolution=quality.full=select.value==='full';variants.guardar();quality.reset();applyQuality();composer.first=true;};
+}
+function applyQuality({ratio,samples,ao}=quality.level??{samples:4,ao:true}){
   // Keep the display, exposure and lighting independent of navigation speed.
   if(!quality.fixed){
     ao=true;
-    if(!mobile)ratio=quality.levels[0].ratio;
+    if(!mobile)ratio=quality.ratio(innerWidth,innerHeight);
     composer.motionPixels=mobile?8e5:1.02e6;
   }
-  composer.settings.ao=ao?1:0;tune();live?.quality(quality?.index??0);
+  composer.settings.ao=ao?1:0;tune();live?.quality(mobile||quality.fixed?quality.index:0);
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
   if(composer.sceneRT.samples!==samples){composer.sceneRT.samples=samples;composer.sceneRT.dispose();}
   const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer.setSize(size.x,size.y);
@@ -940,7 +955,7 @@ async function enableLive(initial){
   live=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile,refreshPicking,initial,mode:lightmap.mode,levels:circuitos.levels});
   composer.setContactField(live.contactField,live.uniforms);
   Object.assign(lighting.uniforms,live.uniforms);
-  live.quality(quality.index);liveSky();
+  live.quality(mobile||quality.fixed?quality.index:0);liveSky();
   liveModule.setLiveDefine(scene,true);
   if(mobile)for(let i=0;i<8;i++)live.frame(camera.position);
   else{
@@ -1095,6 +1110,7 @@ function frame(time){
     grifos.step(dt);
 
     if(mobile)quality.frame(raw,!composer.moving);
+    else if(!quality.fixed)quality.frame(raw,time<movingUntil&&live?.ready!==false&&!renderer.shadowMap.needsUpdate&&!composer.moving,innerWidth,innerHeight);
     let doorChanged=cambiaVentana;
     for(const d of doors){
       if(d.active===false||Math.abs(d.goal-d.t)<.00001)continue;
@@ -1249,7 +1265,9 @@ $('joystick').onpointerdown=e=>{if(joyId!==null)return;joyId=e.pointerId;$('joys
 $('joystick').onpointermove=e=>{if(e.pointerId===joyId)joystick(e);};
 function stopJoy(e){if(e.pointerId!==joyId)return;joyId=null;touchVector=[0,0];$('joystick').firstElementChild.style.transform='';}
 $('joystick').onpointerup=stopJoy;$('joystick').onpointercancel=stopJoy;
-addEventListener('resize',()=>{if(!renderer)return;camera.aspect=innerWidth/innerHeight;if(preview)framePreview();camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer?.setSize(size.x,size.y);});
+addEventListener('resize',()=>{if(!renderer)return;camera.aspect=innerWidth/innerHeight;if(preview)framePreview();camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);
+  if(composer&&quality&&!mobile&&!quality.fixed){applyQuality();return;}
+  const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer?.setSize(size.x,size.y);});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('error').hidden=false;$('error').textContent='Se ha interrumpido la vista 3D. Recarga la página para recuperarla.';$('enter').disabled=true;});
 async function load(){performance.mark('casa:inicio');
   try{
@@ -1314,7 +1332,7 @@ async function load(){performance.mark('casa:inicio');
     // K01-K02 mirrors C01-C03 reflect the room for real at the two best quality levels on a
     // computer; on phones and lower levels they keep the probe-lit silvered pane.
     wallMirrors=createMirrors(THREE,Reflector,{scene,walls:kitchenColliders(data).filter(c=>WALL_NAMES.test(c.name)).map(c=>c.poly),
-      doors:opaqueDoorPolys,mirrorSight,enabled:()=>!mobile&&quality.index<=1});
+      doors:opaqueDoorPolys,mirrorSight,enabled:()=>!mobile&&(!quality.fixed||quality.index<=1)});
     // The visitor's body in those mirrors (avatar.mjs): computer only, loaded in the background.
     if(!mobile&&new URLSearchParams(location.search).has('avatar'))createAvatar(THREE,{scene,lightObject,lighting}).then(a=>{avatar=a;}).catch(e=>console.warn('[avatar]',e));
     // Doors, the study screen, the master bedding and the mirror frame are not baked:
