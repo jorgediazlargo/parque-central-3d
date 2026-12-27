@@ -261,6 +261,19 @@ export class Post{
   }
   // The light may change under a camera at rest; the mean of its samples goes on from there.
   keeps(c){return !this.first||this.lens.count>12&&this.lens.pos.distanceToSquared(c.position)<1e-8;}
+  // The buffers the size of the screen are given back while a finished still is on show (reposo.mjs):
+  // three makes them again when next drawn into. Not the mean of its samples nor the exposure: with
+  // them the picture goes on from where it was.
+  release(){
+    const {full,motion,past}=this;
+    for(const {sceneRT,aoRT,mips} of [full,motion])for(const t of [sceneRT,...aoRT,...mips])t.dispose();
+    motion.history.dispose();for(const t of this.pair)t.dispose();
+    if(past){for(const t of [past.colours,past.depths,past.tiles,past.details])t.dispose();past.ready=false;}
+    if(this.lastColour!==full.history.texture)this.lastColour=null;
+    this.lastShadow=null;this.turn.age=Infinity;this.noDepth=true;
+  }
+  // The last picture again, as it was.
+  present(){this.pass(this.final,null);}
   pass(material,target){
     this.quad.material=material;this.renderer.setRenderTarget(target);this.renderer.render(this.quadScene,this.quadCam);
   }
@@ -286,6 +299,7 @@ export class Post{
       this.pass(this.final,null);
       return;
     }
+    if(this.noDepth){if(reduced)this.lastColour=null;this.noDepth=false;}   // a turn starts from the depth of the still
     const {sceneRT,history,aoRT,mips}=reduced?this.motion:this.full;
     solar.samplePhase.value=this.lens.begin(sceneRT.width,sceneRT.height,
       navigating||dirty&&!this.keeps(c),s.ao&&(s.optics!==false||s.accumulateLight),solar.shadeDrawn.value,s.optics!==false);

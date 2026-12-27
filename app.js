@@ -5,6 +5,7 @@ import {soportal,footShadow} from './soportal.mjs?v=f44fdd064a';
 import {lavadero} from './lavadero.mjs?v=65130d6e7b';
 import {potFootprint} from './olivo.mjs?v=3acefffeba';
 import {installCulling} from './descarte.mjs?v=07831352d6';
+import {crearReposo} from './reposo.mjs?v=e031c09e9a';
 import {aparcaVertices,soltarAtributos,soltarImagenes} from './soltar.mjs?v=f2cfc73e82';
 import {parkShadows} from './parc-shadow.mjs?v=97b54615e9';
 import {parc} from './parc.mjs?v=9b2e092665';
@@ -31,7 +32,7 @@ import {solar, atmosphere, skySunDirection, sunCamera, sunShadow, prepareCasters
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
 import {sunGates,ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=7750a79174';
-import {Post} from './post.mjs?v=4d160e3e01';
+import {Post} from './post.mjs?v=78917e051f';
 import {artwork,curtainMaterial} from './salon.mjs?v=b7250cae86';
 import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=dc1a840946';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
@@ -1125,6 +1126,26 @@ for(const type of ['pointerup','click','keyup','input','change'])addEventListene
 document.addEventListener('visibilitychange',stir);THREE.DefaultLoadingManager.onLoad=stir;
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 const editing=/[?&](editar|edicion)(=|&|$)/.test(location.search);
+// Memory given back while nothing moves (reposo.mjs). Not while the page still prepares in the background.
+let reposo=null,settled=false;
+function startRest(){
+  const mirrors=[];scene.traverse(o=>{if(o.isReflector)mirrors.push(o);});
+  reposo=crearReposo({canvas,renderer,
+    puede:hidden=>ready&&settled&&composer.frame>0&&(!hidden||!quality.fixed&&!editing&&!avatar),
+    presenta:()=>composer.present(),
+    pinta(){composer.settings.stirred=false;composer.render(1/60,false,settings.reduceOnMove);lastDraw=performance.now();},
+    suelta(){composer.release();for(const o of mirrors)o.getRenderTarget().dispose();},
+    sueltaMas(){
+      if(live&&!live.park())return false;
+      if(!scene.userData.sunOff&&!renderer.shadowMap.needsUpdate)outdoor.sun.shadow.map.dispose();
+      return true;
+    },
+    recuperaMas(){
+      live?.unpark();
+      // The same sun over the same house: the same shadows.
+      if(!scene.userData.sunOff){renderer.shadowMap.needsUpdate=true;shadowsAlone();}
+    }});
+}
 // Keep the last composited image once the aperture, the exposure and the room reflections have
 // converged, for as long as nothing changes. The simulation still runs at the display cadence.
 // Outside, cars and foliage need continuous frames even with a fixed camera.
@@ -1240,7 +1261,8 @@ function frame(time){
   // The kept contact shadows have a new piece in place: the still takes it in.
   if(live?.contact&&live.contact.version!==contactSeen){contactSeen=live.contact.version;settledSince=0;}
   if(live?.contact&&live.contact.quiet!==contactQuiet){contactQuiet=live.contact.quiet;settledSince=0;composer.lens.count=Math.min(composer.lens.count,32);}
-  if(restView(time,moving,changed))return;
+  if(restView(time,moving,changed)){reposo?.quieto(time);return;}
+  reposo?.vuelve();   // something moved without a gesture: the still goes once there is a new frame under it
   if(pace&&deferStill(time,moving,changed)){
     if(playing&&rayTime>.12){updateTarget();rayTime=0;}
     return;
@@ -1269,6 +1291,7 @@ function frame(time){
   // Keep movement detection and exposure independent of the lower-resolution pass.
   composer.settings.stirred=swung;swung=false;
   composer.render(exposureDt||1/60,moving,mobile||settings.reduceOnMove);
+  reposo?.quita();
   lastDraw=time;
   if(pace&&!moving){
     const gl=renderer.getContext();
@@ -1407,7 +1430,7 @@ async function load(){performance.mark('casa:inicio');
     startRenderer();
     // On loopback, start decoding in parallel with the model and geometry.
     const savedStart=savedReflections();
-    const solarStart=import('./tiempo-real.mjs?v=ab61fa76bf').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=d069df4b35').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);
@@ -1566,11 +1589,12 @@ async function load(){performance.mark('casa:inicio');
     performance.mark('casa:primer-render');
     // The other rooms' programs, now that there is something to look at. No reflection is refreshed
     // until they are ready: drawing with an unfinished one would stop the tour.
-    if(!opening){renderer.programsAhead?.dispose();renderer.programsAhead=null;}
+    if(!mobile)startRest();   // on touch screens it gave back 3 % of the memory: not worth the wait on waking
+    if(!opening){renderer.programsAhead?.dispose();renderer.programsAhead=null;settled=true;}
     else{
       const due=captureAfter;captureAfter=Infinity;
       const later=()=>new Promise(requestAnimationFrame);
-      compileRest().then(()=>settleTextures(later)).then(async()=>{for(const _ of aparcaVertices({scene,renderer}))await later();}).then(()=>{performance.mark('casa:resto-compilado');if(captureAfter===Infinity)captureAfter=pendingRooms.size||reflectedActive!==live.active?performance.now()+300:due;});
+      compileRest().then(()=>settleTextures(later)).then(async()=>{for(const _ of aparcaVertices({scene,renderer}))await later();}).then(()=>{performance.mark('casa:resto-compilado');if(captureAfter===Infinity)captureAfter=pendingRooms.size||reflectedActive!==live.active?performance.now()+300:due;settled=true;});
     }
     progress?.done();
     $('lamps').disabled=false;syncLampsOption();

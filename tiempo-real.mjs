@@ -1401,9 +1401,37 @@ void main(){
     target.scissorTest=false;renderer.setRenderTarget(prior);renderer.autoClear=auto;
   };
   // The furniture's light again only when something it depends on changed.
+  // At rest only one page of each atlas is read: the sky's and the lamps' may be different ones.
+  // park() keeps those halves and gives the rest back; unpark() puts them where they were.
+  let parked=null;
+  function copy(from,to,x,y,w,h,X,Y){
+    const gl=renderer.getContext(),{state,properties}=renderer,fb=gl.createFramebuffer();
+    state.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,properties.get(from.texture).__webglTexture,0);
+    state.activeTexture(gl.TEXTURE0);state.bindTexture(gl.TEXTURE_2D,properties.get(to.texture).__webglTexture);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,X,Y,x,y,w,h);state.unbindTexture();
+    state.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);
+  }
+  function park(){
+    if(parked||!cacheOn||!awake||job||coming||dirty||building||uniforms.liveMapT.value)return false;
+    const prior=renderer.getRenderTarget(),pages=[uniforms.liveSkyPages.value[0],shown];
+    parked=[[mapRT,THREE.LinearFilter],[volRT,THREE.NearestFilter]].map(([rt,filter])=>{
+      const w=rt.width/2,h=rt.height/2,half=rt10(w,2*h,filter);renderer.initRenderTarget(half);
+      pages.forEach((p,k)=>copy(rt,half,p*w,k*h,w,h,0,k*h));rt.dispose();return {rt,half,w,h,pages};
+    });
+    litRT.dispose();litKey='';renderer.setRenderTarget(prior);return true;
+  }
+  function unpark(){
+    if(!parked)return;
+    const prior=renderer.getRenderTarget(),list=parked;parked=null;
+    for(const {rt,half,w,h,pages} of list){
+      renderer.initRenderTarget(rt);clearHalf(rt,0);clearHalf(rt,1);
+      pages.forEach((p,k)=>copy(half,rt,0,k*h,w,h,p*w,k*h));half.dispose();
+    }
+    renderer.setRenderTarget(prior);lightVolume();
+  }
   let litKey='';
   function lightVolume(){
-    if(!cacheOn||!awake)return;
+    if(!cacheOn||!awake||parked)return;
     const u=uniforms,key=[...u.liveSky.value.toArray(),u.liveLamps.value,u.liveOld.value,...u.liveSkyPages.value,job?.phase==='fade'?job.t0:coming?.ready?coming.job.t0:0].join();
     if(key===litKey)return;
     litKey=key;draw(litRT,litScene,null);
@@ -1425,6 +1453,7 @@ void main(){
     Object.assign(job,{phase:'probes',it:0,lamps,rows:0,todo:null,done:[]});
   }
   function startJob(beforehand=false){
+    unpark();
     if(!beforehand)dirty=false;
     // Independent ping-pong pages let a switch reuse the sky solution.
     // Never abandon a pending geometry/room refresh for a light edit.
@@ -1733,7 +1762,7 @@ void main(){
   }
   const api={
     contactField,contact,uniforms,get buildMs(){return buildMs;},get regionMs(){return regionMs;},get tris(){return field.tris;},get albedos(){return field.albedos;},dims:DIMS,state,
-    get rooms(){return rooms;},get charts(){return chartInfo;},get memory(){return {casa:maps?.image.data.byteLength||0,near:detailTex?.image.data.byteLength||0,sdf:2*N,albedo:AN*4,emit:AN*8,probes:W*H*8*2*(mobile?2:1),rooms:DIMS[0]*DIMS[2]*2,map:cacheOn&&awake?MAP[0]*MAP[1]*4*4:0,volume:cacheOn&&awake?VW*VH*4*4:0};},get active(){return activeKey;},
+    get rooms(){return rooms;},get charts(){return chartInfo;},get memory(){return {casa:maps?.image.data.byteLength||0,near:detailTex?.image.data.byteLength||0,sdf:2*N,albedo:AN*4,emit:AN*8,probes:W*H*8*2*(mobile?2:1),rooms:DIMS[0]*DIMS[2]*2,map:cacheOn&&awake?MAP[0]*MAP[1]*4*(parked?2:4):0,volume:cacheOn&&awake?VW*VH*4*(parked?2:4):0};},get active(){return activeKey;},
     rebuild:rebuildAll,refresh:rebuildAll,
     // door may go to `goal` (0..1). pose(t): puts its leaves there, without anything else noticing.
     foresee(door,goal,pose){
@@ -1867,7 +1896,8 @@ void main(){
       cur=next;uniforms.liveProbe.value=rts[cur].texture;
     },
     // Option off: the map and the volume (120 MB) are given back; on again, rebuild() recomputes them.
-    sleep(){if(!cacheOn||!awake)return;awake=false;job=null;if(coming)forget();mapRT.dispose();volRT.dispose();litRT.dispose();litKey='';slots.forEach(s=>{s.ready=false;s.w=0;});dirty=true;},
+    park,unpark,
+    sleep(){if(!cacheOn||!awake)return;unpark();awake=false;job=null;if(coming)forget();mapRT.dispose();volRT.dispose();litRT.dispose();litKey='';slots.forEach(s=>{s.ready=false;s.w=0;});dirty=true;},
     wake(){if(!cacheOn||awake)return;awake=true;for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}shown=0;uniforms.liveOld.value=0;uniforms.liveSkyPages.value.fill(0);uniforms.liveMapT.value=0;restart();},
     dispose(){maps?.dispose();detailTex?.dispose();roomTex.dispose();sdf.dispose();alb.dispose();second?.sdf.dispose();second?.alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());contact?.dispose();mapRT?.dispose();volRT?.dispose();litRT?.dispose();litMat.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
   };
