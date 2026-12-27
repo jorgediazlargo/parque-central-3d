@@ -1,49 +1,53 @@
+import {crearCompresor,comprimirTexturas} from './compresor.mjs?v=0f142eb19d';
+import {limePieces,layLime} from './cal.mjs?v=0b5356b71a';
+import {programsAhead} from './programas.mjs?v=3fc91eebb8';
 import {soportal,footShadow} from './soportal.mjs?v=f44fdd064a';
 import {lavadero} from './lavadero.mjs?v=65130d6e7b';
 import {potFootprint} from './olivo.mjs?v=3acefffeba';
-import {installCulling} from './descarte.mjs?v=8e42510aea';
-import {parkShadows} from './parc-shadow.mjs?v=67f0efc45a';
-import {parc} from './parc.mjs?v=c910e0909f';
+import {installCulling} from './descarte.mjs?v=07831352d6';
+import {aparcaVertices,soltarAtributos,soltarImagenes} from './soltar.mjs?v=f2cfc73e82';
+import {parkShadows} from './parc-shadow.mjs?v=97b54615e9';
+import {parc} from './parc.mjs?v=9b2e092665';
 import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
 import {crearVentanas} from './ventanas.mjs?v=2c0d7b11db';
-import {vida,portOpenings} from './vida.mjs?v=1288eaeeaa';
+import {vida,portOpenings} from './vida.mjs?v=d3eab84bd1';
 import {attach,field,wireLamp} from './circuitos.mjs?v=f232b6bdee';
 import {porcelainGLSL,floorGLSL,measureFloorPalette,FLOORS} from './pavimento.mjs?v=78a18fce88';
 import {createReflections} from './reflejos.mjs?v=14f7872837';
-import {profile} from './materiales.mjs?v=44842e3346';
+import {profile} from './materiales.mjs?v=71ad5edd43';
 let refreshPlanes;
 let ventanas,grifos,cotidianos,circuitos,localLight;
 import {preparePicking} from './picking.mjs?v=52f02c971b';
-import {joinery} from './rooms/remates.mjs?v=3b55370b25';
+import {joinery} from './rooms/remates.mjs?v=895fe2b8c9';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=4a61dae9b1';
+import {detallesObjetos} from './detalles-objetos.mjs?v=770a928c60';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
-import {entorno} from './entorno.mjs?v=0b0f584db0';
+import {entorno} from './entorno.mjs?v=5847685a41';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
-import {styling} from './styling.mjs?v=2f034262b5';
+import {styling} from './styling.mjs?v=f75b4241d5';
 import {previewYaw,menu,startIndex,inspectionViews,views as visitViews} from './visita.mjs?v=6e14a3585e';
-import {solar, atmosphere, skySunDirection, sunCamera, prepareCasters} from './sol.mjs?v=c7217f72ad';
+import {solar, atmosphere, skySunDirection, sunCamera, sunShadow, prepareCasters} from './sol.mjs?v=a8dae8e84e';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=6e85a48640';
-import {Post} from './post.mjs?v=a8c106b9ca';
-import {artwork,curtainMaterial} from './salon.mjs?v=a68cd3a486';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=59a2031f0c';
+import {sunGates,ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=7750a79174';
+import {Post} from './post.mjs?v=4d160e3e01';
+import {artwork,curtainMaterial} from './salon.mjs?v=b7250cae86';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=dc1a840946';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
-import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=accf7e083c';
-import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=5ed1bdf560';
+import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=38a84f72f7';
+import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=b890fc39fc';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=6b4b30f061';
-import {loadImageTexture,imagesReady} from './images.mjs?v=6ea8decb58';
-import {AdaptiveQuality,ComputerQuality,gpuName,qualityLevels} from './quality.mjs?v=d032bb88ad';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=477e42d327';
+import {loadImageTexture,imagesReady,olvidaImagenes} from './images.mjs?v=17817cf51a';
+import {AdaptiveQuality,ComputerQuality,gpuName,qualityLevels} from './quality.mjs?v=17e2ba8a83';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
 import {createFronts} from './fronts.mjs?v=90ec2c566f';
 import {createVitrinas} from './vitrinas.mjs?v=ded16fb544';
-import {createMirrors} from './mirrors.mjs?v=7f61dc5d47';
+import {createMirrors} from './mirrors.mjs?v=92ecb3a94b';
 import {finishBands} from './motor/asientos.mjs?v=909db34571';
 import {applyVertexLight,fetchVertexLight} from './vertex-light.mjs?v=a104a19d2d';
-import {createAvatar} from './avatar.mjs?v=1260b64d63';
+import {createAvatar} from './avatar.mjs?v=b88073821d';
 import {crearVariantes} from './motor/variantes.mjs?v=a7e4063ffd';
 
 const $=id=>document.getElementById(id),canvas=$('world');
@@ -59,6 +63,7 @@ let visit,preview=false,entryHeight=0,entryTime=0;
 let playing=false,ready=false,yaw=.05,pitch=0,velocity=[0,0],keys=new Set(),last=0,walkPhase=0,bobAmount=0,stepDistance=0;
 let touchVector=[0,0],touchLook=null,dragLook=null,audioCtx,noticeTimer,roomTimer,rayTime=0,roomTime=0;
 const mobile=matchMedia('(pointer:coarse)').matches;
+const limeByPiece=!mobile&&profile==='visita';
 let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
 // Las preferencias solo afectan a la visita y la iluminación.
@@ -501,12 +506,13 @@ function loadSurfaceMaps(){
       ...['nor_gl','rough'].map(m=>image(`./assets/polyhaven/white_oak_veneer/white_oak_veneer_${m}_1k.webp`))]),
     image('./assets/textures/travertine.webp?v=2bc29d0cfa'),
     Promise.all(['stone_crosscut','stone_crosscut_nor'].map(n=>image(`./assets/textures/${n}.webp`))),
-    Promise.all(['./assets/textures/limewash.webp?v=76a3d72611','./assets/textures/plaster.webp?v=c910d3af3d',
-      './assets/textures/plaster_nor.webp?v=70c8c6dff6','./assets/textures/white_plaster_02_rough_1k.jpg?v=4ff1fe957c'].map(n=>image(n))),
-    image('./assets/cal-mask.png?v=68aeaac54e',{flipY:false})]);
+    Promise.all(['./assets/textures/limewash.webp?v=76a3d72611',...(limeByPiece?[]:['./assets/textures/plaster.webp?v=c910d3af3d',
+      './assets/textures/plaster_nor.webp?v=70c8c6dff6']),'./assets/textures/white_plaster_02_rough_1k.jpg?v=4ff1fe957c'].map(n=>image(n))),
+    image('./assets/cal-mask.png?v=68aeaac54e',{flipY:false}),limeByPiece?limePieces():null]);
 }
 async function surfaceTextures(loading){
-  const [sets,porcelain,pores,grain,oak,stone,[crosscut,crosscutNor],[lime,plaster,plasterNor,plasterRough],mask]=await loading;
+  const [sets,porcelain,pores,grain,oak,stone,[crosscut,crosscutNor],walls,mask,pieces]=await loading;
+  const lime=walls[0],plasterRough=walls.at(-1),[plaster,plasterNor]=pieces?layLime(renderer,compressor,pieces,Math.min(8,renderer.capabilities.getMaxAnisotropy())):walls.slice(1,3);
   for(const {maps,targets,scale,strength} of sets){
     maps.forEach((t,i)=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(scale,scale);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(i===0)t.colorSpace=THREE.SRGBColorSpace;});
     for(const key of targets){mats[key].map=maps[0];mats[key].normalMap=maps[1];mats[key].roughnessMap=maps[2];mats[key].normalScale.set(strength,strength);mats[key].needsUpdate=true;}
@@ -538,7 +544,7 @@ async function surfaceTextures(loading){
   lime.repeat.set(.6,.6);plasterRough.repeat.set(.8,.8);plasterMap.value=plaster;plasterNormal.value=plasterNor;
   mats.wall.map=lime;mats.wall.roughnessMap=plasterRough;mats.wall.needsUpdate=true;
   // H03 lime-paint mask (export_world.py, acabados.py): 1 cm per pixel over data.limeMask.box.
-  mask.generateMipmaps=false;mask.minFilter=mask.magFilter=THREE.LinearFilter;mask.colorSpace=THREE.NoColorSpace;limeMask.value=mask;
+  mask.format=THREE.RedFormat;mask.generateMipmaps=false;mask.minFilter=mask.magFilter=THREE.LinearFilter;mask.colorSpace=THREE.NoColorSpace;limeMask.value=mask;
   if(data?.limeMask)limeBox.value.set(...data.limeMask.box);
   // Bouclé, slub linen and knotted rug read as real textiles at walking distance.
   for(const [key,kind] of [['fabric','fabric'],['kitchenFabric','fabric'],['sage','fabric'],['clay','fabric'],['linen','linen'],['shirt','linen'],['rug','rug']]){
@@ -600,11 +606,14 @@ function leaf(width,height,glass,door){
   hit.userData.door=door;group.traverse(o=>{if(o.isMesh)o.userData.door=door;});
   return group;
 }
-function placeDoor(d,t){
+function poseDoor(d,t){
   const seg=doorSegments(d,t);
   seg.forEach(([a,b],i)=>{const g=d.groups[i];g.position.set(a[0],d.base||0,a[1]);g.rotation.y=-Math.atan2(b[1]-a[1],b[0]-a[0]);});
-  d.polys=seg.map(([a,b])=>footprint(a,b));
+  return seg;
 }
+function placeDoor(d,t){d.polys=poseDoor(d,t).map(([a,b])=>footprint(a,b));}
+// The light behind a door is solved before it opens (tiempo-real.mjs foresee).
+const foresee=(d,goal)=>live?.foresee(d,goal,t=>{poseDoor(d,t);for(const g of d.groups)g.updateMatrixWorld(true);});
 function setupDoors(){
   doors=data.doors.map(spec=>{
     const t=spec.open||0,d={...spec,t,goal:t,groups:[],polys:[]};
@@ -661,7 +670,8 @@ function studyScreenGroup(name,span,doorName,h){
 }
 // Every texture the scene draws with goes to the GPU now (while the GPU process compiles
 // the programs) rather than during the first capture. Same data: only the time changes.
-async function uploadTextures(onProgress){
+const uploaded=new Set();
+function drawnTextures(){
   const seen=new Set(),visit=t=>{if(t?.isTexture&&!t.isRenderTargetTexture&&t.version>0)seen.add(t);};
   scene.traverse(o=>{
     for(const m of [o.material].flat()){
@@ -669,13 +679,34 @@ async function uploadTextures(onProgress){
       for(const u of Object.values(renderer.properties.get(m).uniforms||m.uniforms||{}))visit(u?.value);
     }
   });
+  return seen;
+}
+async function uploadTextures(onProgress){
+  const seen=drawnTextures();
   let completed=0;
   const batch=Math.ceil(seen.size/10);
   for(const texture of seen){
-    renderer.initTexture(texture);
+    renderer.initTexture(texture);uploaded.add(texture);
     completed++;
     if(onProgress&&completed%batch===0&&completed<seen.size)await onProgress(completed/seen.size);
   }
+}
+// Once every material has its program, and with it the whole list of its textures: compressed on
+// the GPU, and their decoded images let go. `rest`: awaited between one and the next.
+let compressor=null;
+async function settleTextures(rest){
+  const seen=drawnTextures();
+  for(const t of seen)if(!renderer.properties.get(t).__webglTexture){renderer.initTexture(t);await rest?.();}
+  // What the first pass sent and a later material replaced (the plain cloths of the beds).
+  for(const t of uploaded)if(!seen.has(t))t.dispose();
+  uploaded.clear();
+  if(!mobile){
+    if(compressor)for(const step of comprimirTexturas(renderer,seen,compressor))await rest?.();
+    compressor=null;
+    for(const t of seen){const im=t.image;if(!t.generateMipmaps||t.isDataTexture)continue;if(im instanceof ImageBitmap)im.close();else if(im instanceof HTMLCanvasElement)im.width=im.height=1;}
+  }
+  soltarImagenes({scene,renderer,olvida:c=>{olvidaImagenes(c);lightmap.olvida?.(c);}});
+  performance.mark('casa:texturas-listas');
 }
 function activeDoorPolys(){
   return doors.flatMap(d=>d.polys).concat(ventanas?.polys()||[],cotidianos?.obstacles||[],fronts.polys());
@@ -683,7 +714,7 @@ function activeDoorPolys(){
 // Glass doors (the shower's) do not hide the mirror.
 function opaqueDoorPolys(){return doors.filter(d=>d.active!==false&&!d.glass).flatMap(d=>d.polys);}
 function shown(o){for(let n=o;n;n=n.parent)if(!n.visible)return false;return true;}
-async function initScene(buffer,bake){
+function startRenderer(){
   // Only a full-screen quad reaches the canvas. The HDR scene has its own MSAA.
   renderer=new THREE.WebGLRenderer({canvas,antialias:false,depth:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.5:2));renderer.setSize(innerWidth,innerHeight);
@@ -691,7 +722,15 @@ async function initScene(buffer,bake){
   renderer.info.autoReset=false;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   // Checked before its first draw, each program costs four synchronous round trips to the
   // GPU process: reportShaderErrors does it once the tour is ready.
-  renderer.debug.checkShaderErrors=false;
+  renderer.debug.checkShaderErrors=false;renderer.letShadersGo=!mobile;
+  // Its program goes first in the queue: asked for after the others, it would wait for all of them.
+  if(!mobile)compressor=crearCompresor(renderer.getContext());
+  // Anything asked of the GPU once they are in the queue waits for all of them.
+  renderer.capabilities.getMaxAnisotropy();gpuName(renderer.getContext());
+  if(!mobile)programsAhead(renderer,captureSize(renderer,mobile)).then(p=>{if(ready)p?.dispose();else renderer.programsAhead=p;performance.mark('casa:programas-pedidos');});
+  if(window.loadProgress)window.loadProgress.between=()=>renderer.programsAhead?.tick();
+}
+async function initScene(buffer,bake){
   scene=new THREE.Scene();scene.background=new THREE.Color('#c4d7de');
   camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.035,580);camera.rotation.order='YXZ';
   // A single solar projection feeds both surface shadows and participating media.
@@ -706,7 +745,7 @@ async function initScene(buffer,bake){
   mats.art=artwork();const sheer=curtainMaterial(mats.curtain);sheer.userData.translucency=.75;
   for(const [sourceIndex,spec] of data.meshes.entries()){
     if(spec.layer==='alternative')continue;
-    const stride=data.stride||6,floats=new Float32Array(buffer,spec.offset,spec.count*stride),inter=new THREE.InterleavedBuffer(floats,stride),geo=new THREE.BufferGeometry();
+    const stride=data.stride||6,floats=new Float32Array(buffer.slice(spec.offset,spec.offset+4*spec.count*stride)),inter=new THREE.InterleavedBuffer(floats,stride),geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.InterleavedBufferAttribute(inter,3,0));geo.setAttribute('normal',new THREE.InterleavedBufferAttribute(inter,3,3));
     if(stride>=8)geo.setAttribute('uv',new THREE.InterleavedBufferAttribute(inter,2,6));
     // Sheers hang along the facade (x): their pleats turn the normals up to ±45°, which
@@ -725,6 +764,7 @@ async function initScene(buffer,bake){
     if(spec.material==='art'){const uv=geo.getAttribute('uv'),pos=geo.getAttribute('position');for(let i=0;i<uv.count;i++)uv.setXY(i,(pos.getZ(i)+7.543)/(36.8/51.53901216893343),(pos.getY(i)-.74)/1.21);}
     const mesh=new THREE.Mesh(geo,finish);mesh.userData.exported={material:spec.material,region:spec.region,layer:spec.layer,sourceIndex};
     mesh.receiveShadow=true;mesh.castShadow=!['glass','led','curtain'].includes(spec.material);scene.add(mesh);staticMeshes.push(mesh);
+    renderer.programsAhead?.tick();
   }
   // Joinery fronts: per-vertex ids now, so room modules that split their meshes keep them.
   fronts=createFronts(THREE,{data,staticMeshes,scene});
@@ -821,7 +861,7 @@ async function exterior(loading){
     t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),4);
   }
   outdoor.ground=ground;
-  const gradient=stops=>{const c=document.createElement('canvas');c.width=4;c.height=512;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,512);
+  const gradient=stops=>{const c=document.createElement('canvas');c.width=4;c.height=512;const g=c.getContext('2d',{willReadFrequently:true}),gr=g.createLinearGradient(0,0,0,512);
     for(const [t,col] of stops)gr.addColorStop(t,col);
     g.fillStyle=gr;g.fillRect(0,0,4,512);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;return tex;};
   outdoor.skies=[gradient([[0,'#3469bd'],[.33,'#477dc6'],[.42,'#74a6db'],[.47,'#99bad5'],[.5,'#a7b4bf'],[.515,'#8d9588'],[.6,'#7e8873'],[1,'#6e7663']]),
@@ -839,6 +879,7 @@ function outdoorLight(night){
   sunCamera(sun,mobile);
   sun.intensity=0;
   if(night){sun.color.set('#a9bde0');sun.intensity=.18;}
+  sunShadow(sun,night);
   renderer.shadowMap.needsUpdate=true;
   scene.background.set(night?'#06080f':'#c4d7de');
   Object.assign(composer.settings,outdoor.post[night?1:0],{haze:0,bloom:.075,base:.5,saturation:1});
@@ -913,15 +954,19 @@ function liveSky(refreshPanel=true){
     outdoor.sky.intensity=1.9*sky.scale;solar.skyScale.value=sky.scale;
     outdoor.dome.color.setRGB(...sky.color.map(c=>c*(.14+3.26*sky.scale)));
   }
+  // No direct sun on this side of the house: its shadow map would be multiplied by nothing.
+  const lit=light.intensity>0;sunShadow(light,lit);scene.userData.sunOff=!lit;
   renderer.shadowMap.needsUpdate=true;
   if(refreshPanel&&solarPanel&&!$('estudioSol').hidden)solarPanel.refresh();
 }
 // Do not photograph the previous lighting while a door or the slider is moving.
-let captureAfter=Infinity,liveDoors=0,lampEdit=false;
+let captureAfter=Infinity,liveDoors=0,aimed=null,aimedAt=0,lampEdit=false;
 const pendingRooms=new Set();
+let capturing=null,capturedRoom=0;   // the room being photographed, two faces a frame
 let reflectedActive='';
 function liveRecapture(){
   captureAfter=performance.now()+600;
+  if(capturing){capturing=null;pendingRooms.add(capturedRoom);}   // half of it would show how things were
   // Refresh nearby cubes only. Distant rooms are recaptured on activation.
   const active=new Set(live?.active?.split('|'));
   reflections.rooms.forEach((room,i)=>{
@@ -940,21 +985,22 @@ function refreshLiveReflections(time){
   }
   // A probe costs six scene draws and a PMREM. Keep it out of active turns.
   if(time<captureAfter||(playing&&time<movingUntil))return;
-  // One cube per frame, closest room first, instead of 90 scene draws at once.
+  if(capturing){if(capturing.next().done)capturing=null;return;}
+  // One room after another, the closest first, instead of 90 scene draws at once.
   const distance=i=>reflections.rooms[i].center.distanceToSquared(camera.position);
   let nearest;
   for(const i of pendingRooms)if(nearest===undefined||distance(i)<distance(nearest))nearest=i;
   if(nearest!==undefined){
     pendingRooms.delete(nearest);
-    reflections.capture(renderer,scene,reflections.size,nearest);
-  }
-  if(!pendingRooms.size)captureAfter=Infinity;
+    capturing=reflections.captureSteps(renderer,scene,reflections.size,capturedRoom=nearest);
+  }else{captureAfter=Infinity;reflections.rest();}
 }
 async function enableLive(initial){
   scene.updateMatrixWorld(true);
   live=await liveModule.createLiveLight({renderer,scene,data,lighting,mobile,refreshPicking,initial,mode:lightmap.mode,levels:circuitos.levels});
   composer.setContactField(live.contactField,live.uniforms);
   Object.assign(lighting.uniforms,live.uniforms);
+  live.settledDoor=liveRecapture;
   live.quality(mobile||quality.fixed?quality.index:0);liveSky();
   liveModule.setLiveDefine(scene,true);
   if(mobile)for(let i=0;i<8;i++)live.frame(camera.position);
@@ -1073,7 +1119,7 @@ function deferStill(time,moving,changed){
 let movingUntil=0,refreshPicking,settledSince=0;
 // A finished still is not drawn again, so whatever may change the picture has to say so: every
 // click, key or option, and every texture or model that arrives late.
-let contactSeen=0,contactQuiet=0;
+let contactSeen=0,contactQuiet=0,swung=false;   // swung: something of the house has moved in this frame
 const stir=()=>{settledSince=0;if(composer)composer.follow=Math.max(composer.follow,8);};
 for(const type of ['pointerup','click','keyup','input','change'])addEventListener(type,stir,{capture:true,passive:true});
 document.addEventListener('visibilitychange',stir);THREE.DefaultLoadingManager.onLoad=stir;
@@ -1084,7 +1130,7 @@ const editing=/[?&](editar|edicion)(=|&|$)/.test(location.search);
 // Outside, cars and foliage need continuous frames even with a fixed camera.
 function restView(time,moving,changed){
   const lens=composer.lens;
-  if(moving||changed||avatar||editing||quality.fixed||!live.ready||pendingRooms.size||playing&&ventanas.breezy||
+  if(moving||changed||avatar||editing||quality.fixed||!live.ready||pendingRooms.size||capturing||playing&&ventanas.breezy||
      composer.settings.flow||lens.shade!==solar.shadeDrawn.value||!lens.proj.equals(camera.projectionMatrix)||
      grifos.taps.some(t=>t.active)||camera.position.z< -8&&!calm.matches){
     settledSince=0;
@@ -1110,19 +1156,23 @@ function frame(time){
     grifos.step(dt);
 
     if(mobile)quality.frame(raw,!composer.moving);
-    else if(!quality.fixed)quality.frame(raw,time<movingUntil&&live?.ready!==false&&!renderer.shadowMap.needsUpdate&&!composer.moving,innerWidth,innerHeight);
+    else if(!quality.fixed)quality.frame(raw,time<movingUntil&&live?.ready!==false&&!liveDoors&&!renderer.shadowMap.needsUpdate&&!composer.moving,innerWidth,innerHeight);
     let doorChanged=cambiaVentana;
+    // In real time even when the frames are slow: a door in slow motion looks heavier than the wait.
+    const swing=Math.min(raw||0,.1)*.85;
     for(const d of doors){
-      if(d.active===false||Math.abs(d.goal-d.t)<.00001)continue;
-      const next=d.t+Math.sign(d.goal-d.t)*Math.min(dt*.85,Math.abs(d.goal-d.t));
+      if(d.active===false||d.goal===d.t)continue;
+      const next=Math.abs(d.goal-d.t)<=swing?d.goal:d.t+Math.sign(d.goal-d.t)*swing;
       const proposed=doorSegments(d,next).map(([a,b])=>footprint(a,b));
       if(proposed.some(p=>overlaps(player,physics.radius+.025,p))){
         if(!d.blocked){notice('Deja espacio para que se mueva la puerta.');d.blocked=true;}continue;
       }
-      d.blocked=false;d.t=next;placeDoor(d,next);doorChanged=true;
+      foresee(d,d.goal);d.blocked=false;d.t=next;placeDoor(d,next);live?.turning(d);doorChanged=true;
+      if(sunTouches(d))renderer.shadowMap.needsUpdate=true;
     }
-    // Luz en tiempo real: once a door has stopped, its leaf back in the distance field.
-    if(doorChanged&&live){clearTimeout(liveDoors);liveDoors=setTimeout(()=>{if(live){live.doorsMoved();liveRecapture();}},50);}
+    if(doorChanged)liveDoors=time;
+    // Aimed at for a moment: it may be the next to open.
+    if(doors.includes(target)&&target.goal===target.t){if(aimed!==target){aimed=target;aimedAt=time;}else if(time-aimedAt>120)foresee(target,target.goal>.5?0:1);}else aimed=null;
     let x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)+touchVector[0];
     let forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-touchVector[1];
     const mag=Math.hypot(x,forward);if(mag>1){x/=mag;forward/=mag;}
@@ -1153,7 +1203,7 @@ function frame(time){
       if(c.name.startsWith('Cortina'))solar.shadeDrawn.value=1-c.t;
       else renderer.shadowMap.needsUpdate=true;
     }
-    if(doorChanged){renderer.shadowMap.needsUpdate=true;mirrorSpan();}
+    if(doorChanged){swung=true;mirrorSpan();}
     for(const lid of toiletLids){
       const state=lid.userData.lid;
       if(state.goal===state.t)continue;
@@ -1172,6 +1222,10 @@ function frame(time){
       if($('room').textContent!==name){$('room').textContent=name;$('room').classList.add('fresh');clearTimeout(roomTimer);roomTimer=setTimeout(()=>$('room').classList.remove('fresh'),2600);}roomTime=0;
     }
   }
+  // Luz en tiempo real: once every door has stopped, or the tour has paused, its leaf back in the
+  // distance field. Counted in frames that moved nothing: a timer went off in the middle of a turn
+  // after one slow frame.
+  if(liveDoors&&time-liveDoors>50){liveDoors=0;if(live){live.doorsMoved();liveRecapture();}}
   if(avatar){avatar.root.visible=playing;if(playing)avatar.update(dt||1/60,{x:player[0],z:player[1],yaw,pitch,eye});}
   wing?.tick?.(time/1000);
   renderer.info.reset();
@@ -1179,7 +1233,9 @@ function frame(time){
   live?.frame(camera.position,moving,playing&&!quality.fixed);
   const flow=playing&&grifos.near(camera.position);
   const pace=!quality.fixed&&!mobile;
-  const changed=renderer.shadowMap.needsUpdate||composer.first||mediaChanged||flow||
+  // With the sun's shadows pending the picture would draw the whole house, walls or no walls.
+  if(renderer.shadowMap.needsUpdate&&!scene.userData.sunOff){swung=true;shadowsAlone();}
+  const changed=swung||renderer.shadowMap.needsUpdate||composer.first||mediaChanged||flow||
     composer.moving||composer.lens.pos.distanceToSquared(camera.position)>1e-8||composer.lens.rot.angleTo(camera.quaternion)>.00004;
   // The kept contact shadows have a new piece in place: the still takes it in.
   if(live?.contact&&live.contact.version!==contactSeen){contactSeen=live.contact.version;settledSince=0;}
@@ -1192,7 +1248,7 @@ function frame(time){
   wallMirrors?.update(camera);
   outdoor.traffic?.(solar.cloudTime.value);
   refreshLiveReflections(time);
-  refreshPlanes?.(renderer,camera,time,moving,renderer.shadowMap.needsUpdate||composer.first);
+  refreshPlanes?.(renderer,camera,time,moving,swung||renderer.shadowMap.needsUpdate||composer.first);
   if(composer.settings.flow&&!flow)composer.lens.count=0;
   composer.settings.flow=flow;
   const stable=!moving&&!mediaChanged&&live?.ready!==false;
@@ -1208,9 +1264,10 @@ function frame(time){
   // A background room prefetch is independent of the light at the eye.
   composer.settings.meterLight=lampEdit||composer.settings.relight&&(!playing||composer.lightChange>0);
   lampEdit=false;
-  camera.userData.turning=moving&&!mobile&&!mediaChanged&&!avatar&&!renderer.shadowMap.needsUpdate&&!composer.first;
+  camera.userData.turning=moving&&!mobile&&!mediaChanged&&!avatar&&!swung&&!renderer.shadowMap.needsUpdate&&!composer.first;
   const exposureDt=pace&&lastDraw?Math.min(.15,(time-lastDraw)/1000):dt;
   // Keep movement detection and exposure independent of the lower-resolution pass.
+  composer.settings.stirred=swung;swung=false;
   composer.render(exposureDt||1/60,moving,mobile||settings.reduceOnMove);
   lastDraw=time;
   if(pace&&!moving){
@@ -1269,10 +1326,88 @@ addEventListener('resize',()=>{if(!renderer)return;camera.aspect=innerWidth/inne
   if(composer&&quality&&!mobile&&!quality.fixed){applyQuality();return;}
   const size=renderer.getDrawingBufferSize(new THREE.Vector2());composer?.setSize(size.x,size.y);});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('error').hidden=false;$('error').textContent='Se ha interrumpido la vista 3D. Recarga la página para recuperarla.';$('enter').disabled=true;});
+// The programs of these objects, as the tour will draw them.
+function compileObjects(list){
+  const prior=renderer.getRenderTarget(),environment=scene.environment,shadows=renderer.shadowMap.needsUpdate;
+  renderer.shadowMap.needsUpdate=false;scene.environment=reflections.blank;renderer.setRenderTarget(composer.sceneRT);
+  renderer.compile({traverse:f=>list.forEach(f),traverseVisible(){}},camera,scene);
+  renderer.setRenderTarget(prior);scene.environment=environment;renderer.shadowMap.needsUpdate=shadows;
+}
+// Those the opening view draws with, and no others: what stands inside the camera's cone and is not
+// behind a wall.
+function compileView(){
+  const shadows=renderer.shadowMap.needsUpdate;renderer.shadowMap.needsUpdate=false;   // with them pending nothing is hidden
+  camera.updateMatrixWorld();scene.updateMatrixWorld();scene.onBeforeRender(renderer,scene,camera);
+  const cone=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)),seen=[];
+  scene.traverseVisible(o=>{if(o.isMesh&&o.layers.mask&&(!o.frustumCulled||cone.intersectsObject(o)))seen.push(o);});
+  compileObjects(seen);scene.onAfterRender(renderer,scene,camera);renderer.shadowMap.needsUpdate=shadows;
+}
+// The rest, once the visitor already has a picture: little by little, so that neither the picture nor
+// the walk waits for them.
+async function compileRest(){
+  const frame=()=>new Promise(requestAnimationFrame),pause=ms=>new Promise(r=>setTimeout(r,ms)),{programsAhead:ahead}=renderer;
+  await frame();await frame();await pause(50);
+  if(ahead){
+    ahead.quiet=()=>!playing||performance.now()>movingUntil;
+    while(!ahead.others.next().done)await frame();
+    while(!ahead.ready)await pause(60);
+  }
+  const all=[];scene.traverse(o=>{if(o.material)all.push(o);});
+  for(let i=0;i<all.length;){
+    const t=performance.now();
+    do{compileObjects(all.slice(i,i+40));i+=40;}while(i<all.length&&performance.now()-t<5);
+    await frame();
+  }
+  while(!renderer.info.programs.every(p=>p.isReady()))await pause(60);
+  // Asking whether they linked waits for the GPU: only when it is done with them.
+  const check=()=>idle(reportShaderErrors);
+  if(ahead)ahead.finish(check);else check();
+  renderer.programsAhead=null;
+}
+// Whether the sun reaches a leaf anywhere on its way. Behind a wall or under a roof, turning it changes
+// nothing in the shadow map, and nearly all the doors of the house are.
+const towardsSun=new THREE.Raycaster();let lastShade=null;
+function sunTouches(d){
+  if(scene.userData.sunOff)return false;
+  const {sun}=outdoor,key=[d.goal,...sun.position].join();
+  if(d.sunKey===key)return d.sunlit;
+  const dir=sun.position.clone().sub(sun.target.position).normalize(),from=new THREE.Vector3(),hits=[],own=new Set();
+  for(const g of d.groups)g.traverse(o=>own.add(o));
+  const casts=o=>o?.isMesh&&o.castShadow&&!own.has(o)&&shown(o),others=[];scene.traverse(o=>{if(casts(o))others.push(o);});
+  const shaded=o=>{o.raycast(towardsSun,hits);const hit=hits.length>0;hits.length=0;if(hit)lastShade=o;return hit;};
+  d.sunKey=key;d.sunlit=[d.t,(d.t+d.goal)/2,d.goal].some(t=>doorSegments(d,t).some(([a,b])=>[0,.5,1].some(k=>[.15,1.1,2].some(y=>{
+    towardsSun.set(from.set(a[0]+(b[0]-a[0])*k,y,a[1]+(b[1]-a[1])*k),dir);towardsSun.far=60;
+    return !(casts(lastShade)&&shaded(lastShade))&&!others.some(shaded);
+  }))));
+  return d.sunlit;
+}
+// The sun's shadow map on its own. With it pending, a frame would draw the whole house
+// (installCulling steps aside) and wait for the programs of every room.
+function shadowsAlone(){
+  if(!renderer.shadowMap.needsUpdate)return;
+  const away=new THREE.PerspectiveCamera(1,1,.1,.2),target=new THREE.WebGLRenderTarget(1,1),prior=renderer.getRenderTarget(),show=[];
+  away.position.set(0,-900,0);away.lookAt(0,-901,.001);away.updateMatrixWorld();
+  scene.traverse(o=>{if(o.isMesh&&!o.frustumCulled&&!o.castShadow&&o.visible){o.visible=false;show.push(o);}});
+  renderer.setRenderTarget(target);renderer.render(scene,away);renderer.setRenderTarget(prior);
+  for(const o of show)o.visible=true;target.dispose();
+}
+// What the saved reflections were taken with. Anything else is captured on this computer.
+const openingState=()=>JSON.stringify([liveClock.month,liveClock.day,liveClock.minutes,liveClock.mode,lightmap.mode,settings.suelo,
+  [...circuitos.levels].map(v=>+v.toFixed(2)),reflections.width,reflections.height]);
+async function savedReflections(){
+  if(mobile)return null;
+  try{
+    const [state,image]=await Promise.all([fetch('./assets/reflejos-inicio.json?v=5fdba642ca').then(r=>r.json()),
+      fetch('./assets/reflejos-inicio.webp?v=2b4298d71a').then(r=>r.ok?r.blob():Promise.reject()).then(b=>createImageBitmap(b,{premultiplyAlpha:'none',colorSpaceConversion:'none'}))]);
+    return {image,...state};
+  }catch{return null;}
+}
 async function load(){performance.mark('casa:inicio');
   try{
+    startRenderer();
     // On loopback, start decoding in parallel with the model and geometry.
-    const solarStart=import('./tiempo-real.mjs?v=944b950091').then(m=>{
+    const savedStart=savedReflections();
+    const solarStart=import('./tiempo-real.mjs?v=ab61fa76bf').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);
@@ -1293,6 +1428,7 @@ async function load(){performance.mark('casa:inicio');
     const progress=window.loadProgress;
     await progress?.stage(8);
     data=json;performance.mark('casa:modelo');
+    (data.sunProtection?.shutters||[]).slice(0,8).forEach((s,i)=>{sunGates.at.value[i].set(s.x0,s.x1,s.z,0);sunGates.y.value[i].set(s.sill,s.head);});
     await initScene(buffer,bake);
     await progress?.stage(13);
     await Promise.all([exterior(views),surfaceTextures(surfaceMaps)]);
@@ -1357,13 +1493,14 @@ async function load(){performance.mark('casa:inicio');
     await progress?.stage(54);
     await Promise.all([beddingReady(),imagesReady(),lightmap.loaded,lightmap.sharp]);
     await enableLive(await solarStart);
+    window.houseReady=null;soltarAtributos({scene,doors,curtains,Int8:THREE.BufferAttribute});
     await progress?.stage(60);
-    reflections.compile(renderer,scene,camera,composer.sceneRT,{wait:false});
+    // With the reflections of the opening state at hand, the first picture needs only the programs
+    // of what it shows. Without them every room has to be drawn first, with all of theirs.
+    const saved=await savedStart,opening=!!saved&&!mobile&&!quality.fixed&&!!live&&saved.state===openingState()&&reflections.restore(renderer,scene,saved.image);
+    if(!opening)reflections.compile(renderer,scene,camera,composer.sceneRT,{wait:false});
     composer.compile();performance.mark('casa:materiales');
     await progress?.stage(65);
-    await uploadTextures(fraction=>progress?.stage(65+10*fraction));
-    performance.mark('casa:texturas');
-    await progress?.stage(75);
     renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
     visit=menu({data,go:showRoom});
     const params=new URLSearchParams(location.search);
@@ -1382,6 +1519,13 @@ async function load(){performance.mark('casa:inicio');
     // The living room from the dining side, with the floor in the foreground.
     if(start==='suelo')showRoom({x:12.3,y:1.69,z:-4.3,angle:62,fov:62,shift:-.2});
     if(start==='celosias')showRoom({x:7.44,y:1.55,z:-9.40,angle:34,fov:68,shift:-.075});
+    scene.userData.openings=portOpenings(data);
+    installCulling(scene,camera,kitchenColliders(data),doors);
+    if(opening)compileView();
+    await uploadTextures(fraction=>progress?.stage(65+10*fraction));
+    if(!opening)await settleTextures();
+    performance.mark('casa:texturas');
+    await progress?.stage(75);
     const reflectionStart=live&&!mobile?82:75;
     await live?.prepare(camera.position,fraction=>progress?.stage(75+(reflectionStart-75)*fraction),camera.getWorldDirection(new THREE.Vector3()));
     await progress?.stage(reflectionStart);
@@ -1397,11 +1541,12 @@ async function load(){performance.mark('casa:inicio');
       else pendingRooms.add(i);
     });
     const reflectionEnd=quality.fixed?88:94;
-    for(const fraction of reflections.captureSteps(renderer,scene,reflections.size,near.size?near:null)){
+    if(opening){pendingRooms.clear();shadowsAlone();}
+    else for(const fraction of reflections.captureSteps(renderer,scene,reflections.size,near.size?near:null)){
       await progress?.stage(reflectionStart+(reflectionEnd-reflectionStart)*fraction);
     }
     if(live?.ready){
-      reflectedActive=live.active;
+      reflectedActive=opening?saved.active:live.active;
       captureAfter=pendingRooms.size?performance.now()+600:Infinity;
     }else if(live)liveRecapture();
     performance.mark('casa:reflejos');
@@ -1412,8 +1557,6 @@ async function load(){performance.mark('casa:inicio');
       await composer.warmup(false);
       await progress?.stage(94);
     }
-    scene.userData.openings=portOpenings(data);
-    installCulling(scene,camera,kitchenColliders(data),doors);
     if(!mobile)refreshPlanes=createReflections(scene);
     if(!live&&pendingRooms.size)captureAfter=performance.now()+80;
     const time=await new Promise(resolve=>requestAnimationFrame(resolve));
@@ -1421,11 +1564,21 @@ async function load(){performance.mark('casa:inicio');
     ready=true;
     frame(time);
     performance.mark('casa:primer-render');
+    // The other rooms' programs, now that there is something to look at. No reflection is refreshed
+    // until they are ready: drawing with an unfinished one would stop the tour.
+    if(!opening){renderer.programsAhead?.dispose();renderer.programsAhead=null;}
+    else{
+      const due=captureAfter;captureAfter=Infinity;
+      const later=()=>new Promise(requestAnimationFrame);
+      compileRest().then(()=>settleTextures(later)).then(async()=>{for(const _ of aparcaVertices({scene,renderer}))await later();}).then(()=>{performance.mark('casa:resto-compilado');if(captureAfter===Infinity)captureAfter=pendingRooms.size||reflectedActive!==live.active?performance.now()+300:due;});
+    }
     progress?.done();
     $('lamps').disabled=false;syncLampsOption();
     $('enter').disabled=false;$('enter').textContent='Entrar en casa';
     document.body.classList.remove('loading');
-    idle(reportShaderErrors);
+    if(!opening)idle(reportShaderErrors);
+    // scripts/hornear-arranque.mjs reads the finished state from here.
+    globalThis.__hornear?.({captureSize:reflections.size,doors,poseDoor,camera,renderer,scene,reflections,live,THREE,state:openingState(),pending:()=>pendingRooms.size||capturing||captureAfter!==Infinity||!live.ready});
   }catch(e){
     ready=false;
     console.error(e);window.loadProgress?.fail();$('error').hidden=false;$('error').textContent='No se ha podido iniciar el recorrido. Comprueba la conexión y que Chrome tenga la aceleración gráfica activada, y recarga la página.';
@@ -1459,3 +1612,4 @@ function tune(){
   if(composer)composer.settings.base=.5*Math.pow(2,ev);
 }
 $('ev').oninput=()=>{tune();settledSince=0;};
+

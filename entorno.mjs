@@ -1,4 +1,4 @@
-import {solar} from './sol.mjs?v=c7217f72ad';
+import {solar} from './sol.mjs?v=a8dae8e84e';
 import * as T from './assets/three.module.js';
 import {wings,attic,balconies} from './soleamiento.mjs?v=1f02e64c4b';
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';

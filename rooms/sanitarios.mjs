@@ -11,7 +11,7 @@ function showerLabels(T){
   if(typeof document==='undefined')return new T.Texture();
   const c=document.createElement('canvas');
   c.width=768;c.height=768;
-  const g=c.getContext('2d');
+  const g=c.getContext('2d',{willReadFrequently:true});
   g.fillStyle='#fffcf3';g.fillRect(0,0,768,768);
   g.textAlign='center';
   for(const [i,[name,scent,ink]] of [

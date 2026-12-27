@@ -2,7 +2,7 @@ import * as THREE from './assets/three.module.js';
 
 export function artwork() {
   const c=document.createElement('canvas');c.width=512;c.height=1024;
-  const ctx=c.getContext('2d');ctx.fillStyle='#d9ccb5';ctx.fillRect(0,0,512,1024);
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#d9ccb5';ctx.fillRect(0,0,512,1024);
   // Original line composition inspired by the reference, not a crop of the render.
   ctx.strokeStyle='#494132';
   for(let r=70;r<1180;r+=16){

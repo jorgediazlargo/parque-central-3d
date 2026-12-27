@@ -1,6 +1,6 @@
 import * as T from './assets/three.module.js';
 import {arbolado} from './arbolado.mjs?v=104520407f';
-import {streetMaterial,streetMap} from './parc-material.mjs?v=17501581fa';
+import {streetMaterial,streetMap} from './parc-material.mjs?v=855b571617';
 import {bearing} from './soleamiento.mjs?v=1f02e64c4b';
 
 // Survey grid in pixels of the PNOA crop, measured from (300,450).

@@ -495,7 +495,7 @@ function wallLowPass(THREE,ctx,pieces){
 
 // Shadow atlas: soft blob (left half), ring (right half).
 function shadowAtlas(THREE){
-  const N=128,c=document.createElement('canvas');c.width=2*N;c.height=N;const g=c.getContext('2d');
+  const N=128,c=document.createElement('canvas');c.width=2*N;c.height=N;const g=c.getContext('2d',{willReadFrequently:true});
   for(const [ox,ring] of [[0,false],[N,true]]){
     const grad=g.createRadialGradient(ox+N/2,N/2,0,ox+N/2,N/2,N/2-1);
     if(ring){grad.addColorStop(0,'rgba(0,0,0,0)');grad.addColorStop(.86,'rgba(0,0,0,0)');grad.addColorStop(.885,'rgba(0,0,0,1)');grad.addColorStop(.93,'rgba(0,0,0,.35)');grad.addColorStop(1,'rgba(0,0,0,0)');}

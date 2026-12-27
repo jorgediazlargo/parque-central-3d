@@ -1,6 +1,21 @@
 import {writeSurface,transportPass} from './transporte.mjs?v=344ba87e6b';
 import {alloyShader} from './acabados.mjs?v=42b27ab1ee';
-import {solar,bouncePars,diskFilter} from './sol.mjs?v=c7217f72ad';
+import {skySunDirection,solar,bouncePars,diskFilter} from './sol.mjs?v=a8dae8e84e';
+// Openings the sun can come in by (house.json shutters): x0, x1, z | sill, head. A point indoors whose
+// line to the sun crosses none of them is in shadow: no need to look at the shadow map 24 times.
+export const sunGates={at:{value:Array.from({length:8},()=>new THREE.Vector4(0,-1,-99,0))},y:{value:Array.from({length:8},()=>new THREE.Vector2())}};
+const sunReaches=`
+uniform vec3 sunDir;uniform vec4 sunGate[8];uniform vec2 sunGateY[8];
+bool sunReaches(vec3 p){
+  if(p.z<-8.6||p.z>.1||p.x<-.1||p.x>18.75||p.y<-.05||p.y>2.9)return true;
+  if(sunDir.z>-1e-4)return false;
+  for(int i=0;i<8;i++){
+    vec3 q=p+sunDir*((sunGate[i].z-p.z)/sunDir.z);
+    if(q.x>sunGate[i].x-.12&&q.x<sunGate[i].y+.12&&q.y>sunGateY[i].x-.12&&q.y<sunGateY[i].y+.12)return true;
+  }
+  return false;
+}
+`;
 import * as THREE from './assets/three.module.js';
 
 // Shared lighting for every surface of the house, baked or not.
@@ -123,7 +138,7 @@ export class ReflectionProbes{
       reflCenter:{value:pad(this.rooms.map(r=>r.center.clone()),new THREE.Vector3())},
       reflEnabled:{value:0}
     };
-    this.atlas=null;
+    this.atlas=null;this.kits=new Map();
     // Black CubeUV environment as tall as the atlas (PMREM: 4 × the cube size, the only
     // part of the atlas that enters a program). The captures see it, with reflEnabled 0:
     // no reflection reaches them, as without an environment, but every material compiles
@@ -150,61 +165,99 @@ export class ReflectionProbes{
     for(const _ of this.captureSteps(renderer,scene,size,tile)){}
     return this.atlas;
   }
-  // At startup the caller can yield to the browser between complete tiles
-  // without rebuilding the cube camera, PMREM generator or reflection atlas.
+  // The atlas of the opening state, captured once on a real GPU (scripts/hornear-arranque.mjs): the
+  // visit starts with it instead of drawing 90 views of the house. An ordinary image, one byte per
+  // channel in steps of 5 %: log2 of the radiance from 2^-9 to 2^9.
+  restore(renderer,scene,image){
+    if(image.width!==this.width||image.height!==this.height){image.close();return false;}
+    const src=new THREE.Texture(image);src.flipY=false;src.generateMipmaps=false;src.minFilter=src.magFilter=THREE.NearestFilter;src.needsUpdate=true;
+    const atlas=this.target(),decode=new THREE.ShaderMaterial({uniforms:{src:{value:src}},depthTest:false,depthWrite:false,toneMapped:false,
+      vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',
+      fragmentShader:'uniform sampler2D src;void main(){gl_FragColor=vec4(exp2(texelFetch(src,ivec2(gl_FragCoord.xy),0).rgb*18.0-9.0)-exp2(-9.0),1.0);}'});
+    const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),decode),own=new THREE.Scene(),prior=renderer.getRenderTarget();quad.frustumCulled=false;own.add(quad);
+    renderer.setRenderTarget(atlas);renderer.render(own,new THREE.OrthographicCamera(-1,1,1,-1,0,1));renderer.setRenderTarget(prior);
+    src.dispose();decode.dispose();quad.geometry.dispose();image.close();
+    this.atlas=atlas;scene.environment=atlas.texture;scene.environmentIntensity=1;this.uniforms.reflEnabled.value=1;
+    return true;
+  }
+  target(){
+    const t=new THREE.WebGLRenderTarget(this.width,this.height,{type:THREE.HalfFloatType,format:THREE.RGBFormat,internalFormat:'R11F_G11F_B10F',depthBuffer:false,generateMipmaps:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+    t.texture.mapping=THREE.CubeUVReflectionMapping;return t;
+  }
+  // What every capture needs, kept from one to the next: their programs would be compiled again each
+  // time. The faces are drawn into a target with the samples of the tour's: into any other, the
+  // computer has to finish the program of every material once more, seconds at the first door.
+  tools(renderer,s){
+    let k=this.kits.get(s);if(k){renderer.initRenderTarget(k.face);renderer.initRenderTarget(k.cube);return k;}
+    const type=THREE.HalfFloatType,face=new THREE.WebGLRenderTarget(s,s,{type,samples:4,generateMipmaps:false}),cube=new THREE.WebGLCubeRenderTarget(s,{type,generateMipmaps:false,depthBuffer:false});
+    const cam=new THREE.CubeCamera(.05,580,cube);cam.coordinateSystem=renderer.coordinateSystem;cam.updateCoordinateSystem();
+    renderer.initRenderTarget(face);renderer.initRenderTarget(cube);
+    const pass=(src,fragmentShader)=>new THREE.ShaderMaterial({uniforms:{src:{value:src}},depthTest:false,depthWrite:false,fragmentShader,
+      vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}'});
+    // A sample at the very edge of a triangle can shine a thousand times too much: no texel stays
+    // brighter than its second brightest neighbour, and a thin line of light has two as bright.
+    const clean=pass(face.texture,`uniform sampler2D src;
+      vec3 at(int x,int y){return texelFetch(src,clamp(ivec2(gl_FragCoord.xy)+ivec2(x,y),ivec2(0),textureSize(src,0)-1),0).rgb;}
+      void main(){
+        vec3 a=vec3(0.),b=a;   // the two brightest neighbours
+        for(int i=0;i<9;i++)if(i!=4){vec3 c=at(i%3-1,i/3-1);b=max(b,min(a,c));a=max(a,c);}
+        gl_FragColor=vec4(min(at(0,0),b),1.);
+      }`);
+    const copy=pass(null,'uniform sampler2D src;varying vec2 vUv;void main(){gl_FragColor=texture2D(src,vUv);}');
+    const pmrem=new THREE.PMREMGenerator(renderer),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),copy),flat=new THREE.Scene();quad.frustumCulled=false;flat.add(quad);
+    k={face,cube,cam,pmrem,copy,clean,quad,flat,eye:new THREE.OrthographicCamera(-1,1,1,-1,0,1)};this.kits.set(s,k);return k;
+  }
+  // Between one round and the next only the programs stay: the targets are 100 MB.
+  rest(){for(const {face,cube,blurred,pmrem} of this.kits.values())for(const t of [face,cube,blurred,pmrem._pingPongRenderTarget])t?.dispose();}
+  // Their programs, before the first round needs them.
+  *warm(renderer){
+    for(const s of new Set(this.tiles.map(t=>Math.round(t.w*this.height/4)))){
+      const k=this.tools(renderer,s);yield;pmremOf(k);yield;
+      for(const m of [k.clean,k.copy]){k.quad.material=m;renderer.setRenderTarget(k.face);renderer.compile(k.flat,k.eye);renderer.setRenderTarget(null);yield;}
+    }
+    this.rest();
+  }
+  face(renderer,scene,k,i){
+    renderer.setRenderTarget(k.face);renderer.render(scene,k.cam.children[i]);
+    k.quad.material=k.clean;renderer.setRenderTarget(k.cube,i);renderer.render(k.flat,k.eye);renderer.setRenderTarget(null);
+  }
+  // At startup the caller can yield to the browser between complete tiles. With one tile, between
+  // every two faces: nothing of what is on screen changes until the last step.
   *captureSteps(renderer,scene,size=this.size,tile=null){
     // A set requests a fresh, partially populated atlas at startup.
     const initial=tile instanceof Set?tile:null;
     if(initial||!this.atlas||this.atlas.height!==this.height)tile=null;
-    let cam,cubeRT,pmrem;
-    function release(){
-      if(!cam)return;
-      scene.remove(cam);cubeRT.dispose();pmrem.dispose();
-    }
-    const tone=renderer.toneMapping,environment=scene.environment,background=scene.background;
-    let atlas=tile===null?null:this.atlas;
-
-    const copy=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
-      uniforms:{src:{value:null}},depthTest:false,depthWrite:false,
-      vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
-      fragmentShader:'uniform sampler2D src;varying vec2 vUv;void main(){gl_FragColor=texture2D(src,vUv);}'
-    }));
-    const copyScene=new THREE.Scene();copyScene.add(copy);const copyCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-    this.uniforms.reflEnabled.value=0;scene.environment=this.blank;
+    let atlas=tile===null?null:this.atlas,kept;
+    const enter=()=>{kept=[renderer.toneMapping,scene.environment,scene.background,this.uniforms.reflEnabled.value];this.uniforms.reflEnabled.value=0;scene.environment=this.blank;};
+    const leave=()=>{[renderer.toneMapping,scene.environment,scene.background,this.uniforms.reflEnabled.value]=kept;};
     const order=this.rooms.map((_,i)=>i)
       .filter(i=>(!initial||initial.has(i))&&(tile===null||tile===i))
       .sort((a,b)=>this.tiles[a].w-this.tiles[b].w);
+    enter();
     for(const [index,i] of order.entries()){
-      const room=this.rooms[i];
-      const area=this.tiles[i],s=Math.round(area.w*this.height/4);
-      if(cubeRT?.width!==s){
-        release();
-        cubeRT=new THREE.WebGLCubeRenderTarget(s,{type:THREE.HalfFloatType,generateMipmaps:false});
-        cam=new THREE.CubeCamera(.05,580,cubeRT);scene.add(cam);
-        pmrem=new THREE.PMREMGenerator(renderer);
+      const area=this.tiles[i],k=this.tools(renderer,Math.round(area.w*this.height/4));
+      k.cam.position.copy(this.rooms[i].center);k.cam.updateMatrixWorld();
+      for(let f=0;f<6;f++){
+        this.face(renderer,scene,k,f);
+        if(tile!==null&&f%2){leave();yield (f+1)/7;enter();}
       }
-      cam.position.copy(room.center);cam.update(renderer,scene);
-      const rt=pmrem.fromCubemap(cubeRT.texture);
-      if(!atlas){
-        atlas=new THREE.WebGLRenderTarget(this.width,this.height,{type:THREE.HalfFloatType,depthBuffer:false,generateMipmaps:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
-        atlas.texture.mapping=THREE.CubeUVReflectionMapping;
-      }
-      copy.material.uniforms.src.value=rt.texture;
+      const rt=pmremOf(k);
+      atlas??=this.target();
+      k.quad.material=k.copy;k.copy.uniforms.src.value=rt.texture;
       // WebGL clear ignores the viewport. Restrict it to this room's tile.
       atlas.viewport.set(Math.round(area.x*this.width),Math.round(area.y*this.height),rt.width,rt.height);
       atlas.scissor.copy(atlas.viewport);atlas.scissorTest=true;
-      renderer.setRenderTarget(atlas);renderer.render(copyScene,copyCam);renderer.setRenderTarget(null);
-      rt.dispose();
-      if(index+1<order.length)yield (index+1)/order.length;
+      renderer.setRenderTarget(atlas);renderer.render(k.flat,k.eye);renderer.setRenderTarget(null);
+      if(index+1<order.length){leave();yield (index+1)/order.length;enter();}
     }
+    leave();
     atlas.scissorTest=false;atlas.viewport.set(0,0,atlas.width,atlas.height);
-    release();copy.geometry.dispose();copy.material.dispose();
-    renderer.toneMapping=tone;scene.background=background;
     if(this.atlas&&this.atlas!==atlas)this.atlas.dispose();
     this.atlas=atlas;scene.environment=atlas.texture;scene.environmentIntensity=1;
-    this.uniforms.reflEnabled.value=1;
+    this.uniforms.reflEnabled.value=1;if(tile===null)this.rest();
   }
 }
+const pmremOf=k=>k.blurred=k.pmrem.fromCubemap(k.cube.texture,k.blurred);
 
 // GLSL shared by all patched materials. Needs the varying lpWorld (world position).
 export const LIGHTING_PARS=`
@@ -294,6 +347,31 @@ const IBL_RADIANCE=`
     #endif
   }`;
 
+// three's CubeUV lookup, the same numbers with a third of the code. The face is found once for both
+// levels, and the fully rough one is a single level. Every material carries it several times over:
+// it was a third of what the computer had to compile before the first picture.
+export const cubeAtlas=THREE.ShaderChunk.cube_uv_reflection_fragment.replace(/\tfloat getFace[\s\S]*?(?=\t#define cubeUV_r0)/,`
+  vec3 cubeFace(vec3 d){
+    vec3 a=abs(d);
+    if(a.x>a.z&&a.x>a.y)return d.x>0.0?vec3(d.zy/a.x,0.0):vec3(vec2(-d.z,d.y)/a.x,3.0);
+    if(a.z>=a.x&&a.z>a.y)return d.z>0.0?vec3(vec2(-d.x,d.y)/a.z,2.0):vec3(d.xy/a.z,5.0);
+    return d.y>0.0?vec3(-d.xz/a.y,1.0):vec3(vec2(-d.x,d.z)/a.y,4.0);
+  }
+  vec3 cubeLevel(sampler2D env,vec3 at,float mip){
+    float level=max(mip,cubeUV_minMipLevel),side=exp2(level);
+    vec2 uv=(at.xy*.5+.5)*(side-2.0)+1.0+side*vec2(mod(at.z,3.0),step(2.5,at.z));
+    uv+=vec2((level-mip)*3.0*cubeUV_minTileSize,4.0*(exp2(CUBEUV_MAX_MIP+log2(tileRect.w))-side));
+    return texture2DGradEXT(env,tileRect.xy+uv*vec2(CUBEUV_TEXEL_WIDTH*tileRect.z/tileRect.w,CUBEUV_TEXEL_HEIGHT),vec2(0.0),vec2(0.0)).rgb;
+  }
+  vec4 cubeIrradiance(sampler2D env,vec3 d){return vec4(cubeLevel(env,cubeFace(d),-2.0),1.0);}
+`).replace(/\tvec4 textureCubeUV[\s\S]*?(?=#endif)/,`
+  vec4 textureCubeUV(sampler2D env,vec3 d,float roughness){
+    float mip=clamp(roughnessToMip(roughness),cubeUV_m0,CUBEUV_MAX_MIP+log2(tileRect.w)),low=floor(mip);
+    vec3 at=cubeFace(d);
+    return vec4(mix(cubeLevel(env,at,low),cubeLevel(env,at,low+1.0),mip-low),1.0);
+  }
+`);
+
 export function lightingUniforms(probes,reflections){return {...probes.uniforms,...reflections.uniforms};}
 
 // Patches a MeshStandard/Physical shader (call last in onBeforeCompile).
@@ -302,6 +380,7 @@ export function lightingUniforms(probes,reflections){return {...probes.uniforms,
 export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0,glass=false}={}){
   Object.assign(shader.uniforms,uniforms);
   shader.uniforms.probeStrength={value:strength};
+  shader.uniforms.sunDir=skySunDirection;shader.uniforms.sunGate=sunGates.at;shader.uniforms.sunGateY=sunGates.y;
   shader.vertexShader='varying vec3 lpWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
     {vec4 lpw=vec4(transformed,1.0);
     #ifdef USE_INSTANCING
@@ -313,11 +392,9 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0,gl
     lpWorld=(modelMatrix*lpw).xyz;}`);
   let fs=shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+alloyShader);
   // CubeUV atlas: one tile per room, side by side.
-  fs=fs.replace('#include <cube_uv_reflection_fragment>',THREE.ShaderChunk.cube_uv_reflection_fragment
-    .replaceAll('CUBEUV_MAX_MIP','(CUBEUV_MAX_MIP+log2(tileRect.w))')
-    .replace('uv.y *= CUBEUV_TEXEL_HEIGHT;',`uv.y *= CUBEUV_TEXEL_HEIGHT;
-      uv=tileRect.xy+uv*vec2(tileRect.z/tileRect.w,1.);`));
-  fs=fs.replace('#include <envmap_physical_pars_fragment>',THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/vec3 getIBLRadiance\([\s\S]*?\n\t}\n/,IBL_RADIANCE+'\n'));
+  fs=fs.replace('#include <cube_uv_reflection_fragment>',cubeAtlas);
+  fs=fs.replace('#include <envmap_physical_pars_fragment>',THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/vec3 getIBLRadiance\([\s\S]*?\n\t}\n/,IBL_RADIANCE+'\n')
+    .replace('textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 )','cubeIrradiance(envMap,envMapRotation*worldNormal)'));
   fs=fs.replace('#include <common>','#include <common>\n'+LIGHTING_PARS+'\nuniform float probeStrength;\n'+(liveHooks.on?liveHooks.pars:''));
   fs=fs.replace('#include <lights_fragment_begin>',`
     vec3 lpNormalW=normalize(inverseTransformDirection(nonPerturbedNormal,viewMatrix));
@@ -363,8 +440,8 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0,gl
     .replace(/texture2D\(\s*map,\s*vMapUv\s*\)/g,'texture2D(map,vMapUv,surfaceBias)');
   shader.uniforms.transportPass=transportPass;
   fs='uniform bool transportPass;\n'+fs.replace('#include <opaque_fragment>',writeSurface);
-  shader.fragmentShader=fs.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n'+diskFilter)
-    .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap',`${glass?'solarGlint':'solarDisk'}( directionalShadowMap`));
+  shader.fragmentShader=fs.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n'+diskFilter+sunReaches)
+    .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap',`dot( geometryNormal, directLight.direction ) <= 0. || !sunReaches( lpWorld ) ? 0. : ${glass?'solarGlint':'solarDisk'}( directionalShadowMap`));
   return shader;
 }
 

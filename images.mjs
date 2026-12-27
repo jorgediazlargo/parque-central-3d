@@ -6,7 +6,7 @@ import * as THREE from './assets/three.module.js';
 // A bitmap ignores flipY at upload, so the orientation is set when it is decoded:
 // flipY false gives what TextureLoader uploads with texture.flipY = false. Code that
 // draws the flipped bitmap onto a canvas preserves that orientation on upload.
-import {surfaceURL} from './materiales.mjs?v=44842e3346';
+import {surfaceURL} from './materiales.mjs?v=71ad5edd43';
 const bitmaps=new Map();
 // One immutable source per decoded bitmap. Three shares the GPU allocation
 // when sampling parameters match, while each material keeps its own UVs.
@@ -50,3 +50,6 @@ export function imageTexture(url,{flipY=true}={}){
 }
 // Starts the download and decode now; a later load of the same URL reuses it.
 export function prefetchImage(url,{flipY=true}={}){decode(url,flipY).catch(()=>{});}
+
+// Los bitmaps ya subidos y cerrados salen de la caché: otra petición vuelve a la caché HTTP.
+export async function olvidaImagenes(cerrados){for(const [k,p] of [...bitmaps]){const b=await p.catch(()=>null);if(cerrados.has(b))bitmaps.delete(k);}}

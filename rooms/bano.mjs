@@ -18,7 +18,7 @@
 
 // Measures and pieces: datos/suite-bano.json (parametros and objetos, built with motor/construir.mjs),
 // imported as a JSON module (fetched with this module while the house loads).
-import {addSanitarios} from './sanitarios.mjs?v=7a1504bb70';
+import {addSanitarios} from './sanitarios.mjs?v=60c6fd271e';
 import BANO from '../datos/suite-bano.json?v=119c3c1a79' with {type:'json'};
 import {construir,valor,material} from '../motor/construir.mjs?v=0d6cf5af10';
 import {laminam} from './slab.mjs?v=ab45461615';
@@ -90,7 +90,7 @@ export async function apply(ctx){
 
   // Very faint mottling: honed resin-stone, not veined travertine.
   const tex=(()=>{
-    const s=256,c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d');
+    const s=256,c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d',{willReadFrequently:true});
     g.fillStyle='rgb(240,240,240)';g.fillRect(0,0,s,s);
     let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
     for(let k=0;k<900;k++){
@@ -112,7 +112,7 @@ export async function apply(ctx){
 
   // Contact shadow on the floor (the tub is lit by probes, which cannot occlude).
   {
-    const w=512,h=256,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+    const w=512,h=256,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});
     const pad=.22,sx=w/(2*(A+pad)),sz=h/(2*(B+pad));
     const blob=(inset,blur,alpha)=>{
       g.filter=`blur(${blur}px)`;g.fillStyle=`rgba(0,0,0,${alpha})`;g.beginPath();
@@ -146,7 +146,7 @@ export async function apply(ctx){
 
   // Soft round contact shadow (alpha in the luminance, see the tub shadow above).
   const blobTex=(()=>{
-    const s=128,c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d');
+    const s=128,c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d',{willReadFrequently:true});
     const gr=g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
     gr.addColorStop(0,'#fff');gr.addColorStop(.35,'#bbb');gr.addColorStop(.7,'#333');gr.addColorStop(1,'#000');
     g.fillStyle=gr;g.fillRect(0,0,s,s);return new THREE.CanvasTexture(c);
@@ -230,7 +230,7 @@ export async function apply(ctx){
   {
     await laminam(ctx,ctx.splitExported({material:'stone',box:[[1.5,.64,-2.46],[3.55,.92,-1.98]]}),'bano','tm1');
     // Shade where the slab meets the mirror: the counter stands off its reflection.
-    const c=document.createElement('canvas');c.width=4;c.height=64;const g=c.getContext('2d');
+    const c=document.createElement('canvas');c.width=4;c.height=64;const g=c.getContext('2d',{willReadFrequently:true});
     const gr=g.createLinearGradient(0,0,0,64);gr.addColorStop(0,'#000');gr.addColorStop(.55,'#333');gr.addColorStop(1,'#fff');
     g.fillStyle=gr;g.fillRect(0,0,4,64);
     contact(2.522,TOP+.0003,-2.03,.97,.04,.55,new THREE.CanvasTexture(c));
@@ -243,7 +243,7 @@ export async function apply(ctx){
     // the visitor, leaving a narrow overlap on the back of each label.
     const canvas=document.createElement('canvas'),count=DATOS.FRASCOS.length;
     canvas.width=512;canvas.height=224*count;
-    const g=canvas.getContext('2d');
+    const g=canvas.getContext('2d',{willReadFrequently:true});
     g.fillStyle='#fffef9';g.fillRect(0,0,canvas.width,canvas.height);
     g.textAlign='center';g.fillStyle='#514538';
     const parts={ambar:[],etiqueta:[],tapon:[]};
@@ -298,7 +298,7 @@ export async function apply(ctx){
       // Body shading in the leaf's own metres (box UVs are local x, y): light falling
       // off from the downlights at the top and a soft diagonal sheen across the pane.
       {
-        const w=128,h=512,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+        const w=128,h=512,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});
         const v=g.createLinearGradient(0,0,0,h);v.addColorStop(0,'#fff');v.addColorStop(.35,'#e2ddd6');v.addColorStop(1,'#a8a197');
         g.fillStyle=v;g.fillRect(0,0,w,h);
         g.globalCompositeOperation='lighter';g.filter='blur(14px)';

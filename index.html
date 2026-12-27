@@ -29,7 +29,7 @@ window.houseReady.catch(()=>{});
 </script>
 <link rel="stylesheet" href="./solar.css?v=0caedd9adc">
 <!-- The whole module graph and the house data start downloading with the page (app.js load). -->
-<link rel="modulepreload" href="./app.js?v=d1ce4d9842"><link rel="modulepreload" href="./assets/three.module.js"><link rel="modulepreload" href="./assets/three.core.js"><link rel="modulepreload" href="./assets/Reflector.js"><link rel="modulepreload" href="./lighting.mjs?v=6e85a48640"><link rel="modulepreload" href="./post.mjs?v=a8c106b9ca"><link rel="modulepreload" href="./salon.mjs?v=a68cd3a486"><link rel="modulepreload" href="./lightmap.mjs?v=59a2031f0c"><link rel="modulepreload" href="./kitchen.mjs?v=b9b650fbe8"><link rel="modulepreload" href="./textiles.mjs?v=accf7e083c"><link rel="modulepreload" href="./bedding.mjs?v=5ed1bdf560"><link rel="modulepreload" href="./cloth-maps.mjs?v=13691be8ab"><link rel="modulepreload" href="./physics.mjs?v=c8307dd0a4"><link rel="modulepreload" href="./rooms.mjs?v=6b4b30f061"><link rel="modulepreload" href="./images.mjs?v=6ea8decb58"><link rel="modulepreload" href="./assets/jsm/loaders/GLTFLoader.js"><link rel="modulepreload" href="./assets/jsm/utils/BufferGeometryUtils.js"><link rel="modulepreload" href="./motor/variantes.mjs?v=a7e4063ffd">
+<link rel="modulepreload" href="./app.js?v=38c70e7673"><link rel="modulepreload" href="./assets/three.module.js"><link rel="modulepreload" href="./assets/three.core.js"><link rel="modulepreload" href="./assets/Reflector.js"><link rel="modulepreload" href="./lighting.mjs?v=7750a79174"><link rel="modulepreload" href="./post.mjs?v=4d160e3e01"><link rel="modulepreload" href="./salon.mjs?v=b7250cae86"><link rel="modulepreload" href="./lightmap.mjs?v=dc1a840946"><link rel="modulepreload" href="./kitchen.mjs?v=b9b650fbe8"><link rel="modulepreload" href="./textiles.mjs?v=38a84f72f7"><link rel="modulepreload" href="./bedding.mjs?v=b890fc39fc"><link rel="modulepreload" href="./cloth-maps.mjs?v=13691be8ab"><link rel="modulepreload" href="./physics.mjs?v=c8307dd0a4"><link rel="modulepreload" href="./rooms.mjs?v=477e42d327"><link rel="modulepreload" href="./images.mjs?v=17817cf51a"><link rel="modulepreload" href="./assets/jsm/loaders/GLTFLoader.js"><link rel="modulepreload" href="./assets/jsm/utils/BufferGeometryUtils.js"><link rel="modulepreload" href="./motor/variantes.mjs?v=a7e4063ffd">
 <link rel="preload" href="./datos/variantes.json?v=d49a54c709" as="fetch" crossorigin fetchpriority="high"><link rel="preload" href="./assets/house-light.json?v=9e88134b14" as="fetch" crossorigin fetchpriority="high"><link rel="preload" href="./assets/house-light.bin?v=6f1a46df34" as="fetch" crossorigin fetchpriority="high"><script>
 // Resource Timing reports completed local downloads without piping each
 // binary through a second JS stream or replacing the browser's Response.
@@ -66,7 +66,7 @@ function stop(){
 }
 window.loadProgress={
   stage(percent){
-    paint(Math.min(99,percent));
+    paint(Math.min(99,percent));this.between?.();
     // Let the browser paint between CPU/GPU batches without waiting for
     // animation frames in a background tab or delaying small tasks.
     const now=performance.now();
@@ -213,5 +213,5 @@ window.loadProgress={
  </dialog>
 </section>
 <div id="touch" hidden><div id="joystick" aria-label="Control de movimiento"><i></i></div><button id="touchDoor">Abrir / cerrar</button></div>
-<script type="module" src="./app.js?v=d1ce4d9842"></script>
+<script type="module" src="./app.js?v=38c70e7673"></script>
 </body></html>

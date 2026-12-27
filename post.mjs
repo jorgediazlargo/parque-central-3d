@@ -2,8 +2,8 @@ import {TurnView,reconstruct} from './reproyeccion.mjs?v=0fdd38a6b6';
 import {sourceUniforms} from './geometria-luz.mjs?v=0e647dae60';
 import {refreshPeriod,contactShader,filterShader,resolveShader,transferShader,transportPass} from './transporte.mjs?v=344ba87e6b';
 import {Lens} from './optica.mjs?v=32d5a8db23';
-import {solar} from './sol.mjs?v=c7217f72ad';
-import {contactGLSL} from './contacto.mjs?v=15107589cd';
+import {solar} from './sol.mjs?v=a8dae8e84e';
+import {contactGLSL} from './contacto.mjs?v=404816351c';
 import {History} from './reuso.mjs?v=768ae8689f';
 import * as THREE from './assets/three.module.js';
 
@@ -230,7 +230,7 @@ export class Post{
     for(const m of [this.aoMat,this.aoBlur,this.meter,this.adaptMat,this.prefilter,this.down,this.up,this.integrate,this.reconstruct,this.final]){
       this.quad.material=m;r.setRenderTarget(m===this.final?null:this.full.aoRT[0]);r.compile(this.quadScene,this.quadCam);
     }
-    if(this.navigation){
+    if(this.navigation&&this.reduces){
       const {sceneRT,history,aoRT,mips}=this.motion;
       for(const t of [sceneRT,history,...aoRT,...mips,...this.pair])r.initRenderTarget(t);
     }
@@ -274,7 +274,7 @@ export class Post{
     if(this.moving!==reduced||this.navigating!==navigating)this.lens.count=0;
     this.navigating=navigating;
     this.moving=reduced;
-    const dirty=this.first||r.shadowMap.needsUpdate;
+    const dirty=this.first||s.stirred||r.shadowMap.needsUpdate;
     const reset=dirty||s.flow||s.dynamic||this.lens.shade!==solar.shadeDrawn.value;
     if(this.first)this.lightChange=0;
     if(s.meterLight||(!this.first&&(dirty||this.lens.shade!==solar.shadeDrawn.value)))this.lightChange=1.6;

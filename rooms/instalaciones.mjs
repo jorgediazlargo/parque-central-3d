@@ -1,4 +1,4 @@
-import {remates} from './remates.mjs?v=3b55370b25';
+import {remates} from './remates.mjs?v=895fe2b8c9';
 // Module: what the execution project installs across the whole dwelling, drawn at
 // runtime and lit by the probes (no bake, no house.bin weight). Data in house.json,
 // written by export_world.py from scripts/light_layout.py and scripts/instalaciones.py.
@@ -350,7 +350,7 @@ function merge(THREE,list){
 
 // Soft radial falloff (1 at the centre, 0 at the rim) for the light pools.
 function radial(THREE){
-  const N=128,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');
+  const N=128,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d',{willReadFrequently:true});
   const gr=g.createRadialGradient(N/2,N/2,0,N/2,N/2,N/2);
   for(const [t,a] of [[0,1],[.25,.62],[.5,.28],[.75,.08],[1,0]])gr.addColorStop(t,`rgba(255,255,255,${a})`);
   g.fillStyle=gr;g.fillRect(0,0,N,N);

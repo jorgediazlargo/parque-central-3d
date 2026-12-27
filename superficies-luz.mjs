@@ -27,6 +27,7 @@ export function surfaceDraws(object){
 const colours=new WeakMap(),masks=new WeakMap();
 function texels(tex,mask=false){
   const img=tex?.image;
+  const guardado=(mask?masks:colours).get(img);if(guardado&&img&&!img.width)return guardado.data;   // bitmap ya cerrado
   if(!img?.width||!img.height)return null;
   if(img.data&&ArrayBuffer.isView(img.data))return img;
   if(typeof document==='undefined'||tex.isCompressedTexture||tex.isVideoTexture)return null;
@@ -54,6 +55,12 @@ function raster(tex,mask){
   const decode=tex.type===T.HalfFloatType?T.DataUtils.fromHalfFloat:
     data instanceof Float32Array||data instanceof Float64Array?v=>v:v=>v/(2**(8*data.BYTES_PER_ELEMENT)-1);
   const linear=tex.colorSpace===T.SRGBColorSpace?v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4:v=>v;
+  const ocho=(data instanceof Uint8Array||data instanceof Uint8ClampedArray)&&tex.type!==T.HalfFloatType;
+  if(ocho){
+    const crudo=new Float64Array(256),lineal=new Float64Array(256);for(let i=0;i<256;i++){crudo[i]=decode(i);lineal[i]=linear(crudo[i]);}
+    const l0=linear(0),l1=linear(1);
+    return {data,w,h,channels,channel:(p,c)=>c<channels?crudo[data[p+c]]:c===3?1:0,colour:(p,c)=>c<channels?lineal[data[p+c]]:c===3?l1:l0};
+  }
   const channel=(p,c)=>c<channels?decode(data[p+c]):c===3?1:0;
   return {data,w,h,channels,channel,colour:(p,c)=>linear(channel(p,c))};
 }

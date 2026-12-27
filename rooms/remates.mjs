@@ -129,7 +129,7 @@ function vents(ctx){
 // Printed line art under smoked glass. These are illustrative standby screens.
 function display(entry){
   const c=document.createElement('canvas');c.width=512;c.height=entry?356:512;
-  const p=c.getContext('2d'),h=c.height;
+  const p=c.getContext('2d',{willReadFrequently:true}),h=c.height;
   const glass=p.createLinearGradient(0,0,420,h);
   glass.addColorStop(0,'#383d40');glass.addColorStop(.55,'#1b2024');glass.addColorStop(1,'#101417');
   p.fillStyle=glass;p.fillRect(0,0,512,h);

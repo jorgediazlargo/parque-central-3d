@@ -1,4 +1,4 @@
-import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
+import {cargaModelo} from './soltar.mjs?v=f2cfc73e82';
 
 // The visitor's own body, seen only in the mirrors (rooms/bano.mjs vanity with the M2
 // mirror leaves, C01-C03 in mirrors.mjs). Microsoft Rocketbox Male_Adult_16 (MIT; see
@@ -22,7 +22,7 @@ export const AVATAR_LAYER=1;
 const ADULT_EYE=1.69,MODEL_EYE=1.69;
 
 export async function createAvatar(THREE,{scene,lightObject,lighting,url='./assets/avatar/persona.glb?v=a8ddc027af'}){
-  const gltf=await new GLTFLoader().loadAsync(url);
+  const gltf=await cargaModelo(url);
   const root=new THREE.Group();root.name='Persona (espejos)';
   const model=gltf.scene;model.rotation.y=Math.PI;   // the export faces +z; the view looks to -z at yaw 0
   const hips=new THREE.Group();hips.add(model);root.add(hips);
@@ -37,7 +37,7 @@ export async function createAvatar(THREE,{scene,lightObject,lighting,url='./asse
   const head=bone('Bip01 Head'),neck=bone('Bip01 Neck'),chest=bone('Bip01 Spine2');
 
   // Soft contact shadow, a radial falloff multiplied onto the floor.
-  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d',{willReadFrequently:true});
   const grad=g.createRadialGradient(64,64,0,64,64,64);grad.addColorStop(0,'rgba(0,0,0,.55)');grad.addColorStop(.5,'rgba(0,0,0,.28)');grad.addColorStop(1,'rgba(0,0,0,0)');
   g.fillStyle=grad;g.fillRect(0,0,128,128);
   const blob=new THREE.Mesh(new THREE.PlaneGeometry(.75,.55).rotateX(-Math.PI/2),

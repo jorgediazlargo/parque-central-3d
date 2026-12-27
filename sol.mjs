@@ -12,7 +12,14 @@ export function sunCamera(sun,mobile){
   sun.shadow.mapSize.set(mobile?2048:4096,mobile?1024:2048);
   Object.assign(sun.shadow.camera,{left:-11.5,right:11.5,top:5.75,bottom:-5.75,near:12,far:44});
   sun.shadow.camera.updateProjectionMatrix();
+  // The shaders read the depth buffer itself (16 bits: 1 mm), not a copy packed in a colour texture,
+  // which stays as small as a target allows. sunShadow() gives it its size when there is sun.
+  sun.shadow.map??=new T.WebGLRenderTarget(4,4,{format:T.RedFormat,depthTexture:new T.DepthTexture(4,4,T.UnsignedShortType),minFilter:T.NearestFilter,magFilter:T.NearestFilter});
   sun.shadow.normalBias=.009;sun.shadow.bias=-.00015;
+}
+export function sunShadow(sun,lit){
+  const s=sun.shadow,m=s.mapSize;s.intensity=lit?1:0;s.autoUpdate=lit;
+  if(lit)s.map.setSize(m.x,m.y);else s.map.setSize(4,4);
 }
 export function prepareCasters(scene){
   scene.traverse(o=>{
@@ -25,6 +32,7 @@ export function prepareCasters(scene){
     if(o.castShadow)for(const m of mats)m.shadowSide=T.DoubleSide;
   });
 }
+T.ShaderChunk.shadowmap_pars_fragment=T.ShaderChunk.shadowmap_pars_fragment.replace('unpackRGBAToDepth( texture2D( depths, uv ) )','texture2D( depths, uv ).r');
 export const bouncePars='uniform float golden,shadeDrawn,lampsOn,seasonSun;\n';
 
 // First estimate blocker distance in metres, then integrate the solar disc.
@@ -33,15 +41,17 @@ export const bouncePars='uniform float golden,shadeDrawn,lampsOn,seasonSun;\n';
 export const diskFilter=`
 uniform float samplePhase;
 float solarGlint(sampler2D depths, vec2 size, float strength, float bias, float radius, vec4 sc){
+  if(strength<=0.)return 1.;
   vec3 q=sc.xyz/sc.w;
   q.z+=bias;
   if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;
   vec2 r=1.12/size;
   float result=0.;
-  for(int i=0;i<4;i++)result+=step(q.z,unpackRGBAToDepth(texture2D(depths,q.xy+r*(vec2(float(i&1),float(i>>1))-.5))));
+  for(int i=0;i<4;i++)result+=step(q.z,texture2D(depths,q.xy+r*(vec2(float(i&1),float(i>>1))-.5)).r);
   return mix(1.,result*.25,strength);
 }
 float solarDisk(sampler2D depths, vec2 size, float strength, float bias, float radius, vec4 sc){
+  if(strength<=0.)return 1.;   // no sun on this side of the house: its colour is 0
   vec3 q=sc.xyz/sc.w;
   q.z+=bias;
   if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;
@@ -51,7 +61,7 @@ float solarDisk(sampler2D depths, vec2 size, float strength, float bias, float r
   vec2 d=vec2(cos(angle),sin(angle));
   mat2 spin=mat2(-.73737,.67549,-.67549,-.73737);
   for(int i=0;i<6;i++){
-    float delta=q.z-unpackRGBAToDepth(texture2D(depths,q.xy+d*(.003*float(i))*vec2(.5,1.)));
+    float delta=q.z-texture2D(depths,q.xy+d*(.003*float(i))*vec2(.5,1.)).r;
     if(delta>.0015){dz+=delta;count+=1.;}
     d=spin*d;
   }
@@ -60,7 +70,7 @@ float solarDisk(sampler2D depths, vec2 size, float strength, float bias, float r
   float result=0.;
   for(int i=0;i<18;i++){
     float dist=sqrt((float(i)+.5)/18.);
-    float test=unpackRGBAToDepth(texture2D(depths,q.xy+d*r*dist));
+    float test=texture2D(depths,q.xy+d*r*dist).r;
     result+=step(q.z-penumbra*dist*.055,test);
     d=spin*d;
   }

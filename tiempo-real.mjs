@@ -33,14 +33,14 @@
 //   the same direct light and last frame's probes (so the bounces add up over frames).
 // With the option off nothing here is loaded and no shader changes (liveHooks.on false, no
 // LIVE_LIGHT define): the tour is the baked one, pixel for pixel.
-import {houseMaps,housePass} from './casa-circuitos.mjs?v=22c44a4254';
+import {houseMaps,housePass} from './casa-circuitos.mjs?v=1fff40809d';
 import {circuit} from './circuitos.mjs?v=f232b6bdee';
-import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from './superficies-luz.mjs?v=dd5f7619df';
+import {surfaceDraws,cutout,averageColor,diffuseSurface,canvasSignature} from './superficies-luz.mjs?v=c82d135667';
 import {createGrid,withMovers,WIDTH,MAX_WIN,MAX_PTS,MAX_LNS,ALL_PTS,ALL_LNS} from './geometria-luz.mjs?v=0e647dae60';
-import {ContactCache} from './contacto.mjs?v=15107589cd';
+import {ContactCache} from './contacto.mjs?v=404816351c';
 import {SOLID,cellRaster,opacity,distanceSeed,shadowFieldGLSL} from './sombras.mjs?v=a3a9bc1ee2';
 import * as THREE from './assets/three.module.js';
-import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=6e85a48640';
+import {liveHooks,EXTRA_ROOMS} from './lighting.mjs?v=7750a79174';
 
 // The flat (L01, x 0-18.63, z -9.76-0), even sizes so the 14 cm albedo grid spans the same box.
 const VOX=.07,MIN=[-.07,-.07,-9.87];
@@ -843,21 +843,43 @@ function fieldKey(scene){
   return hash(new TextEncoder().encode(JSON.stringify([5,VOX,DIMS,MIN,items.sort()])));
 }
 
+// The published field is only good for the house it was made from. Its test must give the same
+// answer on every computer, so it looks at the shape of each mesh (box, triangles, plain colour)
+// with a tolerance, never at pixels a canvas drew: fonts and image scaling differ between machines.
+const MARKS=16,mark=(i,j)=>{const x=Math.sin(i*127.1+j*311.7)*43758.5453;return x-Math.floor(x);};
+export function fieldShape(scene){
+  const {meshes,leds}=surfaces(scene,()=>true),out=new Float64Array(MARKS+2),b=new THREE.Box3(),M=new THREE.Matrix4();
+  for(const [i,{o,m,start,end}] of [...meshes,...leds].entries()){
+    const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();
+    b.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+    let id=i<meshes.length?1:2;for(const c of o.userData.exported?.material||'')id=(id*31+c.charCodeAt(0))%9973;
+    const v=[...b.min.toArray(),...b.max.toArray(),...(m.color?.toArray()||[]),m.metalness||0,doorOf(o)?1:0];
+    if(o.isInstancedMesh){const s=[0,0,0];for(let k=0;k<o.count;k++){o.getMatrixAt(k,M);for(let c=0;c<3;c++)s[c]+=M.elements[12+c]/o.count;}v.push(...s);}
+    for(let j=0;j<MARKS;j++){let a=id*mark(j,99);for(let k=0;k<v.length;k++)a+=v[k]*(4+16*mark(j,k));out[j]+=Math.sin(a);}
+    out[MARKS]++;out[MARKS+1]+=(end-start)*(o.isInstancedMesh?o.count:1);
+  }
+  return [...out].map(x=>+x.toFixed(5));
+}
+const sameShape=(a,b)=>!!a&&!!b&&a.length===b.length&&a.every((x,i)=>Math.abs(x-b[i])<(i<MARKS?.02:.5));
+
 let pendingHouseMaps;
 export async function preloadField(profile='4k',mobile=false){
   if(!mobile)pendingHouseMaps??=houseMaps();
   if(!globalThis.DecompressionStream)return null;
   const url=mobile?(profile==='auto'?'./assets/solar-movil.bin.gz?v=1658ae3cb9':null):
-    profile==='visita'?'./assets/solar-visita.bin.gz?v=f1ade19e3a':
-    profile==='4k'?'./assets/solar-inicial.bin.gz?v=826abc5f9b':null;
+    profile==='visita'?'./assets/solar-visita.bin.gz?v=a3e7d9e489':
+    profile==='4k'?'./assets/solar-inicial.bin.gz?v=030388452d':null;
   if(!url)return null;
   try{
+    // The sides of the house that can be seen at all, for the contact shadows (contacto.mjs).
+    const view=mobile?null:fetch('./assets/contacto-visto.bin.gz?v=df77f21f35').then(r=>r.ok?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():null).then(b=>b?.byteLength===N?new Uint8Array(b):null).catch(()=>null);
     const r=await fetch(url);
     if(!r.ok)return null;
     const buffer=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     let offset=0;
     function take(Type,count){
-      const a=new Type(buffer,offset,count);offset+=a.byteLength;return a;
+      // Each its own copy: a view of any of them would keep the whole file.
+      const a=new Type(buffer.slice(offset,offset+count*Type.BYTES_PER_ELEMENT));offset+=a.byteLength;return a;
     }
     const fixed={occ:take(Uint8Array,N),alb:take(Float32Array,AN*4)};
     const occ=take(Uint8Array,N),sdf=take(Uint8Array,N*2),albedo=take(Uint8Array,AN*4);
@@ -866,8 +888,8 @@ export async function preloadField(profile='4k',mobile=false){
     const size=take(Uint32Array,1)[0];
     if(!size||size%WIDTH||size>N*17+WIDTH)return null;
     fixed.near=take(Uint32Array,size);
-    const {key,tris,albedos}=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,offset)));
-    return {key,side:mobile?4:8,fixed,occ,sdf,albedo,emit,tris,albedos};
+    const {key,shape,tris,albedos}=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,offset)));
+    return {key,shape,inView:await view,side:mobile?4:8,fixed,occ,sdf,albedo,emit,tris,albedos};
   }catch(e){console.warn('Se calculará el campo solar localmente.',e);return null;}
 }
 function* voxelize(scene,want,near=null,onlyNear=false,groupLED=null,receivers=false){
@@ -1193,7 +1215,8 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
   await texturesReady(scene);
   let t0=performance.now();
   const side=mobile?4:8;
-  const cached=initial?.side===side&&initial.emit[mode]&&initial.key===fieldKey(scene);
+  if(globalThis.__hornear)globalThis.__forma=fieldShape(scene);
+  const cached=initial?.side===side&&initial.emit[mode]&&(initial.shape?sameShape(initial.shape,fieldShape(scene)):initial.key===fieldKey(scene));
   let field=cached?{...initial,emit:initial.emit[mode]}:await runSliced(buildField(scene,side));
   if(cached)field.doors=runSync(voxelize(scene,doorOf,createGrid(MIN,DIMS,VOX,side,true),true));
   initial=null;
@@ -1206,7 +1229,8 @@ export async function createLiveLight({renderer,scene,data,lighting,mobile,refre
     if(!a||a.length/WIDTH>renderer.capabilities.maxTextureSize)return;
     const t=new THREE.DataTexture(a,WIDTH,a.length/WIDTH,THREE.RedIntegerFormat,THREE.UnsignedIntType);
     t.internalFormat='R32UI';t.needsUpdate=true;
-    detailTex=t;
+    // The page keeps no second copy of what the GPU already holds.
+    detailTex=t;t.onUpdate=()=>{if(!contact||contact.words)queueMicrotask(()=>{if(detailTex===t)t.image.data=new Uint32Array(0);});};
   }
   uploadDetail();
   const contactField={get texture(){return detailTex;},origin:new THREE.Vector3(...MIN),dimensions:new THREE.Vector3(...DIMS),side,scale:side/VOX};
@@ -1380,7 +1404,7 @@ void main(){
   let litKey='';
   function lightVolume(){
     if(!cacheOn||!awake)return;
-    const u=uniforms,key=[...u.liveSky.value.toArray(),u.liveLamps.value,u.liveOld.value,...u.liveSkyPages.value,job?.phase==='fade'?job.t0:0].join();
+    const u=uniforms,key=[...u.liveSky.value.toArray(),u.liveLamps.value,u.liveOld.value,...u.liveSkyPages.value,job?.phase==='fade'?job.t0:coming?.ready?coming.job.t0:0].join();
     if(key===litKey)return;
     litKey=key;draw(litRT,litScene,null);
   }
@@ -1400,14 +1424,15 @@ void main(){
     for(const rt of rts){clearHalf(rt,0);clearHalf(rt,1);}
     Object.assign(job,{phase:'probes',it:0,lamps,rows:0,todo:null,done:[]});
   }
-  function startJob(){
-    dirty=false;
+  function startJob(beforehand=false){
+    if(!beforehand)dirty=false;
     // Independent ping-pong pages let a switch reuse the sky solution.
     // Never abandon a pending geometry/room refresh for a light edit.
-    const lampsOnly=!skyDirty&&(!job||job.lampsOnly);
+    const lampsOnly=!beforehand&&!skyDirty&&(!job||job.lampsOnly);
     const pages=uniforms.liveSkyPages.value;
     const sky=lampsOnly?pages[0]:1-pages[0],light=1-shown;
-    skyDirty=false;pages[1]=sky;
+    if(!beforehand)skyDirty=false;
+    pages[1]=sky;
     for(const rt of [mapRT,volRT]){
       clearHalf(rt,light,true);
       if(!lampsOnly)clearHalf(rt,sky,false);
@@ -1489,13 +1514,14 @@ void main(){
 
   // -------- the contact shadows, kept on the surfaces (contacto.mjs)
   const contact=cacheOn&&detailTex?new ContactCache(renderer,{dims:DIMS,origin:MIN,scale:side/VOX}):null;
+  if(contact&&cached)contact.layout.inView=field.inView||null;
   let glass=null;
-  function layContact(again=true){
+  function layContact(again=true,box=null){
     if(!contact)return;
     const t=performance.now();
     // Glass receives (what is behind it is seen through its shadow) but does not cast.
     if(again||!glass)glass=runSync(voxelize(scene,()=>true,createGrid(MIN,DIMS,VOX,side,true),true,null,true)).near;
-    contact.setHouse(withMovers(detailTex.image.data,glass,N,side),detailTex,roomTex,roomTex.image.data);
+    contact.setHouse(withMovers(detailTex.image.data,glass,N,side),detailTex,roomTex,roomTex.image.data,[field.doors.near.indices,glass.indices],box);
     contact.layoutMs=performance.now()-t;
   }
   const contactLights=zones=>contact?.setLights({windows,points:fx.pts,lines:fx.lns,power},zones);
@@ -1585,32 +1611,108 @@ void main(){
     const rho=.50;
     return opening*rho/(area*(1-rho)+opening*rho);
   }
-  function updatePortals(doors){
+  // u: whose uniforms; at(d): how far each door is open.
+  function updatePortals(doors,u=uniforms,at=d=>d.t){
     let i=0;
     for(const d of doors){
-      if(!d.t||d.active===false||d.glass||d.name==='Entrada'||!d.a||!d.b||i>=MAX_PORTALS)continue;
-      const [x,z]=d.a,[u,v]=d.b,w=Math.hypot(u-x,v-z);
+      const t=at(d);
+      if(!t||d.active===false||d.glass||d.name==='Entrada'||!d.a||!d.b||i>=MAX_PORTALS)continue;
+      const [x,z]=d.a,[x1,z1]=d.b,w=Math.hypot(x1-x,z1-z);
       if(w<.01||!(d.height>0))continue;
-      const dx=(z-v)/w,dz=(u-x)/w,mx=(x+u)/2,mz=(z+v)/2;
+      const dx=(z-z1)/w,dz=(x1-x)/w,mx=(x+x1)/2,mz=(z+z1)/2;
       const left=zoneAt(rooms,mx+dx*.28,mz+dz*.28),right=zoneAt(rooms,mx-dx*.28,mz-dz*.28);
       if(!left||!right||left===right)continue;
-      const open=d.type==='hinge'?Math.abs(Math.sin(d.delta*d.t)):d.t;
-      uniforms.livePortal.value[i].set(x,z,u,v);
+      const open=d.type==='hinge'?Math.abs(Math.sin(d.delta*t)):t;
+      u.livePortal.value[i].set(x,z,x1,z1);
       const area=w*d.height;
-      uniforms.livePortalReturn.value[i].set(doorReturn(mx+dx*.28,mz+dz*.28,area),doorReturn(mx-dx*.28,mz-dz*.28,area));
-      uniforms.livePortalInfo.value[i++].set(left,right,d.height,open);
+      u.livePortalReturn.value[i].set(doorReturn(mx+dx*.28,mz+dz*.28,area),doorReturn(mx-dx*.28,mz-dz*.28,area));
+      u.livePortalInfo.value[i++].set(left,right,d.height,open);
     }
-    uniforms.livePortalCount.value=i;
+    u.livePortalCount.value=i;
   }
+  const doorPose=d=>`${d.t}|${d.active!==false}`;
   const snapshotDoors=()=>{const moved=[];const seen=new Set();
-    scene.traverse(o=>{const d=o.userData.door;if(!d||seen.has(d))return;seen.add(d);const t=`${d.t}|${d.active!==false}`;if(doorState.has(d)&&doorState.get(d)!==t)moved.push(d);doorState.set(d,t);});
+    scene.traverse(o=>{const d=o.userData.door;if(!d||seen.has(d))return;seen.add(d);const t=doorPose(d);if(doorState.has(d)&&doorState.get(d)!==t)moved.push(d);doorState.set(d,t);});
     updatePortals(seen);return moved;};
   snapshotDoors();
   const toVox=(v,a)=>Math.max(0,Math.min(DIMS[a],Math.floor((v-MIN[a])/VOX)));
+  // The bricks a door can sweep, `margin` metres wider.
+  function swept(d,margin){
+    const r=Math.hypot(d.b[0]-d.a[0],d.b[1]-d.a[1])+.1+margin,xs=[d.a[0],d.b[0]],zs=[d.a[1],d.b[1]];
+    return [[toVox(Math.min(...xs)-r,0),0,toVox(Math.min(...zs)-r,2)],[toVox(Math.max(...xs)+r,0),DIMS[1],toVox(Math.max(...zs)+r,2)]];
+  }
+  // -------- the light of a door that is about to move
+  // The map has two pages and at rest only one is read. As soon as a door is aimed at, the light
+  // with its leaf where it would go is solved into the other one; as the leaf turns, the two are
+  // mixed by how far it has gone, so the light comes in with it. Both ends are full solutions.
+  let coming=null,second=null;
+  const PORTALS=['livePortal','livePortalInfo','livePortalReturn'];
+  function* foreseen(n){
+    // Where every other leaf is in this field: one that moves meanwhile has to be done again.
+    n.poses=new Map([...doorState.keys()].map(d=>[d,d.t===d.goal?doorPose(d):'']));
+    n.doors=yield* voxelize(scene,doorOf,createGrid(MIN,DIMS,VOX,side,true));
+    n.posed=true;
+    n.occ=field.occ.slice();n.sdf=field.sdf.slice();n.albedo=field.albedo.slice();yield;
+    yield* distances(field.fixed,n.doors,n.occ,n.sdf,...swept(n.door,2.4),...swept(n.door,1.2));
+    albedoGrid(field.fixed,n.doors,n.albedo);
+    // A second pair of small volumes (4 MB), kept from the first door on.
+    if(!second)second={sdf:texture3D(n.sdf,DIMS,THREE.RGFormat),alb:texture3D(n.albedo,ADIMS,THREE.RGBAFormat)};
+    else{second.sdf.image.data=n.sdf;second.alb.image.data=n.albedo;second.sdf.needsUpdate=second.alb.needsUpdate=true;}
+    n.own={liveSdf:{value:second.sdf},liveAlb:{value:second.alb},livePortalCount:{value:0}};
+    for(const k of PORTALS)n.own[k]={value:uniforms[k].value.map(v=>v.clone())};
+    updatePortals(doorState.keys(),n.own,d=>d===n.door?n.goal:d.t);
+  }
+  // The solver sees the house as it will be; the picture, as it is.
+  function beforehand(n,work){
+    const now={},held=job;for(const k in n.own){now[k]=uniforms[k].value;uniforms[k].value=n.own[k].value;}
+    job=n.job;work();n.job=job;job=held;
+    for(const k in now)uniforms[k].value=now[k];
+  }
+  function forget(){coming=null;uniforms.liveMapT.value=0;uniforms.liveSkyPages.value[1]=uniforms.liveSkyPages.value[0];}
+  function advance(dt,moving){
+    const n=coming,t=performance.now();
+    if(n.work){
+      let r;const at=n.door.t;if(!n.posed)n.pose(n.goal);
+      do r=n.work.next();while(!r.done&&performance.now()-t<(n.turning||!moving?8:4));
+      n.pose(at);
+      if(r.done){n.work=null;beforehand(n,()=>startJob(true));}
+      return;
+    }
+    if(!n.ready){
+      // About 1 ms of GPU each on an M1, some 200 in all.
+      const steps=n.turning?12:moving?3:10;
+      beforehand(n,()=>{for(let i=0;i<steps&&job.phase!=='fade'&&performance.now()-t<7;i++)stepJob();});
+      n.ready=n.job.phase==='fade';
+    }
+    if(!n.ready||!n.turning)return;
+    // Whatever the leaf is ahead of the light is caught up in a quarter of a second. A leaf held
+    // halfway keeps the mix, unless something else has changed and needs the hidden page.
+    n.held=n.astray&&n.door.t!==n.door.goal&&!dirty;
+    const goal=n.astray&&!n.held?0:Math.min(1,Math.max(0,(n.door.t-n.from)/(n.goal-n.from))),step=Math.min(dt,50)/250;
+    n.mix+=Math.min(step,Math.max(-step,goal-n.mix));uniforms.liveMapT.value=n.mix;
+    if(n.mix===goal&&n.landed&&!n.held){
+      if(goal===1)settle(n);else if(n.astray){forget();api.doorsMoved();}else n.turning=n.landed=false;
+    }
+  }
+  // The leaf is there: the hidden page is the one shown, and the house, the one it was solved with.
+  function settle(n){
+    shown=n.job.light;uniforms.liveSkyPages.value[0]=n.job.sky;uniforms.liveOld.value=shown;forget();
+    for(const d of n.job.done){const s=slots[d.i];if(s.room===d.room)s.ready=true;}
+    timing.last={ms:n.job.ms,gpuMs:n.job.gpu,rooms:n.job.done.length,lampsOnly:false};
+    field.doors=n.doors;field.occ.set(n.occ);field.sdf.set(n.sdf);field.albedo.set(n.albedo);
+    sdf.image.data=field.sdf;alb.image.data=field.albedo;sdf.needsUpdate=alb.needsUpdate=true;
+    for(const [d,pose] of n.poses)doorState.set(d,pose);
+    doorState.set(n.door,doorPose(n.door));updatePortals(doorState.keys());
+    uploadDetail();layContact(false,swept(n.door,.1));
+    // Another one stopped while this was on: it has not been seen yet.
+    if([...doorState].some(([d,pose])=>d.t===d.goal&&pose!==doorPose(d)))api.doorsMoved();
+    api.settledDoor?.();
+  }
   const upload=()=>{sdf.image.data.set(field.sdf);alb.image.data.set(field.albedo);sdf.needsUpdate=alb.needsUpdate=true;restart();};
   let building=null,again=false;
   async function rebuildAll(){
     if(building){again=true;return building;}
+    if(coming)forget();
     building=(async()=>{
       do{
         again=false;
@@ -1623,6 +1725,7 @@ void main(){
       }while(again);
       uploadDetail();packRooms(roomTex.image.data);roomTex.needsUpdate=true;
       fx=fixtures(data,field.occ,rooms,fixGains);
+      if(contact)contact.layout.inView=null;   // the house itself changed
       links=null;updateEmitters();layContact();contactLights();
       activeKey='';activate(...cam);snapshotDoors();upload();
     })().finally(()=>{building=null;});
@@ -1632,21 +1735,33 @@ void main(){
     contactField,contact,uniforms,get buildMs(){return buildMs;},get regionMs(){return regionMs;},get tris(){return field.tris;},get albedos(){return field.albedos;},dims:DIMS,state,
     get rooms(){return rooms;},get charts(){return chartInfo;},get memory(){return {casa:maps?.image.data.byteLength||0,near:detailTex?.image.data.byteLength||0,sdf:2*N,albedo:AN*4,emit:AN*8,probes:W*H*8*2*(mobile?2:1),rooms:DIMS[0]*DIMS[2]*2,map:cacheOn&&awake?MAP[0]*MAP[1]*4*4:0,volume:cacheOn&&awake?VW*VH*4*4:0};},get active(){return activeKey;},
     rebuild:rebuildAll,refresh:rebuildAll,
+    // door may go to `goal` (0..1). pose(t): puts its leaves there, without anything else noticing.
+    foresee(door,goal,pose){
+      if(!cacheOn||!awake||building||door.glass||door.active===false||door.t===goal)return;
+      const n=coming;if(n){if(n.door===door&&(n.goal===goal||n.from===goal)||n.turning)return;forget();}
+      if(job||dirty)return;   // first, the light there is now
+      coming={door,goal,from:door.t,pose,mix:0};coming.work=foreseen(coming);
+    },
+    // Each frame a door moves.
+    turning(door){
+      if(coming?.door===door){coming.turning=true;coming.landed=coming.astray=coming.held=false;}
+      else coming?.poses?.set(door,'');
+    },
     // Doors that finished opening or closing: their leaves again in the field, the distances
     // redone round their swing only.
     doorsMoved(){
       if(building){again=true;return 0;}
+      // Already solved, or on its way: it is shown when the mix gets there.
+      if(coming?.turning){
+        const n=coming;n.landed=true;n.astray=n.door.t!==n.goal&&n.door.t!==n.from;
+        if(!n.astray||n.ready)return 0;
+      }
+      if(coming)forget();
       const moved=snapshotDoors();if(!moved.length)return 0;
       const t=performance.now();
       field.doors=runSync(voxelize(scene,doorOf,createGrid(MIN,DIMS,VOX,side,true)));
-      uploadDetail();layContact(moved.some(d=>d.glass));
-      for(const d of moved){
-        const r=Math.hypot(d.b[0]-d.a[0],d.b[1]-d.a[1])+.1,xs=[d.a[0],d.b[0]],zs=[d.a[1],d.b[1]];
-        const box=[Math.min(...xs)-r,Math.min(...zs)-r,Math.max(...xs)+r,Math.max(...zs)+r];
-        const lo=[toVox(box[0]-2.4,0),0,toVox(box[1]-2.4,2)],hi=[toVox(box[2]+2.4,0),DIMS[1],toVox(box[3]+2.4,2)];
-        const in0=[toVox(box[0]-1.2,0),0,toVox(box[1]-1.2,2)],in1=[toVox(box[2]+1.2,0),DIMS[1],toVox(box[3]+1.2,2)];
-        runSync(distances(field.fixed,field.doors,field.occ,field.sdf,lo,hi,in0,in1));
-      }
+      uploadDetail();layContact(moved.some(d=>d.glass),moved.length===1&&!moved[0].glass?swept(moved[0],.1):null);
+      for(const d of moved)runSync(distances(field.fixed,field.doors,field.occ,field.sdf,...swept(d,2.4),...swept(d,1.2)));
       albedoGrid(field.fixed,field.doors,field.albedo);upload();
       return regionMs=performance.now()-t;
     },
@@ -1664,10 +1779,10 @@ void main(){
     // Adaptive quality (quality.mjs index, 0 best): fewer shadow steps and probe rays when slow.
     quality(index){uniforms.liveSteps.value=Math.max(4,(mobile?8:12)-2*index);if(!cacheOn)pass.uniforms.rays.value=Math.max(2,(mobile?4:8)-index);},
     // Desktop: the last recompute (ms from the change to the crossfade, rooms baked) and whether one is running.
-    get cache(){const e=job?.todo?.[0];return cacheOn?{...timing,busy:!!job,dirty,phase:job?.phase||null,next:e&&job.phase==='map'?`${e.room.name} ${e.y0}+${e.h} ${e.texels}`:null}:null;},
+    get cache(){const e=job?.todo?.[0];return cacheOn?{...timing,busy:!!job,dirty,phase:coming?.turning&&coming.ready?'fade':job?.phase||null,coming:coming&&{ready:!!coming.ready,mix:coming.mix,turning:!!coming.turning},next:e&&job.phase==='map'?`${e.room.name} ${e.y0}+${e.h} ${e.texels}`:null}:null;},
     // Settled: nothing left to recompute and every active room faded in (desktop), or the probes
     // converged (phones). settled() resolves then (window.__tiempoReal for review hooks).
-    get ready(){return !building&&!contact?.busy&&(cacheOn?!job&&!dirty:acc>=CONVERGED)&&slots.every(s=>!s.room||s.w>=1);},
+    get ready(){return !building&&!contact?.busy&&(cacheOn?!job&&!dirty&&!(coming&&(!coming.ready||coming.turning&&!coming.held)):acc>=CONVERGED)&&slots.every(s=>!s.room||s.w>=1);},
     settled(){return new Promise(r=>{const f=()=>this.ready?r(true):requestAnimationFrame(f);f();});},
     // Finish the initial pair before capturing reflections. No previous
     // image is visible yet, so neither the atlas nor the rooms need a fade.
@@ -1717,9 +1832,12 @@ void main(){
       slots.forEach((s,i)=>{if(!s.room)return;s.age++;if((cacheOn?s.ready:s.age>12)&&s.w<1)s.w=Math.min(1,s.w+1/24);uniforms.liveRoomW.value[i]=s.w;});
       slots.forEach((s,i)=>{if(!s.room)uniforms.liveRoomW.value[i]=0;});
       if(cacheOn){
+        const now=performance.now(),dt=now-lastFrame;lastFrame=now;
+        // Something else changed: it waits for a leaf already turning with its light, and no more.
+        if(dirty&&coming&&!(coming.ready&&coming.turning))forget();
+        if(coming){advance(dt,moving);return;}
         if(dirty&&job?.phase!=='fade')startJob();
         // Submit small batches while the GPU has headroom, one chunk on slow frames.
-        const now=performance.now(),dt=now-lastFrame;lastFrame=now;
         // Keep a pending bake progressing under load without queueing
         // another map pass on every slow frame. Fades remain continuous.
         if(moving&&job&&!job.lampsOnly&&job.phase!=='fade'&&dt>22&&frames%3)return;
@@ -1749,9 +1867,9 @@ void main(){
       cur=next;uniforms.liveProbe.value=rts[cur].texture;
     },
     // Option off: the map and the volume (120 MB) are given back; on again, rebuild() recomputes them.
-    sleep(){if(!cacheOn||!awake)return;awake=false;job=null;mapRT.dispose();volRT.dispose();litRT.dispose();litKey='';slots.forEach(s=>{s.ready=false;s.w=0;});dirty=true;},
+    sleep(){if(!cacheOn||!awake)return;awake=false;job=null;if(coming)forget();mapRT.dispose();volRT.dispose();litRT.dispose();litKey='';slots.forEach(s=>{s.ready=false;s.w=0;});dirty=true;},
     wake(){if(!cacheOn||awake)return;awake=true;for(const h of [0,1]){clearHalf(mapRT,h);clearHalf(volRT,h);}shown=0;uniforms.liveOld.value=0;uniforms.liveSkyPages.value.fill(0);uniforms.liveMapT.value=0;restart();},
-    dispose(){maps?.dispose();detailTex?.dispose();roomTex.dispose();sdf.dispose();alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());contact?.dispose();mapRT?.dispose();volRT?.dispose();litRT?.dispose();litMat.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
+    dispose(){maps?.dispose();detailTex?.dispose();roomTex.dispose();sdf.dispose();alb.dispose();second?.sdf.dispose();second?.alb.dispose();emit.dispose();rts.forEach(r=>r.dispose());contact?.dispose();mapRT?.dispose();volRT?.dispose();litRT?.dispose();litMat.dispose();pass.dispose();mapMat.dispose();volMat.dispose();quad.geometry.dispose();}
   };
   globalThis.__tiempoReal=api;  // review hooks: await __tiempoReal.settled()
   return api;

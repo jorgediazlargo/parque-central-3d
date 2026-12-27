@@ -49,15 +49,16 @@ export class TileLayout{
     }
     full[i]=f;
   }
-  // Sides of brick i with a tile: small ones | large ones << 6.
+  // Sides of brick i with a tile: small ones | large ones << 6. inView (one bit per side, baked by
+  // scripts/contacto-visto.mjs with every door and front open): what no eye can reach has none.
   sides(words,i){
-    const b=words[i]&EMPTY;if(!b)return 0;
+    const b=words[i]&EMPTY,seen=this.inView?this.inView[i]:63;if(!b||!seen)return 0;
     const {lo,hi,full,N,dims,step}=this,nx=dims[0],x=i%nx,y=Math.floor(i/nx)%dims[1],z=Math.floor(i/(nx*dims[1]));
     const at=N+(b-1)*16,c=[x,y,z];let mask=0;
     for(let d=0;d<6;d++){
       const a=d>>1,plus=!(d&1);
       // Never in view: the top of what is above the eye, and the underside of the floor.
-      if(d===2&&y>26||d===3&&y<1)continue;
+      if(d===2&&y>26||d===3&&y<1||!(seen>>d&1))continue;
       const edge=plus?c[a]+1<dims[a]:c[a]>0,next=edge?words[i+(plus?step[a]:-step[a])]&EMPTY:0;
       // Alone on its plane: this layer is full, nothing in front and nothing higher around it.
       let alone=full[i]>>(2*a+(plus?0:1))&1;
@@ -505,7 +506,9 @@ float contactEnergy(float v){return v<=.002?0.:exp2(v*20.-12.);}
 // "ambient" (transporte.mjs solves the same exchange from the picture, on phones).
 float contactLight(vec3 p,vec3 n,float rho,float ambient){
   vec4 A,B;
-  if(!contactAt(p,n,A,B))return 1.;
+  // A side that no eye reached when the house was measured keeps no values. In sight after all, it is
+  // the inside of a joint, as dark as its neighbours are near, or something with nothing around it.
+  if(!contactAt(p,n,A,B))return mix(1.,.2,smoothstep(.2,.8,contactCrease(p,n)/.65));
   float inside=contactCrease(p,n);
   A=mix(A,vec4(1.,A.y/max(A.x,.2),1.,A.w),vec4(inside,inside,inside,0.));B.x=mix(B.x,1.,inside);
   const vec3 l=vec3(.2126,.7152,.0722);
@@ -564,18 +567,21 @@ export class ContactCache{
   }
   // -------- the house as it is now. words: the packed field with what only receives.
   // close: texture of the field that casts; zones: rooms (4 bits up) of each brick column.
-  setHouse(words,close,rooms,zones){
+  // loose: bricks of doors, fronts and glass, which the baked view does not know: they count whole.
+  // box: [lo,hi) in bricks, when only what is inside can have changed (a door).
+  setHouse(words,close,rooms,zones,loose=[],box=null){
     const {layout,N}=this,u=this.material.uniforms,prior=this.words;
-    const casts=close.image.data,far=this.clearance(casts);
+    const casts=close.image.data,far=this.clearance(casts,prior&&box);
     if(words===casts)words=words.slice();
     const albedo=new Uint8Array(N);
     for(let i=0;i<N;i++){albedo[i]=casts[i]>>>24;words[i]=(words[i]&EMPTY|far[i]<<24)>>>0;}
     this.words=words;this.zones=zones;
+    if(layout.inView)for(const list of loose)for(const i of list)this.reveal(i);
     u.closeField.value=this.uniforms.contactSolid.value=close;u.rooms.value=rooms;
     this.field?.dispose();this.field=ContactCache.integer(words,2048,words.length/2048,THREE.RedIntegerFormat,'R32UI');u.surfaceField.value=this.field;
     if(!prior){for(let i=0;i<N;i++)if(words[i]&EMPTY)layout.measure(words,i);this.albedo=albedo;this.allocate();return;}
-    const changed=[];
-    for(let i=0;i<N;i++){
+    const changed=[],[nx,ny]=this.dims,[lo,hi]=box||[[0,0,0],this.dims];
+    for(let z=lo[2];z<hi[2];z++)for(let y=lo[1];y<hi[1];y++)for(let x=lo[0],i=(z*ny+y)*nx+x;x<hi[0];x++,i++){
       const a=prior[i],b=words[i];if(!((a|b)&EMPTY))continue;
       let same=albedo[i]===this.albedo[i]&&!(a&EMPTY)===!(b&EMPTY);
       if(same&&a&EMPTY){const p=N+((a&EMPTY)-1)*16,q=N+((b&EMPTY)-1)*16;for(let w=0;w<16;w++)if(prior[p+w]!==words[q+w]){same=false;break;}}
@@ -584,12 +590,19 @@ export class ContactCache{
     for(const i of changed)layout.measure(words,i);
     this.albedo=albedo;this.touch(changed);
   }
-  // Bricks to the nearest one that casts, diagonals counting as one (at most 24).
-  clearance(casts){
-    const [nx,ny,nz]=this.dims,N=this.N,far=new Uint8Array(N);
-    for(let i=0;i<N;i++)far[i]=casts[i]?0:24;
-    const X=nx,Y=nx*ny;
-    for(let z=0,i=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++,i++){
+  // Brick i and those around it.
+  reveal(i){
+    const view=this.layout.inView,[nx,ny,nz]=this.dims,x=i%nx,y=Math.floor(i/nx)%ny,z=Math.floor(i/(nx*ny));
+    for(let c=Math.max(0,z-1);c<=Math.min(nz-1,z+1);c++)for(let b=Math.max(0,y-1);b<=Math.min(ny-1,y+1);b++)for(let a=Math.max(0,x-1);a<=Math.min(nx-1,x+1);a++)view[(c*ny+b)*nx+a]=63;
+  }
+  // Bricks to the nearest one that casts, diagonals counting as one (at most 24). With a box, only
+  // round it: farther than that nothing changes.
+  clearance(casts,box=null){
+    const {dims}=this,[nx,ny,nz]=dims,N=this.N,X=nx,Y=nx*ny,far=new Uint8Array(N);
+    if(box)for(let i=0;i<N;i++)far[i]=this.words[i]>>>24;
+    const lo=[0,1,2].map(a=>box?Math.max(0,box[0][a]-24):0),hi=[0,1,2].map(a=>box?Math.min(dims[a],box[1][a]+24):dims[a]);
+    for(let z=lo[2];z<hi[2];z++)for(let y=lo[1];y<hi[1];y++)for(let x=lo[0],i=z*Y+y*X+x;x<hi[0];x++,i++)far[i]=casts[i]?0:24;
+    for(let z=lo[2];z<hi[2];z++)for(let y=lo[1];y<hi[1];y++)for(let x=lo[0],i=z*Y+y*X+x;x<hi[0];x++,i++){
       let m=far[i];if(!m)continue;
       const l=x>0,h=x<nx-1;
       if(l)m=Math.min(m,far[i-1]+1);
@@ -599,7 +612,7 @@ export class ContactCache{
         if(y<ny-1){m=Math.min(m,far[k+X]+1);if(l)m=Math.min(m,far[k+X-1]+1);if(h)m=Math.min(m,far[k+X+1]+1);}}
       far[i]=m;
     }
-    for(let z=nz-1,i=N-1;z>=0;z--)for(let y=ny-1;y>=0;y--)for(let x=nx-1;x>=0;x--,i--){
+    for(let z=hi[2]-1;z>=lo[2];z--)for(let y=hi[1]-1;y>=lo[1];y--)for(let x=hi[0]-1,i=z*Y+y*X+x;x>=lo[0];x--,i--){
       let m=far[i];if(!m)continue;
       const l=x>0,h=x<nx-1;
       if(h)m=Math.min(m,far[i+1]+1);
@@ -616,16 +629,15 @@ export class ContactCache{
     if(!changed.length)return;
     const [nx,ny,nz]=this.dims,gx=Math.ceil(nx/4),gy=Math.ceil(ny/4),gz=Math.ceil(nz/4),seeds=new Set(),near=new Uint8Array(gx*gy*gz);
     for(const i of changed){const x=i%nx,y=Math.floor(i/nx)%ny,z=Math.floor(i/(nx*ny));seeds.add(((z>>2)*gy+(y>>2))*gx+(x>>2));}
-    const R=Math.ceil(REACH/4)+1;
+    const R=Math.ceil(REACH/4)+1,lo=[gx,gy,gz],hi=[-1,-1,-1];
     for(const s of seeds){
       const x=s%gx,y=Math.floor(s/gx)%gy,z=Math.floor(s/(gx*gy));
       for(let k=Math.max(0,z-R);k<=Math.min(gz-1,z+R);k++)for(let j=Math.max(0,y-R);j<=Math.min(gy-1,y+R);j++)for(let i=Math.max(0,x-R);i<=Math.min(gx-1,x+R);i++){
         const d=Math.hypot(Math.max(0,Math.abs(i-x)-1),Math.max(0,Math.abs(j-y)-1),Math.max(0,Math.abs(k-z)-1))*4;
-        if(d<REACH)near[(k*gy+j)*gx+i]=1;
+        if(d<REACH){near[(k*gy+j)*gx+i]=1;[i,j,k].forEach((v,a)=>{lo[a]=Math.min(lo[a],v);hi[a]=Math.max(hi[a],v);});}
       }
     }
-    for(let i=0;i<this.N;i++)if(this.words[i]&EMPTY||this.directory[2*i]|this.directory[2*i+1]){
-      const x=i%nx,y=Math.floor(i/nx)%ny,z=Math.floor(i/(nx*ny));
+    for(let z=4*lo[2];z<Math.min(nz,4*hi[2]+4);z++)for(let y=4*lo[1];y<Math.min(ny,4*hi[1]+4);y++)for(let x=4*lo[0],i=(z*ny+y)*nx+x;x<Math.min(nx,4*hi[0]+4);x++,i++)if(this.words[i]&EMPTY||this.directory[2*i]|this.directory[2*i+1]){
       if(near[((z>>2)*gy+(y>>2))*gx+(x>>2)])this.pending[i]|=ALL;
     }
     this.sort();
@@ -712,7 +724,8 @@ export class ContactCache{
     const q=this.queue,first=[],rest=[];let open=0;
     for(let i=0;i<q.length;i++){if(out[4*i]>127)first.push(q[i]);else{rest.push(q[i]);if(i<this.seen)open++;}}
     this.near=first.length;this.seen=this.near+open;
-    q.set(first);q.set(rest,first.length);return true;
+    // From the start: some may have been solved while the answer came, and another now has their place.
+    q.set(first);q.set(rest,first.length);this.cursor=0;return true;
   }
   take(k,length){
     const list=this.free[k][length];if(list.length)return list.pop();

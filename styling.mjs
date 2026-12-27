@@ -1,4 +1,4 @@
-import {highDetail} from './materiales.mjs?v=44842e3346';
+import {highDetail} from './materiales.mjs?v=71ad5edd43';
 import * as T from './assets/three.module.js';
 
 // Details of the existing still life. Keep every baked mesh, lightmap chart,
@@ -6,7 +6,7 @@ import * as T from './assets/three.module.js';
 function surface(w,h,paint) {
   const c=document.createElement('canvas');
   c.width=w;c.height=h;
-  const g=c.getContext('2d');
+  const g=c.getContext('2d',{willReadFrequently:true});
   paint(g);
   const t=new T.CanvasTexture(c);
   t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;
@@ -110,7 +110,7 @@ function bindBook(o,atlas,shelfIndex=null) {
 }
 
 function glazes(random,vase) {
-  const scale=highDetail?(vase?8:2):1;
+  const scale=highDetail?2:1;
   return surface(512*scale,512*scale,g=>{
     g.scale(scale,scale);
     g.fillStyle=vase?'#ad8467':'#dad1bc';g.fillRect(0,0,512,512);
@@ -131,7 +131,7 @@ function glazes(random,vase) {
       for(let i=0;i<a.length;i+=4){
         seed=Math.imul(seed,1664525)+1013904223|0;
         const u=(seed>>>0)/4294967296;
-        const grain=(u-.5)*18-(u<.003?38:0);
+        const grain=vase?(u-.5)*4.5:(u-.5)*18-(u<.003?38:0);
         a[i]+=grain;a[i+1]+=grain;a[i+2]+=grain;
       }
       g.putImageData(pixels,0,0);

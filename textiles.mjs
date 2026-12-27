@@ -1,5 +1,5 @@
 import * as THREE from './assets/three.module.js';
-import {imageTexture} from './images.mjs?v=6ea8decb58';
+import {imageTexture} from './images.mjs?v=17817cf51a';
 
 // Upholstery, linen and rug surfaces shared by real-time and baked rooms, from
 // photographed CC0 Poly Haven fabrics (scripts/derive_polyhaven.py):
@@ -20,7 +20,7 @@ function load(kind,map){
   const asset=SOURCES[kind];
   const full=kind==='rug'&&!matchMedia('(pointer:coarse)').matches;
   const t=full?imageTexture(map==='detail'?'./assets/textures/lana-pc.webp?v=2cd95c4d0a':'./assets/textures/lana-pc-normal.webp?v=7e34120951'):imageTexture(`./assets/polyhaven/${asset}/${asset}_${map}_1k.webp`);
-  t.colorSpace=THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;
+  t.colorSpace=THREE.NoColorSpace;t.wrapS=t.wrapT=asset==='rough_linen'?THREE.MirroredRepeatWrapping:THREE.RepeatWrapping;t.anisotropy=8;
   const r=kind==='rug'?1/(TILE.rug*4):1/TILE[kind];t.repeat.set(r,r);
   cache.set(id,t);return t;
 }

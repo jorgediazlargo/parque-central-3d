@@ -1,4 +1,4 @@
-import {projection} from './parc-shadow.mjs?v=67f0efc45a';
+import {projection} from './parc-shadow.mjs?v=97b54615e9';
 import {foliage} from './arbolado.mjs?v=104520407f';
 import {skyUV} from './parc-sky.mjs?v=18d06a2acf';
 import * as T from './assets/three.module.js';

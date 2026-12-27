@@ -1,10 +1,10 @@
 import * as THREE from './assets/three.module.js';
-import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
-import {lightObject} from './lighting.mjs?v=6e85a48640';
-import {preloadRolls} from './tejido.mjs?v=da40bfc57c';
-import {loadImageTexture,prefetchImage} from './images.mjs?v=6ea8decb58';
-import {clothMaps} from './bedding.mjs?v=5ed1bdf560';
-import {cropReflection} from './mirrors.mjs?v=7f61dc5d47';
+import {cargaModelo} from './soltar.mjs?v=f2cfc73e82';
+import {lightObject} from './lighting.mjs?v=7750a79174';
+import {preloadRolls} from './tejido.mjs?v=73e35e6247';
+import {loadImageTexture,prefetchImage} from './images.mjs?v=17817cf51a';
+import {clothMaps} from './bedding.mjs?v=b890fc39fc';
+import {cropReflection} from './mirrors.mjs?v=92ecb3a94b';
 import {createCurtain,createBlind} from './curtains.mjs?v=c717459465';
 
 // Per-room modules (rooms/<id>.mjs), each exporting `async function apply(ctx)`.
@@ -70,7 +70,7 @@ export function makeContext({id,scene,camera,renderer,mats,staticMeshes,lightmap
     loadModel(url){
       const pending=models.get(url);
       models.delete(url); // callers take ownership of the mutable scene
-      return pending||new GLTFLoader().loadAsync(url);
+      return pending||cargaModelo(url);
     },
     loadTexture:async(url,{srgb=true,repeat=true}={})=>{
       const t=await loadImageTexture(url);if(srgb)t.colorSpace=THREE.SRGBColorSpace;
@@ -157,7 +157,7 @@ const modules=new Map(),models=new Map();
 function prepare(module){
   module.preloadArt?.();
   for(const url of module.modelURLs||[]){
-    const model=new GLTFLoader().loadAsync(url);
+    const model=cargaModelo(url);
     model.catch(()=>{});models.set(url,model);
   }
   for(const url of module.textureURLs||[])prefetchImage(url);

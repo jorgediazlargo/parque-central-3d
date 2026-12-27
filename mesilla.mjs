@@ -5,7 +5,7 @@ import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
 
 function canvas(T,w,h,draw){
   const c=document.createElement('canvas');c.width=w;c.height=h;
-  draw(c.getContext('2d'));
+  draw(c.getContext('2d',{willReadFrequently:true}));
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;
   return t;
 }

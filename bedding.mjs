@@ -1,5 +1,5 @@
 import * as THREE from './assets/three.module.js';
-import {GLTFLoader} from './assets/jsm/loaders/GLTFLoader.js';
+import {cargaModelo} from './soltar.mjs?v=f2cfc73e82';
 import {clothPixels} from './cloth-maps.mjs?v=13691be8ab';
 
 // Master bed dressing after render 3: washed-linen duvet draped over the sides,
@@ -47,7 +47,7 @@ function computePixels(kind){
 }
 // The simulated dressing, fetched with the cloth maps as the page starts.
 let masterModel=null;
-const loadMaster=()=>masterModel||=new GLTFLoader().loadAsync('./assets/rooms/camas/master.glb?v=5ea85b43f2');
+const loadMaster=()=>masterModel||=cargaModelo('./assets/rooms/camas/master.glb?v=5ea85b43f2');
 export function prepareBedding(){for(const kind of ['sheet','linen','waffle'])computePixels(kind);loadMaster().catch(()=>{});}
 const mapCache=new Map();
 // Also for the rooms (ctx.clothMaps): cloth-maps.mjs CLOTH_KINDS.
@@ -58,8 +58,8 @@ export function clothMaps(kind){
   map.colorSpace=THREE.SRGBColorSpace;
   for(const t of [map,normalMap]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;}
   const ready=computePixels(kind).then(({size,color,normal})=>{
-    col.getContext('2d').putImageData(new ImageData(color,size,size),0,0);nor.getContext('2d').putImageData(new ImageData(normal,size,size),0,0);
-    map.needsUpdate=normalMap.needsUpdate=true;
+    col.getContext('2d',{willReadFrequently:true}).putImageData(new ImageData(color,size,size),0,0);nor.getContext('2d',{willReadFrequently:true}).putImageData(new ImageData(normal,size,size),0,0);
+    map.needsUpdate=normalMap.needsUpdate=true;pixels.delete(kind);
   });
   const maps={map,normalMap,ready};mapCache.set(kind,maps);return maps;
 }

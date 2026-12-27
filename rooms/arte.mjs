@@ -37,7 +37,7 @@ export async function artTexture(T,painting){
 // Original line composition (not a copy of the render's artwork): a fan of hand-drawn
 // concentric arcs rising from the lower right, ink on raw cream canvas.
 function salon(W,H){
-  const c=canvas();c.width=W;c.height=H;const g=c.getContext('2d');
+  const c=canvas();c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});
   const n=noise2(77);
   // Canvas grain and a faint wash, on the cream ground #ddd1bc (written as pixels: a
   // fillRect read back with getImageData waits for the GPU, ~0.5 s while shaders compile).
@@ -88,7 +88,7 @@ function ninas(W,H){
   // inner circle is cut out, so nothing of it shows beyond the outer one).
   const [mx,my]=P(270,360),mr=150*sx,[ox,oy]=[mx+62*sx,my-58*sy];
   {
-    const o=canvas();o.width=CW;o.height=CH;const q=o.getContext('2d');
+    const o=canvas();o.width=CW;o.height=CH;const q=o.getContext('2d',{willReadFrequently:true});
     const moon=q.createRadialGradient(mx-60*sx,my+40*sy,10,mx,my,mr);moon.addColorStop(0,'#e7c995');moon.addColorStop(.7,'#d5ad78');moon.addColorStop(1,'#c39563');
     q.filter='blur(1.6px)';q.fillStyle=moon;q.beginPath();q.arc(mx,my,mr,0,Math.PI*2);q.fill();
     q.globalCompositeOperation='destination-out';q.beginPath();q.arc(ox,oy,mr*.86,0,Math.PI*2);q.fill();

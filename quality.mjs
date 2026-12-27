@@ -69,10 +69,12 @@ const SETTLE=8;                               // frames skipped after a change (
 const KEEP=7*864e5;                           // a measured level is forgotten after a week
 
 // The name of the GPU, when the browser gives it. Safari only says «Apple GPU».
+let name;
 export function gpuName(gl){
+  if(name!==undefined)return name;
   try{
     const ext=gl.getExtension('WEBGL_debug_renderer_info');
-    return String(gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||'');
+    return name=String(gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||'');
   }catch{return '';}
 }
 // start: the level a first visit opens with. slow: mean walking frame, in seconds, that is too

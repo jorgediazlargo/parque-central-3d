@@ -11,6 +11,7 @@ export async function houseMaps(){
     if(raw.byteLength!==atlas.width*atlas.height)return null;
     const t=new T.DataTexture(new Uint8Array(raw),atlas.width,atlas.height,T.RedFormat);
     t.minFilter=t.magFilter=T.LinearFilter;t.needsUpdate=true;
+    t.onUpdate=()=>queueMicrotask(()=>{t.image.data=new Uint8Array(0);});   // it lives on the GPU from then on
     return t;
   }catch{return null;}
 }

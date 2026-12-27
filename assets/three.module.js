@@ -6067,7 +6067,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 	const customDefines = generateDefines( defines );
 
-	const program = gl.createProgram();
+	let program = gl.createProgram();
 
 	let prefixVertex, prefixFragment;
 	let versionString = parameters.glslVersion ? '#version ' + parameters.glslVersion + '\n' : '';
@@ -6467,28 +6467,33 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 	// console.log( '*VERTEX*', vertexGlsl );
 	// console.log( '*FRAGMENT*', fragmentGlsl );
 
-	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );
-	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );
+	// Parque Central: el mismo programa puede estar ya pedido desde el principio de la carga (programas.mjs).
+	const index0 = parameters.index0AttributeName ?? ( parameters.morphTargets === true ? 'position' : null );
+	const ahead = renderer.programsAhead?.take( vertexGlsl, fragmentGlsl, index0 );
+	const glVertexShader = ahead ? ahead.vertex : WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );
+	const glFragmentShader = ahead ? ahead.fragment : WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );
 
-	gl.attachShader( program, glVertexShader );
-	gl.attachShader( program, glFragmentShader );
+	if ( ahead ) {
 
-	// Force a particular attribute to index 0.
+		gl.deleteProgram( program );
+		program = ahead.program;
 
-	if ( parameters.index0AttributeName !== undefined ) {
+	} else {
 
-		gl.bindAttribLocation( program, 0, parameters.index0AttributeName );
+		gl.attachShader( program, glVertexShader );
+		gl.attachShader( program, glFragmentShader );
 
-	} else if ( parameters.morphTargets === true ) {
+		// Force a particular attribute to index 0 (programs with morphTargets displace position out of it).
 
-		// programs with morphTargets displace position out of attribute 0
-		gl.bindAttribLocation( program, 0, 'position' );
+		if ( index0 !== null ) gl.bindAttribLocation( program, 0, index0 );
+
+		gl.linkProgram( program );
 
 	}
 
-	gl.linkProgram( program );
-
 	function onFirstUse( self ) {
+
+		if ( ahead ) ahead.used = true;
 
 		// check for link errors
 		if ( renderer.debug.checkShaderErrors ) {
@@ -6575,11 +6580,20 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 		// gl.detachShader( program, glVertexShader );
 		// gl.detachShader( program, glFragmentShader );
 
-		gl.deleteShader( glVertexShader );
-		gl.deleteShader( glFragmentShader );
-
 		cachedUniforms = new WebGLUniforms( gl, program );
 		cachedAttributes = fetchAttributeLocations( gl, program );
+
+		// Attached, they would keep their texts in memory for as long as the program lives. One that
+		// failed to link needs them, to say why.
+		if ( renderer.letShadersGo && ! ahead?.free && gl.getProgramParameter( program, gl.LINK_STATUS ) ) {
+
+			gl.detachShader( program, glVertexShader );
+			gl.detachShader( program, glFragmentShader );
+
+		}
+
+		gl.deleteShader( glVertexShader );
+		gl.deleteShader( glFragmentShader );
 
 	}
 
@@ -6640,6 +6654,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 		bindingStates.releaseStatesOfProgram( this );
 
+		if ( ahead ) ahead.gone = true;
 		gl.deleteProgram( program );
 		this.program = undefined;
 
@@ -7387,9 +7402,24 @@ function WebGLPrograms( renderer, cubemaps, cubeuvmaps, extensions, capabilities
 
 		}
 
+		// Parque Central: dos materiales con el mismo texto final (tras onBeforeCompile) y los mismos
+		// parámetros comparten programa, aunque su customProgramCacheKey sea distinta.
+		let textKey;
+		if ( program === undefined && ! /[?&]sinunir/.test( self.location?.search || '' ) ) {
+
+			const { customProgramCacheKey, customVertexShaderID, customFragmentShaderID } = parameters;
+			Object.assign( parameters, { customProgramCacheKey: '', customVertexShaderID: '', customFragmentShaderID: '' } );
+			textKey = getProgramCacheKey( parameters ) + '\n' + parameters.vertexShader + '\n' + parameters.fragmentShader;
+			Object.assign( parameters, { customProgramCacheKey, customVertexShaderID, customFragmentShaderID } );
+			program = programs.find( p => p.textKey === textKey );
+			if ( program !== undefined ) ++ program.usedTimes;
+
+		}
+
 		if ( program === undefined ) {
 
 			program = new WebGLProgram( renderer, cacheKey, parameters, bindingStates );
+			program.textKey = textKey;
 			programs.push( program );
 
 		}
@@ -7964,7 +7994,7 @@ function WebGLLights( extensions ) {
 			const intensity = light.intensity;
 			const distance = light.distance;
 
-			const shadowMap = ( light.shadow && light.shadow.map ) ? light.shadow.map.texture : null;
+			const shadowMap = ( light.shadow && light.shadow.map ) ? ( light.shadow.map.depthTexture ?? light.shadow.map.texture ) : null;   // sol.mjs reads the depth itself
 
 			if ( light.isAmbientLight ) {
 
@@ -15259,7 +15289,7 @@ class WebGLRenderer {
 			textures = new WebGLTextures( _gl, extensions, state, properties, capabilities, utils, info );
 			cubemaps = new WebGLCubeMaps( _this );
 			cubeuvmaps = new WebGLCubeUVMaps( _this );
-			attributes = new WebGLAttributes( _gl );
+			attributes = _this.vertexBuffers = new WebGLAttributes( _gl );
 			bindingStates = new WebGLBindingStates( _gl, attributes );
 			geometries = new WebGLGeometries( _gl, attributes, info, bindingStates );
 			objects = new WebGLObjects( _gl, geometries, attributes, info );

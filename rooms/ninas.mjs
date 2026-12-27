@@ -1,8 +1,8 @@
-import {paint,artTexture} from './arte.mjs?v=ea3764a72f';
+import {paint,artTexture} from './arte.mjs?v=fd573a16c3';
 // Room module: ninas. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/ninas.json).
-import {tejido} from '../tejido.mjs?v=da40bfc57c';
+import {tejido} from '../tejido.mjs?v=73e35e6247';
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
 import DATOS from '../datos/ninas.json?v=5e51ebf1bc' with {type:'json'};
 //
@@ -111,14 +111,14 @@ async function print(ctx){
   glass.material.defines.SHEET='';
   glass.rotation.y=-Math.PI/2;glass.position.set(X-.021,Y,Z);g.add(glass);
   // Faint diagonal sheen of the window on the glass.
-  const sc=document.createElement('canvas');sc.width=64;sc.height=128;const sk=sc.getContext('2d');
+  const sc=document.createElement('canvas');sc.width=64;sc.height=128;const sk=sc.getContext('2d',{willReadFrequently:true});
   const sg=sk.createLinearGradient(0,0,64,128);
   for(const [t,a] of [[0,0],[.30,0],[.38,.10],[.46,.03],[.55,.07],[.62,0],[1,0]])sg.addColorStop(t,`rgba(255,250,240,${a})`);
   sk.fillStyle=sg;sk.fillRect(0,0,64,128);
   const sheen=new THREE.Mesh(new THREE.PlaneGeometry(W-2*f,H-2*f),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.5}));
   sheen.rotation.y=-Math.PI/2;sheen.position.set(X-.0215,Y,Z);g.add(sheen);
   // Soft shadow of the frame on the wall, a little below it.
-  const wc=document.createElement('canvas');wc.width=96;wc.height=128;const wk=wc.getContext('2d');
+  const wc=document.createElement('canvas');wc.width=96;wc.height=128;const wk=wc.getContext('2d',{willReadFrequently:true});
   wk.filter='blur(5px)';wk.fillStyle='rgba(0,0,0,.42)';wk.fillRect(12,14,72,104);
   const shade=new THREE.Mesh(new THREE.PlaneGeometry(W*1.25,H*1.2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(wc),transparent:true,depthWrite:false,color:'#2a1d12'}));
   shade.userData.shadowOnly=true;

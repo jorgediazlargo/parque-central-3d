@@ -1,4 +1,4 @@
-import {mesilla} from '../mesilla.mjs?v=eb0386dd4c';
+import {mesilla} from '../mesilla.mjs?v=a0ad52705e';
 // Room module: dormitorio. Owned by this room's builder; see rooms.mjs for ctx.
 // Use ctx.THREE (never a second copy of three), ctx.group for new objects, and keep
 // edits inside this room's zone (scripts/rooms/dormitorio.json).
@@ -10,7 +10,7 @@ import {mesilla} from '../mesilla.mjs?v=eb0386dd4c';
 
 // Measures and pieces: datos/suite.json (parametros and objetos, built with motor/construir.mjs),
 // imported as a JSON module (fetched with this module while the house loads).
-import {tejido} from '../tejido.mjs?v=da40bfc57c';
+import {tejido} from '../tejido.mjs?v=73e35e6247';
 import SUITE from '../datos/suite.json?v=2bb47f579f' with {type:'json'};
 import {construir,valor} from '../motor/construir.mjs?v=0d6cf5af10';
 const P=SUITE.parametros['rooms/dormitorio.mjs'];
@@ -26,7 +26,7 @@ const RUG=P.RUG;
 function oakGrain(THREE,source){
   const img=source?.image;if(!img?.width)return null;
   const N=Math.min(1536,img.width),M=N,c=document.createElement('canvas');c.width=N;c.height=M;
-  const g=c.getContext('2d');g.drawImage(img,0,0,N,M);
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,N,M);
   const im=g.getImageData(0,0,N,M),d=im.data,mean=[0,0,0];
   for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)mean[k]+=d[i+k];
   for(let k=0;k<3;k++)mean[k]/=d.length/4;
@@ -51,8 +51,8 @@ const VENEER=P.VENEER;
 function veneerSheet(THREE,source){
   const img=source?.image;if(!img?.width)return null;
   const PX=Math.min(img.width*2,4096),PY=PX/2,mx=PX/VENEER.W,my=PY/VENEER.H,r=rand(23);
-  const c=document.createElement('canvas');c.width=PX;c.height=PY;const g=c.getContext('2d');
-  const t=document.createElement('canvas'),tg=t.getContext('2d');
+  const c=document.createElement('canvas');c.width=PX;c.height=PY;const g=c.getContext('2d',{willReadFrequently:true});
+  const t=document.createElement('canvas'),tg=t.getContext('2d',{willReadFrequently:true});
   const seg=1.1,ov=.15,edges=[0];
   while(edges.at(-1)<3.35)edges.push(edges.at(-1)+.26+r()*.10);
   edges[edges.length-1]=3.40;edges.push(3.86,4.3);

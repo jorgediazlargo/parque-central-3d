@@ -10,7 +10,7 @@ export const projection=`
   }`;
 export function parkShadows(renderer,group,mobile){
   const n=mobile?1024:2048;
-  const target=new T.WebGLRenderTarget(n,n,{format:T.RedFormat,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+  const target=new T.WebGLRenderTarget(n,n,{format:T.RedFormat,minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthTexture:new T.DepthTexture(n,n,T.UnsignedShortType)});
   const uniforms=group.children[0].material.uniforms;
   uniforms.cover.value=target.texture;
   uniforms.delta.value=1/n;

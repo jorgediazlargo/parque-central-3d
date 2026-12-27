@@ -2,7 +2,7 @@ import {accessories} from './accesorios.mjs?v=f964ea8d66';
 // Final detailing of loose objects and mixers. Called after styling() to leave
 // both the salon vertex bake and the original lightmapped ornaments intact.
 import {runningWater} from './agua.mjs?v=0606e206a6';
-import {makeContext} from './rooms.mjs?v=6b4b30f061';
+import {makeContext} from './rooms.mjs?v=477e42d327';
 import {mergeGeometries} from './assets/jsm/utils/BufferGeometryUtils.js';
 
 function replace(mesh,g){
@@ -106,7 +106,7 @@ function bindings(T,mesh,random){
   const {position:p,normal:n,color:c}=mesh.geometry.attributes;
   if(!c||p.count%36||!p.count)return;
   const atlas=document.createElement('canvas');atlas.width=1024;atlas.height=1024;
-  const ink=atlas.getContext('2d');
+  const ink=atlas.getContext('2d',{willReadFrequently:true});
   ink.fillStyle='#fff';ink.fillRect(0,0,1024,1024);
   const titles=['La Albufera','Tierra y cal','VALÈNCIA','Jardines','La huerta','Talleres','Materia','La costa','Arquitectura','Sombras','Pátina','Paisaje'];
   titles.forEach((s,i)=>{

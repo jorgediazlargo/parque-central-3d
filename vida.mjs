@@ -116,7 +116,7 @@ function closet(T,root,data){
 // The boards, linen hinge and the inset paper blocks are separate solids.
 function pictureBooks(T,root){
   const c=document.createElement('canvas');c.width=1024;c.height=832;
-  const g=c.getContext('2d'),cream='#fff0cc',gold='#fdce77',blue='#366069';
+  const g=c.getContext('2d',{willReadFrequently:true}),cream='#fff0cc',gold='#fdce77',blue='#366069';
   const titles=['El jardín de abril','Pájaros de papel','La luna y el zorro',
     'Caminos de mar','La isla pequeña','Viaje al faro'];
   const covers=[sage,'#a85d44',blue,'#567580',sage,'#bc6847'];
@@ -650,7 +650,7 @@ function terrace(T,root){
 // One original print used as a desktop background and projected slide.
 function landscape(T){
   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=576;
-  const g=canvas.getContext('2d');
+  const g=canvas.getContext('2d',{willReadFrequently:true});
   const grad=g.createLinearGradient(0,0,0,576);
   for(const [h,c] of [[0,'#2d516c'],[.47,'#ec9c74'],[.595,'#fed89d'],[.6,'#89b2a7'],[1,'#0e455b']])grad.addColorStop(h,c);
   g.fillStyle=grad;g.fillRect(0,0,1024,576);
@@ -744,7 +744,7 @@ function keyboard(T,c9,z,top,keys){
   // Caps and ink share the same staggered layout and variable widths.
   const canvas=document.createElement('canvas'),pitch=64;
   canvas.width=15*pitch;canvas.height=6*pitch;
-  const g=canvas.getContext('2d');
+  const g=canvas.getContext('2d',{willReadFrequently:true});
   g.textAlign='center';g.textBaseline='middle';g.fillStyle='#57534e';
   const lines=[
     'esc F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 ●',

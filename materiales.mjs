@@ -1,4 +1,4 @@
-import {tourMaps} from './recursos-visita.mjs?v=0166a75dd6';
+import {tourMaps} from './recursos-visita.mjs?v=ead027b8e8';
 // One set of optical properties for all rooms. Resolve before the bitmap cache,
 // so the same oak in a niche and on the kitchen doors shares one upload.
 const oak='polyhaven/white_oak_veneer/white_oak_veneer_';

@@ -121,33 +121,36 @@ export function installCulling(scene,camera,colliders,doors=[]){
   });
   // The main render list is built before any nested reflector pass.
   // Restore first and test each mirror with its own cropped frustum.
+  // Under about two texels of a 256 px probe face.
+  const small=({min,max},eye)=>{const r=.5*Math.hypot(max.x-min.x,max.y-min.y,max.z-min.z),d=Math.hypot(Math.max(min.x-eye.x,0,eye.x-max.x),Math.max(min.y-eye.y,0,eye.y-max.y),Math.max(min.z-eye.z,0,eye.z-max.z));return r<.012*d;};
   function restore(){
     for(const o of hidden)o.layers.mask=1;
     hidden.length=0;
   }
   scene.onBeforeRender=(renderer,_,cam)=>{
     restore();
-    const glass=cam.userData.glass;
-    if((cam!==camera&&!glass)||renderer.shadowMap.needsUpdate||renderer.shadowMap.autoUpdate)return;
+    const glass=cam.userData.glass,probe=cam.parent?.type==='CubeCamera'?cam.parent:null;
+    if((cam!==camera&&!glass&&!probe)||renderer.shadowMap.needsUpdate&&!scene.userData.sunOff||renderer.shadowMap.autoUpdate)return;
     const solid=glass?walls.filter(({axis,at,lo,hi})=>{
       const {x,z,nx,nz}=glass;
       const front=(a,b)=>(a-x)*nx+(b-z)*nz>.02;
       return axis==='x'?front(at,lo)&&front(at,hi):front(lo,at)&&front(hi,at);
     }):walls;
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-    const eye=cam.position,plan=!glass&&eye.y>=.03&&eye.y<=2.17&&eye.z>-8.7;   // on the terrace the few things to hide do not pay for the plan
+    const eye=probe?probe.position:cam.position,plan=!glass&&eye.y>=.03&&eye.y<=2.17&&eye.z>-8.7;   // on the terrace the few things to hide do not pay for the plan
     if(plan)sight.look(eye.x,eye.z,doors.map(d=>shutDoor(d,eye.x,eye.z)).filter(Boolean));
     for(const item of objects){
       const {o,geometry,positions,version,instances,count,bounds,world,matrix}=item;
       // Changing instance transforms (blinds, water, curtains) invalidate
       // their bounds. Leave them to Three instead of hiding a moving part.
-      if(!o.visible||o.layers.mask!==1||geometry!==o.geometry||geometry.attributes.position!==positions||
-        positions.version!==version||instances!==o.instanceMatrix?.version||count!==o.count)continue;
+      // One that has been given other vertices is let go, with the old ones.
+      if(geometry!==o.geometry||geometry.attributes.position!==positions){item.geometry=item.positions=null;continue;}
+      if(!o.visible||o.layers.mask!==1||positions.version!==version||instances!==o.instanceMatrix?.version||count!==o.count)continue;
       if(!matrix.equals(o.matrixWorld)){
         matrix.copy(o.matrixWorld);
         world.copy(bounds).applyMatrix4(matrix).expandByScalar(.012);
       }
-      if(!frustum.intersectsBox(world)||(plan?sight.hides(eye.y,world):behindWall(eye,world,solid))){
+      if(probe&&small(world,eye)||!frustum.intersectsBox(world)||(plan?sight.hides(eye.y,world):behindWall(eye,world,solid))){
         o.layers.mask=0;hidden.push(o);
       }
     }

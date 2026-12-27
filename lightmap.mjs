@@ -1,6 +1,6 @@
 import * as THREE from './assets/three.module.js';
-import {textile,textileNormal,textileNormalScale} from './textiles.mjs?v=accf7e083c';
-import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs?v=6e85a48640';
+import {textile,textileNormal,textileNormalScale} from './textiles.mjs?v=38a84f72f7';
+import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs?v=7750a79174';
 
 // Irradiance baked for the whole dwelling in one Cycles solution (scripts/bake_house.py).
 // Each house.bin vertex gets a lightmap UV: (page + u) / 2 and v, with 1,1 for surfaces
@@ -26,7 +26,7 @@ const bakeFiles=(b,m)=>{const v={night:b.night,dayoff:b.dayOff}[m];
   return {...(v?{pages:v.lightmaps,probes:v.probes}:{pages:b.lightmaps,probes:b.probes.file}),version:bakeVersion(b)};};
 // Progressive loading: the first mode shows the reduced pages (data.lowres, 1/4 of the size,
 // scripts/lightmap_lowres.py) and swaps in the full ones when they arrive.
-const lowPages=(data,m)=>data.lowres?.[{night:'night',dayoff:'dayOff'}[m]||'lightmaps'];
+const lowPages=()=>null;
 const salonFiles=(data,m)=>({night:data.night,dayoff:data.dayOff}[m]||data).lightmaps;
 const salonUsable=(s,data)=>!!s&&s.data.houseContextSha256===data.contextSha256&&s.data.sourceSha256===data.sourceSha256&&s.data.encoding===data.encoding;
 // The salon's open sides (house.json region 'salon' ends there): dining room and kitchen.
@@ -35,7 +35,7 @@ const salonUsable=(s,data)=>!!s&&s.data.houseContextSha256===data.contextSha256&
 // The skirting, the wall's returns (faces along x) and its west end (x < 5.4, the door head)
 // keep the house bake: the salon bake is blotchy on those small faces.
 const SALON_OPEN={x:10.18,z:-3.70,x0:7.915};
-const loadPages=(names,version)=>Promise.all(names.map(name=>bitmaps.loadAsync('./assets/'+name+'?v='+version)));
+const loadPages=(names,version)=>Promise.all(names.map(name=>bitmaps.loadAsync('./assets/'+name.replace(/^(house-(?:light|night|dayoff)-\d)\.webp$/,'$1-media.webp')+'?v='+version)));
 // Requests the bake of `mode` now (its JSON and UVs) and its pages and probes once
 // `after` settles, so it downloads alongside the geometry; loadLightmap takes the result.
 // The JSON and the UVs are versioned by content (scripts/version.mjs); the pages and
@@ -85,6 +85,8 @@ export async function loadLightmap(renderer,sourceHash,lighting,{upCoves=[],pref
     modes[mode]=modes[mode].then(v=>({...v,bitmaps:full}));
     if(current===mode)show(full);  // the salon pages are already full size
   }).catch(e=>console.warn('Iluminación en alta resolución no disponible:',e));
+  // Tras cerrar los bitmaps en pantalla, volver a este modo los baja otra vez (caché HTTP).
+  const olvida=cerrados=>{for(const k of Object.keys(modes))modes[k].then(v=>{if([...(v.bitmaps||[]),...(v.salonBitmaps||[])].some(b=>cerrados.has(b)))delete modes[k];}).catch(()=>{});};
   async function setMode(next){
     next=modeOf(data,next);
     if(next===current)return false;
@@ -224,5 +226,5 @@ export async function loadLightmap(renderer,sourceHash,lighting,{upCoves=[],pref
       m.needsUpdate=true;
     }
   }
-  return {bind,material,syncTextures,setMode,get mode(){return current;},pages,salonPages,probes,data,loaded,sharp};
+  return {bind,material,syncTextures,setMode,olvida,get mode(){return current;},pages,salonPages,probes,data,loaded,sharp};
 }

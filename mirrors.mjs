@@ -81,16 +81,16 @@ export function cropReflection(THREE,o,{budget=1e6,gap=.001}={}){
     // the mirror outside the overlap sampled past the reflection (streaks).
     const sx=2/(x1-x0),sy=2/(y1-y0),ox=(x0+x1)/2,oy=(y0+y1)/2;
     crop.set(sx,0,0,sx*ox, 0,sy,0,-sy*oy, 0,0,1,0, 0,0,0,1);
-    // Target at the drawing-buffer size (at most 2048 a side); the crop fills its
-    // lower-left w × h at screen resolution, or at most `budget` pixels when the mirror
-    // fills the view (a second full-screen pass: 50 → 39 FPS at 1535 × 1024).
-    const W=Math.min(2048,size.x),H=Math.min(2048,size.y);
-    if(target.width!==W||target.height!==H)target.setSize(W,H);
+    // The crop, at screen resolution or at most `budget` pixels when the mirror fills the view (a
+    // second full-screen pass: 50 → 39 FPS at 1535 × 1024), fills the lower-left w × h of a target
+    // that only grows, in steps of 256 (with its 4x MSAA, a screen-sized one took 86 MB).
     // Match the resolution of the current scene pass without resizing the mirror.
     const pass=renderer.getRenderTarget();
     const bw=(x1-x0)/2*(pass?.width??size.x),bh=(y1-y0)/2*(pass?.height??size.y),k=Math.min(turning?.78:1,Math.sqrt(budget/(bw*bh)));
-    let w=Math.min(W,Math.ceil(bw*k)),h=Math.min(H,Math.ceil(bh*k));
+    let w=Math.min(2048,size.x,Math.ceil(bw*k)),h=Math.min(2048,size.y,Math.ceil(bh*k));
     if(whole){if(stayed&&held)[w,h]=held;else held=[w,h];}else held=null;
+    const W=Math.max(target.width,Math.ceil(w/256)*256),H=Math.max(target.height,Math.ceil(h/256)*256);
+    if(target.width!==W||target.height!==H)target.setSize(W,H);
     target.viewport.set(0,0,w,h);target.scissor.set(0,0,w,h);
     // Stock Reflector placement of the mirrored camera.
     view.reflect(normal).negate().add(mirrorPos);
