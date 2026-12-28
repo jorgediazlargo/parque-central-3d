@@ -1,6 +1,6 @@
 import * as THREE from './assets/three.module.js';
 import {cargaModelo} from './soltar.mjs?v=f2cfc73e82';
-import {lightObject} from './lighting.mjs?v=7750a79174';
+import {lightObject} from './lighting.mjs?v=3f26e794f3';
 import {preloadRolls} from './tejido.mjs?v=73e35e6247';
 import {loadImageTexture,prefetchImage} from './images.mjs?v=17817cf51a';
 import {clothMaps} from './bedding.mjs?v=b890fc39fc';

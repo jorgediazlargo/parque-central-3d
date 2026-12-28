@@ -4,17 +4,23 @@
 const band=.196;
 // The floors of the menu (group «suelo»). `origin` is the setting-out point of
 // each H01 in viewer metres; `grid` is [pitch in metres, band / pitch, phase at the
-// origin]. Joints fall at 0 and at the band edge of each axis, turned 45°.
+// origin]. Joints fall at 0 and at the band edge of each axis. `axes` lays them at 45°
+// (diagonal) or square to the walls (square).
 //  actual  1.20 m module, as published since 24/9/2026.
 //  modulo90  the same floor with a 0.90 m module (28/12/2026), only to compare the band:
 //          band and pale piece shrink with it (17.6 and 72.4 cm instead of 23.5 and 96.5).
 //  bilbao  H01 rev05 (22/12/2026): 60 × 60 pieces, 60 × 15 strips and 15 × 15 squares,
 //          pitch 0.75. The joints drawn on the plan put the centre of a 60 × 60 piece
 //          on the origin (centre of the hallway, on the line of the front door).
+//  mandola  wood-look porcelain of wutuobangart (28/12/2026), a 16-ray star with its own
+//          border drawn on each piece. 80 × 80 cm is an estimate from the person in the
+//          video. A piece is centred on the origin of rev05; there is no separate band.
+const diagonal=[Math.SQRT1_2,Math.SQRT1_2,Math.SQRT1_2,-Math.SQRT1_2],square=[1,0,0,1];
 export const FLOORS={
-  actual:{bilbao:0,origin:[14.086,-.218],grid:[1.20,band,.098]},
-  modulo90:{bilbao:0,origin:[14.086,-.218],grid:[.90,band,.098]},
-  bilbao:{bilbao:1,origin:[14.2346,-.2209],grid:[.75,.2,.6],map:'./assets/textures/bilbao.webp?v=fa6288e27a'}
+  actual:{tipo:0,axes:diagonal,origin:[14.086,-.218],grid:[1.20,band,.098]},
+  modulo90:{tipo:0,axes:diagonal,origin:[14.086,-.218],grid:[.90,band,.098]},
+  bilbao:{tipo:1,axes:diagonal,origin:[14.2346,-.2209],grid:[.75,.2,.6],map:'./assets/textures/bilbao.webp?v=fa6288e27a'},
+  mandola:{tipo:2,axes:square,origin:[14.2346,-.2209],grid:[.80,0,.5],map:'./assets/textures/mandola.webp?v=0780866d3d',colour:true}
 };
 // Mean sRGB of Iris Ceramica's own photographs of both tones (22/12/2026).
 const sRGB=c=>c.map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);
@@ -62,7 +68,8 @@ uniform sampler2D poreMap,stoneGrainMap;
 uniform vec3 floorPalette[9];
 uniform vec2 floorOrigin;
 uniform vec3 floorGrid;
-uniform float floorBilbao;
+uniform mat2 floorAxes;
+uniform float floorKind;   // the "tipo" of FLOORS
 // Three areas inside the pale pieces in the owner's 3016 x 194 strip.
 // The samples are measured in pixels from the top left. The different
 // x/z scales undo the foreshortening. Keep the centre of each cut clear
@@ -123,8 +130,35 @@ vec3 bilbaoFloor(vec2 p,vec2 uv,out float pore,out vec2 grainSlope){
   return body;
 }
 
+// Mandola. poreMap holds the whole piece in colour (scripts/mandola_texture.py) while this
+// floor is chosen. The drawing has the symmetry of the square, so each piece is laid in one of
+// its eight positions to break up the repetition of the grain.
+vec3 mandolaFloor(vec2 uv,out float pore,out vec2 grainSlope){
+  vec2 cell=floor(uv),q=fract(uv)-.5,dx=dFdx(uv),dy=dFdy(uv);
+  vec2 cut=fract(mat2(.617,.457,.313,.743)*cell+.137*cell.yx*cell.x);
+  vec2 flip=1.-2.*step(.5,fract(cut.yx*7.31));
+  bool turn=cut.x>.5;
+  if(turn){q=q.yx;dx=dx.yx;dy=dy.yx;}
+  q=q*flip+.5;dx*=flip;dy*=flip;
+  const vec3 luma=vec3(.2126,.7152,.0722);
+  const float texel=1./2048.,mean=.17;
+  vec3 body=textureGrad(poreMap,q,dx,dy).rgb;
+  float height=dot(body,luma);
+  // The dark grain and the joints between the strips are pressed into the tile.
+  vec2 slope=vec2(dot(textureGrad(poreMap,q+vec2(texel,0.),dx,dy).rgb,luma),
+    dot(textureGrad(poreMap,q+vec2(0.,texel),dx,dy).rgb,luma))-height;
+  slope*=flip;
+  if(turn)slope=slope.yx;
+  grainSlope=floorAxes*clamp(slope/mean,-.5,.5)*.12;
+  // Satin glaze: below zero, since the stone floors start from a matte .845.
+  pore=mix(-2.6,-.4,smoothstep(.25,.95,1.-height/mean));
+  // The warm lamps and the film curve redden and saturate the brown: take back about half.
+  return body*vec3(1.04,1.12,1.18)*(1.+.07*(cut.y-.5));
+}
+
 vec3 stoneFloor(vec2 p,vec2 uv,out float pore,out vec2 grainSlope){
-  if(floorBilbao>.5)return bilbaoFloor(p,uv,pore,grainSlope);
+  if(floorKind>1.5)return mandolaFloor(uv,pore,grainSlope);
+  if(floorKind>.5)return bilbaoFloor(p,uv,pore,grainSlope);
   vec2 cell=floor(uv),f=fract(uv);
   vec2 broad=step(vec2(porcelainBand),f);
   float face=broad.x*broad.y;

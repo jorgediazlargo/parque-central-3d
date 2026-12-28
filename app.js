@@ -1,6 +1,6 @@
 import {crearCompresor,comprimirTexturas} from './compresor.mjs?v=0f142eb19d';
 import {limePieces,layLime} from './cal.mjs?v=0b5356b71a';
-import {programsAhead} from './programas.mjs?v=3fc91eebb8';
+import {programsAhead} from './programas.mjs?v=99a07d73bd';
 import {soportal,footShadow} from './soportal.mjs?v=f44fdd064a';
 import {lavadero} from './lavadero.mjs?v=65130d6e7b';
 import {potFootprint} from './olivo.mjs?v=3acefffeba';
@@ -13,7 +13,7 @@ import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
 import {crearVentanas} from './ventanas.mjs?v=2c0d7b11db';
 import {vida,portOpenings} from './vida.mjs?v=d3eab84bd1';
 import {attach,field,wireLamp} from './circuitos.mjs?v=f232b6bdee';
-import {porcelainGLSL,floorGLSL,measureFloorPalette,FLOORS} from './pavimento.mjs?v=905d68a7ca';
+import {porcelainGLSL,floorGLSL,measureFloorPalette,FLOORS} from './pavimento.mjs?v=e314eaa14b';
 import {createReflections} from './reflejos.mjs?v=14f7872837';
 import {profile} from './materiales.mjs?v=71ad5edd43';
 let refreshPlanes;
@@ -22,7 +22,7 @@ import {preparePicking} from './picking.mjs?v=52f02c971b';
 import {joinery} from './rooms/remates.mjs?v=895fe2b8c9';
 import {mejorarHoja,mejorarFachada} from './herrajes.mjs?v=57b6f7181d';
 import {detallesTextiles} from './detalles-textiles.mjs?v=1049c5a905';
-import {detallesObjetos} from './detalles-objetos.mjs?v=770a928c60';
+import {detallesObjetos} from './detalles-objetos.mjs?v=c1955c12e2';
 import {seasons,bearing,valenciaNow} from './soleamiento.mjs?v=1f02e64c4b';
 import {entorno} from './entorno.mjs?v=5847685a41';
 import {initSolar} from './panel-sol.mjs?v=852b6e9e27';
@@ -31,15 +31,15 @@ import {previewYaw,menu,startIndex,inspectionViews,views as visitViews} from './
 import {solar, atmosphere, skySunDirection, sunCamera, sunShadow, prepareCasters} from './sol.mjs?v=a8dae8e84e';
 import * as THREE from './assets/three.module.js';
 import {Reflector} from './assets/Reflector.js';
-import {sunGates,ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=7750a79174';
+import {sunGates,ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=3f26e794f3';
 import {Post} from './post.mjs?v=78917e051f';
 import {artwork,curtainMaterial} from './salon.mjs?v=b7250cae86';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=dc1a840946';
+import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=099dd41fa5';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=38a84f72f7';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=b890fc39fc';
 import {WorldPhysics,doorSegments,footprint,overlaps,inside} from './physics.mjs?v=c8307dd0a4';
-import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=477e42d327';
+import {applyRooms,preloadRooms,cloneMaterial,ROOM_IDS} from './rooms.mjs?v=95804917fb';
 import {loadImageTexture,imagesReady,olvidaImagenes} from './images.mjs?v=17817cf51a';
 import {AdaptiveQuality,ComputerQuality,gpuName,qualityLevels} from './quality.mjs?v=17e2ba8a83';
 import {mirrorSight,WALL_NAMES} from './visibility.mjs?v=679d6be4a6';
@@ -69,7 +69,7 @@ let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
 // Las preferencias solo afectan a la visita y la iluminación.
 // Respect reduced motion for head bob. The audio control also covers the exterior and shutter motors.
-const variants=crearVariantes(await fetch('./datos/variantes.json?v=c9ce91e5eb').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
+const variants=crearVariantes(await fetch('./datos/variantes.json?v=3ba4d2b4b3').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
 const settings=variants.ajustes;
 settings.reduceOnMove=false;settings.fullResolution=false;
 try{
@@ -125,23 +125,24 @@ const porcelainMap={value:null},poreMap={value:null},stoneGrainMap={value:null};
 const floorPalette={value:new Float32Array(27)};
 // Menu group «suelo»: the current floor or the one Destudio proposes in H01 rev05. The
 // second one borrows poreMap's texture unit, so its map loads only when it is chosen.
-const floorOrigin={value:new THREE.Vector2(...FLOORS.actual.origin)},floorGrid={value:new THREE.Vector3(...FLOORS.actual.grid)},floorBilbao={value:0};
+const floorOrigin={value:new THREE.Vector2(...FLOORS.actual.origin)},floorGrid={value:new THREE.Vector3(...FLOORS.actual.grid)},floorAxes={value:new Float32Array(FLOORS.actual.axes)},floorKind={value:0};
 const floorMaps={};
 async function setFloor(id){
   const floor=FLOORS[id]??FLOORS.actual;
   if(floor.map&&!floorMaps[id]){
     try{
       const t=await loadImageTexture(floor.map);
+      if(floor.colour)t.colorSpace=THREE.SRGBColorSpace;
       t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());floorMaps[id]=t;
-    }catch(e){console.warn('[suelo]',e);variants.fijar('suelo','actual');notice('No se ha podido cargar el suelo propuesto');return;}
+    }catch(e){console.warn('[suelo]',e);variants.fijar('suelo','actual');notice('No se ha podido cargar ese suelo');return;}
     if(settings.suelo!==id)return;   // changed again while it loaded
   }
   poreMap.value=floorMaps[id]??floorMaps.actual;
-  floorOrigin.value.fromArray(floor.origin);floorGrid.value.fromArray(floor.grid);floorBilbao.value=floor.bilbao;
+  floorOrigin.value.fromArray(floor.origin);floorGrid.value.fromArray(floor.grid);floorAxes.value.set(floor.axes);floorKind.value=floor.tipo;
 }
 // Champagne inserts follow the oak / porcelain line of the chosen plan.
 function floorTransitions(){
-  scene?.traverse(o=>{if(o.userData.suelo)o.visible=o.userData.suelo===(floorBilbao.value?'bilbao':'actual');});
+  scene?.traverse(o=>{if(o.userData.suelo)o.visible=o.userData.suelo===(floorKind.value===FLOORS.bilbao.tipo?'bilbao':'actual');});
 }
 const recibidorCal={value:0},crosscutNormal={value:null},plasterMap={value:null},plasterNormal={value:null},limeMask={value:null},limeBox={value:new THREE.Vector4(0,0,1,1)};
 const PLASTER_TILE=1.28;  // metres per scan of the lime finish
@@ -310,7 +311,7 @@ function material(color,kind,roughness=.7){
         // H01 pavements: oak planks (no herringbone) in bedrooms, the play room, their
         // hall and the closet beside the kitchen. Keep the existing 1.20 m
         // module at 45° here. H01 lists 90 cm, the supply estimate lists 120 cm.
-        Object.assign(shader.uniforms,{floorPalette,floorOrigin,floorGrid,floorBilbao});
+        Object.assign(shader.uniforms,{floorPalette,floorOrigin,floorGrid,floorAxes,floorKind});
         shader.uniforms.poreMap=poreMap;
         shader.uniforms.stoneGrainMap=stoneGrainMap;
         shader.fragmentShader=floorGLSL+'float floorRect(vec2 p,vec4 r){return step(r.x,p.x)*step(p.x,r.z)*step(r.y,p.y)*step(p.y,r.w);}\n'+shader.fragmentShader;
@@ -320,13 +321,13 @@ function material(color,kind,roughness=.7){
             +floorRect(floorAt,vec4(15.008,-5.0,16.774,-3.664))+floorRect(floorAt,vec4(5.084,-3.674,7.295,1.0))
             +floorRect(floorAt,vec4(4.783,-2.791,5.113,1.0)),0.0,1.0));
           // H01 rev05 lays the porcelain in the bedrooms' hall too, up to both door lines.
-          porcelainMask=max(porcelainMask,floorBilbao*floorRect(floorAt,vec4(15.002,-5.650,16.774,-3.664)));
+          porcelainMask=max(porcelainMask,float(floorKind==1.)*floorRect(floorAt,vec4(15.002,-5.650,16.774,-3.664)));
           // Long pale planks of natural oak, warm honey as in the renders.
           float oakValue=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
           vec3 oakFloor=mix(vec3(oakValue),diffuseColor.rgb,.9)*vec3(1.14,1.0,.83)*1.30;
-          // Same setting-out point and diagonal as in the original H01 floor.
+          // Setting-out point and direction of the chosen floor (FLOORS in pavimento.mjs).
           vec2 porcelainAt=floorAt-floorOrigin;
-          vec2 porcelainUv=vec2(porcelainAt.x+porcelainAt.y,porcelainAt.x-porcelainAt.y)*(.70710678/floorGrid.x)+floorGrid.z;
+          vec2 porcelainUv=floorAxes*porcelainAt/floorGrid.x+floorGrid.z;
           float floorPore;vec2 grainSlope;
           vec3 porcelainFloor=stoneFloor(floorAt,porcelainUv,floorPore,grainSlope)*.96;
           // Vestidor en piedra y vitrinas (vitrinas.mjs): the vestidor interior
@@ -341,7 +342,7 @@ function material(color,kind,roughness=.7){
           vec2 halfPixel=max(.5*floorGrid.x*fwidth(porcelainUv),vec2(.00003));
           vec2 line=clamp((min(signedD+halfPixel,vec2(.001))-max(signedD-halfPixel,vec2(-.001)))/(2.*halfPixel),0.,1.);
           float porcelainJoint=1.-(1.-line.x)*(1.-line.y);
-          porcelainFloor=mix(porcelainFloor,vec3(.39,.335,.28),porcelainJoint);
+          porcelainFloor=mix(porcelainFloor,floorKind>1.5?vec3(.085,.062,.050):vec3(.39,.335,.28),porcelainJoint);
           // The planks run north to south. Use a slow streak across each
           // strip rather than stamping disconnected noise on individual triangles.
           float rayOak=sin(28.*floorAt.x+.72*sin(2.4*floorAt.y));
@@ -358,7 +359,7 @@ function material(color,kind,roughness=.7){
             vec2 rimWidth=vec2(.0012)+2.*halfPixel;
             vec2 t=clamp((abs(signedD)-.001+halfPixel)/rimWidth,0.,1.);
             vec2 slope=sign(signedD)*6.*t*(1.-t)*(.00032/rimWidth)*(1.-line.yx);
-            vec2 tilt=.70710678*vec2(slope.x+slope.y,slope.x-slope.y)+grainSlope*(1.-porcelainJoint);
+            vec2 tilt=floorAxes*slope+grainSlope*(1.-porcelainJoint);
             normal=normalize(normal-porcelainMask*(viewMatrix*vec4(tilt.x,0.,tilt.y,0.)).xyz);
           }`);
       }
@@ -1430,7 +1431,7 @@ async function load(){performance.mark('casa:inicio');
     startRenderer();
     // On loopback, start decoding in parallel with the model and geometry.
     const savedStart=savedReflections();
-    const solarStart=import('./tiempo-real.mjs?v=d069df4b35').then(m=>{
+    const solarStart=import('./tiempo-real.mjs?v=1c955a08f2').then(m=>{
       liveModule=m;
       if(editing||new URLSearchParams(location.search).has('avatar'))return null;
       return m.preloadField(profile,mobile);
@@ -1609,7 +1610,7 @@ async function load(){performance.mark('casa:inicio');
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }
 }
-if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=2a90e7fabd').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
+if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=7dde66d428').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
 load();
 
 function framePreview(){

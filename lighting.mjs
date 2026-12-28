@@ -347,6 +347,30 @@ const IBL_RADIANCE=`
     #endif
   }`;
 
+// The satin floor (Mandola) shows the edge between the captures of two rooms, which the matte
+// floors hide: every room fades in over the 45 cm outside its box, in the reflection and in the
+// irradiance that its occlusion is measured against. Only in the floor's program.
+const blendRooms=(name,args,call)=>`
+  vec3 ${name}( ${args} ) {
+    if(floorKind<1.5)return ${call};
+    vec3 q=lpWorld+vec3(0.,.12,0.);vec4 sum=vec4(0.);
+    vec4 tile=tileRect;vec3 a=reflBoxMin,b=reflBoxMax,c=reflBoxCenter;
+    for(int i=0;i<${MAX_ROOMS};i++){
+      if(i>=reflCount)break;
+      float share=1.-smoothstep(0.,.45,length(max(max(reflMin[i]-q,q-reflMax[i]),vec3(0.))));
+      if(share<=0.)continue;
+      tileRect=reflArea[i];reflBoxMin=reflMin[i];reflBoxMax=reflMax[i];reflBoxCenter=reflCenter[i];
+      sum+=share*vec4(${call},1.);
+    }
+    tileRect=tile;reflBoxMin=a;reflBoxMax=b;reflBoxCenter=c;
+    return sum.a>0.?sum.rgb/sum.a:${call};
+  }
+`;
+const floorRooms=pars=>pars
+  .replace('vec3 getIBLIrradiance(','vec3 roomIrradiance(').replace('vec3 getIBLRadiance(','vec3 roomRadiance(')
+  .replace(/(vec3 roomRadiance\()/,blendRooms('getIBLIrradiance','const in vec3 normal','roomIrradiance(normal)')+'$1')
+  .replace(/(\t#ifdef USE_ANISOTROPY)/,blendRooms('getIBLRadiance','const in vec3 viewDir, const in vec3 normal, const in float roughness','roomRadiance(viewDir,normal,roughness)')+'$1');
+
 // three's CubeUV lookup, the same numbers with a third of the code. The face is found once for both
 // levels, and the fully rough one is a single level. Every material carries it several times over:
 // it was a third of what the computer had to compile before the first picture.
@@ -393,8 +417,9 @@ export function patchLighting(shader,uniforms,mode,{strength=1,translucency=0,gl
   let fs=shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+alloyShader);
   // CubeUV atlas: one tile per room, side by side.
   fs=fs.replace('#include <cube_uv_reflection_fragment>',cubeAtlas);
-  fs=fs.replace('#include <envmap_physical_pars_fragment>',THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/vec3 getIBLRadiance\([\s\S]*?\n\t}\n/,IBL_RADIANCE+'\n')
-    .replace('textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 )','cubeIrradiance(envMap,envMapRotation*worldNormal)'));
+  const environment=THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/vec3 getIBLRadiance\([\s\S]*?\n\t}\n/,IBL_RADIANCE+'\n')
+    .replace('textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 )','cubeIrradiance(envMap,envMapRotation*worldNormal)');
+  fs=fs.replace('#include <envmap_physical_pars_fragment>',fs.includes('uniform float floorKind')?floorRooms(environment):environment);
   fs=fs.replace('#include <common>','#include <common>\n'+LIGHTING_PARS+'\nuniform float probeStrength;\n'+(liveHooks.on?liveHooks.pars:''));
   fs=fs.replace('#include <lights_fragment_begin>',`
     vec3 lpNormalW=normalize(inverseTransformDirection(nonPerturbedNormal,viewMatrix));

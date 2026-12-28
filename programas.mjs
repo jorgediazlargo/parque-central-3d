@@ -117,7 +117,7 @@ export class ProgramsAhead{
 // size: that of the reflections, part of every text. A computer with another one compiles as usual.
 export async function programsAhead(renderer,size){
   try{
-    const r=await fetch('./assets/programas.json?v=8dc9c06235');if(!r.ok)return null;
+    const r=await fetch('./assets/programas.json?v=017494f297');if(!r.ok)return null;
     const data=await r.json();return data.size===size?new ProgramsAhead(renderer,data):null;
   }catch{return null;}
 }
