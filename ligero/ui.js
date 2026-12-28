@@ -3,7 +3,7 @@ import {menu,views} from '../visita.mjs';
 import {WorldPhysics,doorSegments,footprint} from '../physics.mjs';
 const $=id=>document.getElementById(id),movil=matchMedia('(pointer:coarse)').matches,hora=m=>String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const fallo=t=>{$('error').textContent=t;$('error').hidden=false;$('enter').textContent='No se ha podido cargar';};
-const total=+localStorage.getItem('piel-bytes')||7e7;let leido=0,visto=0;
+const total=+localStorage.getItem('piel-bytes')||3.2e7;let leido=0,visto=0;
 const avanza=n=>{leido+=n;if(!document.body.classList.contains('loading'))return;const p=Math.min(97,leido/total*100)|0;if(p<=visto)return;visto=p;$('loadbar').firstElementChild.style.transform=`scaleX(${p/100})`;$('loadbar').setAttribute('aria-valuenow',p);$('enter').textContent=`Cargando vivienda… ${p} %`;};
 globalThis.__baja=avanza;
 let V,P;try{[P]=await Promise.all([fetch('datos/planta.json').then(r=>r.json()),import('./visor.js')]);V=globalThis.__v;}catch(e){console.error(e);fallo('Este navegador no puede abrir la versión ligera. Prueba la versión completa.');throw e;}
