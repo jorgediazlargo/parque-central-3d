@@ -13,7 +13,7 @@ import {finishOptions,finishes} from './acabados.mjs?v=42b27ab1ee';
 import {crearVentanas} from './ventanas.mjs?v=2c0d7b11db';
 import {vida,portOpenings} from './vida.mjs?v=d3eab84bd1';
 import {attach,field,wireLamp} from './circuitos.mjs?v=f232b6bdee';
-import {porcelainGLSL,floorGLSL,measureFloorPalette,FLOORS} from './pavimento.mjs?v=78a18fce88';
+import {porcelainGLSL,floorGLSL,measureFloorPalette,FLOORS} from './pavimento.mjs?v=905d68a7ca';
 import {createReflections} from './reflejos.mjs?v=14f7872837';
 import {profile} from './materiales.mjs?v=71ad5edd43';
 let refreshPlanes;
@@ -69,7 +69,7 @@ let eye=1.69;
 const raycaster=new THREE.Raycaster();raycaster.far=2.25;
 // Las preferencias solo afectan a la visita y la iluminación.
 // Respect reduced motion for head bob. The audio control also covers the exterior and shutter motors.
-const variants=crearVariantes(await fetch('./datos/variantes.json?v=d49a54c709').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
+const variants=crearVariantes(await fetch('./datos/variantes.json?v=c9ce91e5eb').then(r=>r.json()),{base:{sound:true,bob:!matchMedia('(prefers-reduced-motion:reduce)').matches}});
 const settings=variants.ajustes;
 settings.reduceOnMove=false;settings.fullResolution=false;
 try{
@@ -1609,7 +1609,7 @@ async function load(){performance.mark('casa:inicio');
     $('enter').textContent='Recargar';$('enter').disabled=false;$('enter').onclick=()=>location.reload();
   }
 }
-if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=5c76da0a60').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
+if(/[?&](editar|edicion)(=|&|$)/.test(location.search))import('./motor/editor.mjs?v=2a90e7fabd').then(m=>m.iniciar({canvas,mats,estado:()=>({scene,camera,renderer,ready,playing})})).catch(e=>console.error('[editor]',e));
 load();
 
 function framePreview(){

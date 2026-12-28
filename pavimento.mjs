@@ -2,15 +2,18 @@
 // once at load time. Skip the grout and the cuts at the edges. This leaves
 // a WebGL sampler free on 16-unit devices.
 const band=.196;
-// The two floors of the menu (group «suelo»). `origin` is the setting-out point of
+// The floors of the menu (group «suelo»). `origin` is the setting-out point of
 // each H01 in viewer metres; `grid` is [pitch in metres, band / pitch, phase at the
 // origin]. Joints fall at 0 and at the band edge of each axis, turned 45°.
 //  actual  1.20 m module, as published since 24/9/2026.
+//  modulo90  the same floor with a 0.90 m module (28/12/2026), only to compare the band:
+//          band and pale piece shrink with it (17.6 and 72.4 cm instead of 23.5 and 96.5).
 //  bilbao  H01 rev05 (22/12/2026): 60 × 60 pieces, 60 × 15 strips and 15 × 15 squares,
 //          pitch 0.75. The joints drawn on the plan put the centre of a 60 × 60 piece
 //          on the origin (centre of the hallway, on the line of the front door).
 export const FLOORS={
   actual:{bilbao:0,origin:[14.086,-.218],grid:[1.20,band,.098]},
+  modulo90:{bilbao:0,origin:[14.086,-.218],grid:[.90,band,.098]},
   bilbao:{bilbao:1,origin:[14.2346,-.2209],grid:[.75,.2,.6],map:'./assets/textures/bilbao.webp?v=fa6288e27a'}
 };
 // Mean sRGB of Iris Ceramica's own photographs of both tones (22/12/2026).
