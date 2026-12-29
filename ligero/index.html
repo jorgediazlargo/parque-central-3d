@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#211c17"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Parque Central · Recorrido</title><meta name="description" content="Recorrido de la vivienda en primera persona."><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="../solar.css">
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#211c17"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Parque Central · Recorrido</title><meta name="description" content="Recorrido de la vivienda en primera persona."><link rel="manifest" href="../manifest.webmanifest"><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="../solar.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cpath d='M2 45V21a18 18 0 0 1 36 0v24H2ZM8 45V21a12 12 0 0 1 24 0v24M14 45V21a6 6 0 0 1 12 0v24M20 45V20' fill='none' stroke='%23ae8051' stroke-width='3'/%3E%3C/svg%3E">
 <style>.loading #menu{background-image:linear-gradient(#22181466,#1c130acf),url('../assets/inicio.webp')}/* no frosted glass: for a button that blurs what is behind it Chrome keeps the whole window three times over */*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}nav button,.tour button,header button{background:#32291fa6}#interaction,#notice,#touchDoor{background:#221c16d9}canvas{display:block}canvas#c{position:fixed;inset:0;width:100vw;height:100dvh;touch-action:none}#m{display:none}#velo{position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:4}body:not(.loading) #menu{background:none}body.loading #velo,body:has(#menu[hidden]) #velo{display:none}.identity,.bar nav,.hero,.tour,#room,#notice,#interaction,#pause{will-change:transform}.fijo{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.fijo:not(:hover,#estudioSol,dialog){background-image:var(--foto);background-size:100% 100%}#estudioSol .lampRow{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);min-height:48px}#allLamps{color:var(--gold);border:1px solid #ffda9d66;padding:0 14px;border-radius:22px;min-height:34px}</style>
-<script>/* the pictures are packed for chips that read ASTC (Apple, phones) and turned into BC7 for the rest; a computer with neither goes to the full version */if(new URLSearchParams(location.search).get('astc')!=='0'){const g=document.createElement('canvas').getContext('webgl2');if(!g||!g.getExtension('WEBGL_compressed_texture_astc')&&!g.getExtension('EXT_texture_compression_bptc'))location.replace('../');else g.getExtension('WEBGL_lose_context')?.loseContext();}</script>
+<script>/* the pictures are packed for chips that read ASTC (Apple, phones) and turned into BC7 for the rest; a computer with neither is told so (ui.js) */if(new URLSearchParams(location.search).get('astc')!=='0'){const g=document.createElement('canvas').getContext('webgl2');if(!g||!g.getExtension('WEBGL_compressed_texture_astc')&&!g.getExtension('EXT_texture_compression_bptc'))document.documentElement.dataset.sin='1';else g.getExtension('WEBGL_lose_context')?.loseContext();}</script>
 </head>
 <body class="loading">
 <canvas id="c" aria-label="Recorrido tridimensional de la vivienda"></canvas><canvas id="velo" aria-hidden="true"></canvas><div id="m"></div>
@@ -102,7 +102,7 @@
   </div>
  </aside>
  <dialog id="guide"><h2>Controles</h2><div class="keys">
-    <p>Caminar <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></p><p>Mirar alrededor <kbd>Ratón</kbd></p><p>Puertas y luces <span><kbd>E</kbd> o <kbd>Clic</kbd></span></p><p>Caminar deprisa <kbd>Mayús</kbd></p><p>Luces interiores <kbd>L</kbd></p><p>Pantalla completa <kbd>F</kbd></p><p>Pausar <kbd>Esc</kbd></p></div>
+    <p>Caminar <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></p><p>Mirar alrededor <kbd>Ratón</kbd></p><p>Puertas y luces <span><kbd>E</kbd> o <kbd>Clic</kbd></span></p><p>Caminar deprisa <kbd>Mayús</kbd></p><p>Luces interiores <kbd>L</kbd></p><p>Pantalla de cine <kbd>P</kbd></p><p>Pantalla completa <kbd>F</kbd></p><p>Pausar <kbd>Esc</kbd></p></div>
    <p class="note">En pantalla táctil, camina con la palanca, arrastra para mirar y toca las puertas y las teclas de luz.</p></dialog>
  <dialog id="map"><h2>Plano de la vivienda</h2><p class="note">145,48 m² interiores · 17,09 m² de terraza</p><div id="drawing"></div><div id="stops"></div></dialog>
  <dialog id="options"><h2>Ajustes</h2>
@@ -114,10 +114,10 @@
    <button id="original">Recuperar acabados originales</button>
  </details>
   <div class="settings"><label>Suelo <select id="suelo"><option value="actual">Actual · módulo de 120 cm</option><option value="modulo90">Actual · módulo de 90 cm</option><option value="bilbao">Propuesta · 60 × 60 con franja de 15</option><option value="mandola">Mandola · roble café de 80 × 80</option></select></label><label><input id="fullscreen" type="checkbox"> Pantalla completa <kbd>F</kbd></label><label>Altura de vista <select id="eye"><option value="1.69">Adulto · 1,80 m</option><option value="1.2">1,20 m</option><option value="0.95">95 cm</option></select></label></div>
-  <p class="note">Esta es la versión ligera. Los grifos se abren solo en la versión completa, que usa mucha más memoria.</p>
-  <p class="note"><a href="../" id="completa" style="color:#ffda9d">Abrir la versión completa</a></p>
+  <label class="volume"><input type="checkbox" id="ambience" checked> Sonidos de la casa y el exterior</label>
+  <p class="note"><a href="../completa.html" id="completa" style="color:#ffda9d">Abrir la versión anterior</a>, la única con agua en grifos y duchas.</p>
   <p class="meta">Terreno del parque · Ortofoto PNOA MA © IGN · CC BY 4.0</p></dialog>
 </section>
 <div id="touch" hidden><div id="joystick" aria-label="Control de movimiento"><i></i></div><button id="touchDoor">Abrir / cerrar</button></div>
-<script type="module" src="./ui.js"></script>
+<script type="module" src="./ui.js?v=98f4e68312"></script>
 </body></html>

@@ -1,5 +1,5 @@
 // The light viewer: draws the cooked flat with WebGL2 alone. The light is already painted (piel).
-const D=new URL('datos/',location.href).href,Q=new URLSearchParams(location.search),$=id=>document.getElementById(id);
+const D=new URL('datos/',import.meta.url).href,Q=new URLSearchParams(location.search),$=id=>document.getElementById(id);
 const canvas=$('c'),gl=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,powerPreference:'high-performance',preserveDrawingBuffer:Q.has('foto')});
 gl.getExtension('EXT_color_buffer_float');gl.getExtension('EXT_texture_compression_bptc');gl.getExtension('EXT_texture_compression_rgtc');gl.getExtension('OES_texture_float_linear');const aniso=gl.getExtension('EXT_texture_filter_anisotropic');gl.getExtension('KHR_parallel_shader_compile');
 const T2=gl.TEXTURE_2D,T3=gl.TEXTURE_3D,json=n=>fetch(D+n).then(r=>r.json()),bin=n=>{const z=GZ&&C.gz?.[n];return fetch(D+n+(z?'.gz':'')).then(r=>{if(!r.ok)throw Error(n);V.baja?.(+r.headers.get('content-length')||0);return z?new Response(suelto(r,n)).arrayBuffer():r.arrayBuffer();});};
