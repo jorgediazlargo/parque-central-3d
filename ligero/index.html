@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#211c17"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Parque Central · Recorrido</title><meta name="description" content="Recorrido de la vivienda en primera persona."><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="../solar.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cpath d='M2 45V21a18 18 0 0 1 36 0v24H2ZM8 45V21a12 12 0 0 1 24 0v24M14 45V21a6 6 0 0 1 12 0v24M20 45V20' fill='none' stroke='%23ae8051' stroke-width='3'/%3E%3C/svg%3E">
-<style>.loading #menu{background-image:linear-gradient(#22181466,#1c130acf),url('../assets/inicio.webp')}canvas{display:block}canvas#c{position:fixed;inset:0;width:100vw;height:100dvh;touch-action:none}#m{display:none}#velo{position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:4}body:not(.loading) #menu{background:none}body.loading #velo,body:has(#menu[hidden]) #velo{display:none}.identity,.bar nav,.hero,.tour,#room,#notice,#interaction,#pause{will-change:transform}.fijo{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.fijo:not(:hover,#estudioSol,dialog){background-image:var(--foto);background-size:100% 100%}#estudioSol .hours{padding-top:4px}#estudioSol .lampRow{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);min-height:48px}#allLamps{color:var(--gold);border:1px solid #ffda9d66;padding:0 14px;border-radius:22px;min-height:34px}</style>
-<script>/* the pictures are packed for chips that read ASTC (Apple, phones): any other computer goes to the full version */if(new URLSearchParams(location.search).get('astc')!=='0'){const g=document.createElement('canvas').getContext('webgl2');if(!g||!g.getExtension('WEBGL_compressed_texture_astc'))location.replace('../');else g.getExtension('WEBGL_lose_context')?.loseContext();}</script>
+<style>.loading #menu{background-image:linear-gradient(#22181466,#1c130acf),url('../assets/inicio.webp')}/* no frosted glass: for a button that blurs what is behind it Chrome keeps the whole window three times over */*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}nav button,.tour button,header button{background:#32291fa6}#interaction,#notice,#touchDoor{background:#221c16d9}canvas{display:block}canvas#c{position:fixed;inset:0;width:100vw;height:100dvh;touch-action:none}#m{display:none}#velo{position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:4}body:not(.loading) #menu{background:none}body.loading #velo,body:has(#menu[hidden]) #velo{display:none}.identity,.bar nav,.hero,.tour,#room,#notice,#interaction,#pause{will-change:transform}.fijo{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.fijo:not(:hover,#estudioSol,dialog){background-image:var(--foto);background-size:100% 100%}#estudioSol .lampRow{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);min-height:48px}#allLamps{color:var(--gold);border:1px solid #ffda9d66;padding:0 14px;border-radius:22px;min-height:34px}</style>
+<script>/* the pictures are packed for chips that read ASTC (Apple, phones) and turned into BC7 for the rest; a computer with neither goes to the full version */if(new URLSearchParams(location.search).get('astc')!=='0'){const g=document.createElement('canvas').getContext('webgl2');if(!g||!g.getExtension('WEBGL_compressed_texture_astc')&&!g.getExtension('EXT_texture_compression_bptc'))location.replace('../');else g.getExtension('WEBGL_lose_context')?.loseContext();}</script>
 </head>
 <body class="loading">
 <canvas id="c" aria-label="Recorrido tridimensional de la vivienda"></canvas><canvas id="velo" aria-hidden="true"></canvas><div id="m"></div>
@@ -10,12 +10,13 @@
 <div id="room" aria-live="polite">Recibidor</div>
 <div id="crosshair" hidden></div>
 <button id="interaction" hidden><kbd>E</kbd> <span>Abrir puerta</span></button>
+<div id="dimmer" hidden><button id="lessLight" aria-label="Bajar intensidad">−</button><span aria-live="polite">Intensidad</span><button id="moreLight" aria-label="Subir intensidad">+</button></div>
 <div id="notice" role="status"></div>
 <section id="menu" aria-label="Controles del recorrido">
  <div class="bar">
   <div class="identity"><svg viewBox="0 0 40 48" class="mark" aria-hidden="true"><path d="M2 45V21a18 18 0 0 1 36 0v24H2ZM8 45V21a12 12 0 0 1 24 0v24M14 45V21a6 6 0 0 1 12 0v24M20 45V20"/></svg><div>VALENCIA<span></span>PLANTA 13</div></div>
   <nav aria-label="Vista y ajustes">
-   <button id="light" aria-controls="estudioSol" aria-expanded="false" aria-label="Hora y luces" title="Hora y luces" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg><span>Hora y luces</span><svg aria-hidden="true" class="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+   <button id="light" aria-controls="estudioSol" aria-expanded="false" aria-label="Luz, hora y estación" title="Luz, hora y estación" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg><span>Luz estacional</span><svg aria-hidden="true" class="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
    <button id="closeups" aria-label="De cerca" aria-pressed="false" title="Ver de cerca" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3.5"/></svg><span>De cerca</span></button>
    <button data-show="map" aria-label="Plano de la vivienda" title="Plano de la vivienda" disabled><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 12h5m5 0h8M13 3v9m-4 5v4"/></svg></button>
    <button data-show="options" aria-label="Ajustes" title="Ajustes" disabled><svg viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
@@ -36,20 +37,84 @@
    <button disabled id="next" aria-label="Vista siguiente"><svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg></button>
  </div>
  <aside id="estudioSol" hidden aria-labelledby="solarTitle">
-  <div class="solarHead"><h2 id="solarTitle">Hora y luces</h2><button id="seasonNow" title="Usar la hora actual de Valencia"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Ahora</button><button id="seasonClose" aria-label="Cerrar hora y luces"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-  <div class="sunRead hours"><button id="sunrise">Amanecer <b></b></button><div><strong id="seasonClock"></strong><small>Hora de Valencia</small></div><button id="sunset">Ocaso <b></b></button></div>
-  <div class="timeControls"><div class="solarScale"><div id="seasonBar"></div><input id="seasonTime" type="range" min="0" max="1439" step="1" aria-label="Hora local de Valencia"><div aria-hidden="true" class="scaleMarks"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div></div></div>
-  <div class="solarReport"></div>
-  <div class="lampRow"><span>Luces de la casa</span><button id="allLamps">Apagar todas</button></div>
+  <div class="solarHead">
+   <h2 id="solarTitle">Luz estacional</h2>
+   <button id="seasonNow" title="Usar la fecha y la hora actuales de Valencia"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Ahora</button>
+   <button id="seasonClose" aria-label="Cerrar luz estacional"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="seasons" role="group" aria-label="Fechas de referencia"><button data-season="primavera">Primavera</button><button data-season="verano">Verano</button><button data-season="otono">Otoño</button><button data-season="invierno">Invierno</button></div>
+  <div class="solarDate">
+   <button id="prevDay" aria-label="Día anterior"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+   <button id="calendarToggle" aria-expanded="false" aria-controls="solarCalendar">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+    <span id="dateText" aria-live="polite"></span><svg class="down" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+   </button>
+   <button id="nextDay" aria-label="Día siguiente"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+  </div>
+  <section id="solarCalendar" aria-label="Calendario solar" hidden>
+   <div class="monthNav">
+    <button id="prevMonth" aria-label="Mes anterior"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+    <select id="solarMonth" aria-label="Mes"></select><span id="solarYear"></span>
+    <button id="nextMonth" aria-label="Mes siguiente"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+   </div>
+   <div class="weekdays" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+   <div id="solarDays" role="group" aria-label="Elegir día"></div>
+   <small id="monthSummary" role="status"></small>
+   <label>Fecha exacta <input type="date" id="seasonDate" min="2000-01-01" max="2099-12-31"></label>
+   <small><a href="../sol-2026.csv" download>Descargar calendario 2026 · CSV</a><br>Configuración inicial, N 11,3° E y ático retranqueado.</small>
+  </section>
+  <div id="solarDay">
+   <div class="sunRead">
+    <button id="sunrise"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18h20M6 21h12M6 18a6 6 0 0 1 12 0M12 9V2m-3 3 3-3 3 3M3 9l2 2m14 0 2-2"/></svg>Amanecer <b></b></button>
+    <div><strong id="seasonClock"></strong><small>Hora de Valencia</small></div>
+    <button id="sunset"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18h20M6 21h12M6 18a6 6 0 0 1 12 0M12 2v7m-3-3 3 3 3-3M3 9l2 2m14 0 2-2"/></svg>Ocaso <b></b></button>
+   </div>
+   <div class="timeControls">
+    <button id="minuteBack" aria-label="Retroceder un minuto" title="Un minuto menos">−</button>
+    <div class="solarScale">
+    <div id="seasonBar" title="Sol potencial en el suelo del salón"></div>
+    <input id="seasonTime" type="range" min="0" max="1439" step="1" aria-label="Hora local de Valencia">
+    <div aria-hidden="true" class="scaleMarks"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>
+   </div>
+    <button id="minuteForward" aria-label="Avanzar un minuto" title="Un minuto más">+</button>
+   </div>
+   <div class="solarReport"><span id="seasonStatus" role="status"></span> <button id="nightLamps" hidden>Encender luces</button></div>
+   <div class="lampRow"><span>Luces de la casa</span><button id="allLamps">Apagar todas</button><input id="lamps" type="checkbox" checked hidden></div>
   <small>Cada luz se enciende también desde su tecla en la pared: apunta a ella y pulsa E, o tócala.</small>
+  <details id="sunIntervals" open><summary>Sol directo por estancia</summary>
+    <div id="seasonResults"></div>
+   </details>
+  <details id="rayDetail"><summary>Ver la entrada del sol en planta</summary>
+   <div id="rayPlan"></div>
+   <small>El amarillo indica el suelo que podría recibir sol con la estancia vacía. Las líneas muestran la dirección del sol hacia los huecos.</small>
+  </details>
+  <details><summary>Geometría y límites · <span id="seasonAngle"></span></summary>
+  <small id="seasonPosition"></small>
+  <label>Orientación <input type="range" id="seasonCompass" min="0" max="30" step=".1"></label>
+  <label hidden>Ala de enfrente <select id="seasonWing">
+   <option value="attic">Ático retranqueado</option><option value="base">Solo planta 13</option>
+   <option value="high">Peto opaco alto</option><option value="off">Sin ala vecina</option>
+  </select></label>
+  <small>Sin el techo de la terraza, el cristal del salón recibiría sol en estas franjas.</small><div id="noRoof"></div>
+  <p>Contorno según las fichas 13-A y 13-B de Avantespacia. Los balcones abiertos se muestran en azul grisáceo. Techo a 2,47 m según A01. El retranqueo de 2 m y las alturas del ala J son estimaciones. Cielo despejado, sin muebles ni cortinas en el cálculo. Muestreo cada 5 min.</p>
+  <button id="seasonReset">Restablecer geometría</button>
+  </details>
+  </div>
  </aside>
  <dialog id="guide"><h2>Controles</h2><div class="keys">
     <p>Caminar <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></p><p>Mirar alrededor <kbd>Ratón</kbd></p><p>Puertas y luces <span><kbd>E</kbd> o <kbd>Clic</kbd></span></p><p>Caminar deprisa <kbd>Mayús</kbd></p><p>Luces interiores <kbd>L</kbd></p><p>Pantalla completa <kbd>F</kbd></p><p>Pausar <kbd>Esc</kbd></p></div>
    <p class="note">En pantalla táctil, camina con la palanca, arrastra para mirar y toca las puertas y las teclas de luz.</p></dialog>
  <dialog id="map"><h2>Plano de la vivienda</h2><p class="note">145,48 m² interiores · 17,09 m² de terraza</p><div id="drawing"></div><div id="stops"></div></dialog>
  <dialog id="options"><h2>Ajustes</h2>
-  <p class="note">Esta es la versión ligera. Las estaciones del año, los acabados alternativos, las ventanas, los grifos y los electrodomésticos están en la versión completa, que usa mucha más memoria.</p>
-  <div class="settings"><label><input id="fullscreen" type="checkbox"> Pantalla completa <kbd>F</kbd></label></div>
+  <div class="tuning"><label>Exposición <input id="ev" type="range" min="-1.5" max="1.5" value="0" step=".1"><output id="evText">0,0 EV</output></label></div>
+ <details id="samples"><summary>Probar acabados</summary>
+   <label>Madera<select id="sampleOak"><option>Roble natural</option><option>Roble blanqueado</option><option>Roble ahumado</option></select></label>
+   <label>Piedra<select id="sampleStone"><option>Taj Mahal</option><option>Perla satinada</option><option>Arena mate</option></select></label>
+   <label>Metales<select id="sampleMetal"><option>Según proyecto</option><option>Latón cepillado</option><option>Grafito</option></select></label>
+   <button id="original">Recuperar acabados originales</button>
+ </details>
+  <div class="settings"><label>Suelo <select id="suelo"><option value="actual">Actual · módulo de 120 cm</option><option value="modulo90">Actual · módulo de 90 cm</option><option value="bilbao">Propuesta · 60 × 60 con franja de 15</option><option value="mandola">Mandola · roble café de 80 × 80</option></select></label><label><input id="fullscreen" type="checkbox"> Pantalla completa <kbd>F</kbd></label><label>Altura de vista <select id="eye"><option value="1.69">Adulto · 1,80 m</option><option value="1.2">1,20 m</option><option value="0.95">95 cm</option></select></label></div>
+  <p class="note">Esta es la versión ligera. Los grifos se abren solo en la versión completa, que usa mucha más memoria.</p>
   <p class="note"><a href="../" id="completa" style="color:#ffda9d">Abrir la versión completa</a></p>
   <p class="meta">Terreno del parque · Ortofoto PNOA MA © IGN · CC BY 4.0</p></dialog>
 </section>
