@@ -9,7 +9,7 @@ if(document.documentElement.dataset.sin){fallo('Este navegador no puede mostrar 
 const total=+localStorage.getItem('piel-bytes')||3.2e7;let leido=0,visto=0;
 const avanza=n=>{leido+=n;if(!document.body.classList.contains('loading'))return;const p=Math.min(97,leido/total*100)|0;if(p<=visto)return;visto=p;$('loadbar').firstElementChild.style.transform=`scaleX(${p/100})`;$('loadbar').setAttribute('aria-valuenow',p);$('enter').textContent=`Cargando vivienda… ${p} %`;};
 globalThis.__baja=avanza;
-let V,P;try{[P]=await Promise.all([fetch('datos/planta.json').then(r=>r.json()),import('./visor.js?v=a1f24c9891')]);V=globalThis.__v;}catch(e){console.error(e);fallo('No se ha podido abrir la casa. Recarga la página; si sigue igual, prueba con Chrome o Safari al día.');throw e;}
+let V,P;try{[P]=await Promise.all([fetch('datos/planta.json').then(r=>r.json()),import('./visor.js?v=c583d2c509')]);V=globalThis.__v;}catch(e){console.error(e);fallo('No se ha podido abrir la casa. Recarga la página; si sigue igual, prueba con Chrome o Safari al día.');throw e;}
 localStorage.setItem('piel-bytes',leido);V.ui=true;V.quieto=true;
 const cam=V.cam;let jugando=false,arr=null,avisoT,estancia='';
 const avisa=t=>{$('notice').textContent=t;$('notice').classList.add('visible');clearTimeout(avisoT);avisoT=setTimeout(()=>$('notice').classList.remove('visible'),2200);};
@@ -18,6 +18,7 @@ const avisa=t=>{$('notice').textContent=t;$('notice').classList.add('visible');c
 const son=sonidos(V,P);try{son.on=localStorage.getItem('ligero-sonido')!=='0';}catch{}$('ambience').checked=son.on;$('ambience').onchange=()=>{son.on=$('ambience').checked;try{localStorage.setItem('ligero-sonido',son.on?'1':'0');}catch{}};
 const cuerpo=new WorldPhysics(P.colliders,P.floors),hojas=()=>P.doors.flatMap((d,i)=>d.type?doorSegments(d,V.puertas[i]?.t||0).map(([a,b])=>footprint(a,b)):[]);V.libre=(x,z)=>!cuerpo.blocked([x,z],hojas())||cuerpo.blocked([cam.pos[0],cam.pos[2]],hojas())&&!cuerpo.blocked([x,z]);
 const enseña=({x,y,z,angle,fov,shift,tilt,turn=0})=>{arr=null;[x,z]=cuerpo.nearest([x,z],hojas())||[x,z];const w=Math.min(1,Math.max(0,(1-innerWidth/innerHeight)/.52));V.mueve({pos:[x,y,z],yaw:(angle+w*turn)*Math.PI/180,pitch:(tilt||0)*Math.PI/180,fov,shift});},visita=menu({data:P,go:enseña});
+globalThis.caches?.delete('parque-central-1').catch(()=>{});   // what the full viewer kept in this browser: it is no longer published
 const Q=new URLSearchParams(location.search),h0=(()=>{const q=Q.get('hora'),m=/^(\d{1,2}):?(\d{2})?$/.exec(q||'');return m&&+m[1]<24&&+(m[2]||0)<60?+m[1]*60+ +(m[2]||0):+q||480;})();
 // ---- day and hour. The panel is the full viewer's own (seasons, calendar, where the sun comes in): it is fetched when it is opened for the first time.
 const sol={year:2026,month:6,day:21,minutes:h0,orientation:V.fecha.orientation,mode:'attic'};let pide=null,va=false,panelSol=null;
