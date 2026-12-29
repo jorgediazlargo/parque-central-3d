@@ -60,7 +60,7 @@ const indice=json('astc.json').catch(()=>({})),C=await(GZ?fetch(D+'casa.json.gz'
 const ASTC=gl.getExtension('WEBGL_compressed_texture_astc'),EA=Q.get('astc')!=='0'&&(!Q.has('bc')&&ASTC||gl.getExtension('EXT_texture_compression_bptc')||ASTC),ALM=!Q.has('foto')&&Q.get('res')!=='0'&&EA&&C.niveles;
 if(EA&&(Q.has('bc')||!ASTC)&&'texStorage2D' in gl)PASA=pasador();V.bc=!!PASA;
 // The browser's own store on disk, one for each version of the house.
-const ALMA='ligero-'+C.v,alma=ALM&&C.v&&globalThis.caches?caches.open(ALMA).then(c=>{caches.keys().then(l=>l.forEach(k=>/^ligero-/.test(k)&&k!==ALMA&&caches.delete(k)));return c;}).catch(x=>{V.vela='sin almacén: '+x;return null;}):null;
+const ALMA='ligero2-'+C.v,alma=ALM&&C.v&&globalThis.caches?caches.open(ALMA).then(c=>{caches.keys().then(l=>l.forEach(k=>/^ligero\d*-/.test(k)&&k!==ALMA&&caches.delete(k)));return c;}).catch(x=>{V.vela='sin almacén: '+x;return null;}):null;
 // What is kept of a file: unpacked, or packed as it came.
 const saca=async f=>{try{const c=await alma;return await Promise.race([c&&(async()=>{const r=await c.match(D+f);if(r)return r;const p=GZ&&await c.match(D+f+'.gz');return p&&new Response(suelto(p,f));})(),new Promise(r=>setTimeout(r,3000))])||undefined;}catch{return undefined;}};
 if(!Q.has('foto')&&EA)pide(['geom.bin','piel.astc','luz.astc','sombra.astc','pielv.u8','luzv.u8','sombrav.u8','solido.u32','envd.astc','envn.astc'],alma);
@@ -106,19 +106,25 @@ const NV=!Q.has('foto')&&Q.get('res')!=='0'&&EA&&C.niveles?{...C.niveles,m:Uint8
 const nivel=(pos,r)=>{const o={};const n=NV.ids.length;for(let i=0;i<NV.celdas.length;i++){const x=NV.celdas[i][0]-pos[0],z=NV.celdas[i][1]-pos[2];if(x*x+z*z>r*r)continue;for(let j=0;j<n;j++){const k=NV.ids[j],l=NV.m[i*n+j];if(!(o[k]<=l))o[k]=l;}}return o;};
 const trozo=(t,l)=>{let off=0;for(let i=0;i<l;i++)off+=Math.ceil(Math.max(1,t.w>>i)/t.b)*Math.ceil(Math.max(1,t.h>>i)/t.b)*16;return off;};
 const delDisco=async(k,l)=>{try{const e=resid[k],r=await(await alma)?.match(D+'a'+k+'.bin?l='+e.disco);return r?await(await r.blob()).slice(trozo(CA[k],l)-trozo(CA[k],e.disco)).arrayBuffer():null;}catch{return null;}};
+// The body of a picture from its level l on, and how many bytes to skip before it. GitHub packs these files when they are asked whole and the browser keeps them packed: a piece asked later was cut out of
+// that packed copy, wrong and without a word (second visit stuck at 91 %). So a piece never touches that store and must be exactly the piece asked for; if not, the whole file.
+const capta=async(k,l,otra)=>{const t=CA[k],off=trozo(t,l),u=D+'a'+k+'.bin';if(off&&!otra){const r=await fetch(u,{headers:{Range:`bytes=${off}-`},cache:'no-store'}).catch(()=>null);if(r?.status===206&&!r.headers.get('content-encoding')&&r.headers.get('content-range')===`bytes ${off}-${t.n-1}/${t.n}`)return [r,0];r?.body?.cancel().catch(()=>{});}
+ const r=await fetch(u,otra?{cache:'reload'}:undefined);if(!r.ok)throw Error('a'+k+' '+r.status);return [r,off];};
 // Six at once: more only fill the memory.
 let libres=12;const espera=[],sitio=()=>libres>0?void libres--:new Promise(r=>espera.push(r)),otro=()=>espera.length?espera.shift()():libres++;
 // One at a time for each material; what is asked meanwhile (e.q) is fetched right after.
 const trae=(k,l)=>{const t=CA[k],e=resid[k]??={};e.q=Math.max(0,Math.min(l,t.lv-1));if(e.va)return e.va;if(e.l===e.q)return Promise.resolve();
-  return e.va=(async()=>{await sitio();try{while(e.l!==e.q){const l=e.q,off=trozo(t,l),f='a'+k+'.bin',b=e.disco<=l&&await Promise.race([delDisco(k,l),new Promise(r=>setTimeout(r,4000))]),g=await grifo(f,off?{headers:{Range:`bytes=${off}-`}}:undefined,b);if(off&&!b&&g.r.status===200)await g.salta(off);
-    const o=nueva(t,l),n=await aTextura(g,o,t,l);g.fin();if(tex[k])gl.deleteTexture(tex[k]);tex[k]=o;V.texMB+=(n-(e.n||0))/1e6;e.n=n;e.l=l;}}finally{otro();}})().finally(()=>e.va=null);};
+  return e.va=(async()=>{await sitio();try{while(e.l!==e.q){const l=e.q,b=e.disco<=l&&await Promise.race([delDisco(k,l),new Promise(r=>setTimeout(r,4000))]);let o,n;
+    // What arrives short or broken is asked for again, whole and afresh.
+    for(let v=0;;v++){let g;const d=e.disco;o=null;try{let r=v?null:b,s=0;if(!r)[r,s]=await capta(k,l,v>0);g=await grifo('a'+k+'.bin',undefined,r);if(s)await g.salta(s);o=nueva(t,l);n=await aTextura(g,o,t,l);g.fin();break;}catch(x){g?.fin();if(o)gl.deleteTexture(o);if(e.disco!==undefined)alma?.then(c=>c?.delete(D+'a'+k+'.bin?l='+d));delete e.disco;V.vela='a'+k+' otra vez: '+x;if(v>1)throw x;}}
+    if(tex[k])gl.deleteTexture(tex[k]);tex[k]=o;V.texMB+=(n-(e.n||0))/1e6;e.n=n;e.l=l;}}finally{otro();}})().finally(()=>e.va=null);};
 // Near: what is needed within 1.5 m, now. Let go only of what is not needed within 3 m.
 V.acerca=(pos,previa=0)=>{if(!NV)return Promise.resolve();const a=nivel(pos,1.5),b=nivel(pos,3),p=[];for(const k of NV.ids){const e=resid[k],l=e?.l??99,q=Math.min(Math.max(a[k]??99,previa),CA[k].lv-1),f=Math.min(Math.max(b[k]??99,previa),CA[k].lv-1);if(q<l||f>l||e?.va)p.push(trae(k,q<l?q:f).then(()=>V.toca?.()));}return Promise.all(p);};
 // Asleep: the finished picture is on the screen by itself, so nobody is reading the materials. They go down to one step below what this place needs, and come back with the first movement,
 // which is drawn with fewer pixels anyway. The files wait in the browser's own store on disk, so waking up does not depend on the network.
 let dormido=false,hondo=null;V.recoge=async sigue=>{if(!NV)return;const a=nivel(V.cam.pos,.5);dormido=true;for(const k of NV.ids){if(!sigue())return;const e=resid[k];if(!e||e.va)continue;const l=Math.min((a[k]??99)+1,CA[k].lv-1);if(l>e.l){await guarda(k,e.l);if(sigue())await trae(k,l);}}};
 // Of each material only what this place uses is kept: from its level l on.
-const guarda=async(k,l)=>{const c=await alma,t=CA[k],e=resid[k]??={},f=D+'a'+k+'.bin';if(!c)return false;l=Math.max(0,Math.min(l,t.lv-1));if(e.disco<=l)return true;try{const id=f+'?l='+l;if(!await c.match(id)){const off=trozo(t,l),h=off?{headers:{Range:`bytes=${off}-`}}:{};if(!await trata(f,h,async r=>c.put(id,new Response(off&&r.status===200?(await r.arrayBuffer()).slice(off):await r.arrayBuffer()))))return false;}e.disco=l;return true;}catch(x){V.vela='a'+k+': '+x;return false;}};
+const guarda=async(k,l)=>{const c=await alma,t=CA[k],e=resid[k]??={},f=D+'a'+k+'.bin';if(!c)return false;l=Math.max(0,Math.min(l,t.lv-1));if(e.disco<=l)return true;try{const id=f+'?l='+l;if(!await c.match(id)){let b;for(let v=0;v<2&&!b;v++)try{const [r,s]=await capta(k,l,v>0),a=await r.arrayBuffer();if(a.byteLength-s===t.n-trozo(t,l))b=s?a.slice(s):a;}catch(x){V.vela='a'+k+': '+x;}if(!b)return false;await c.put(id,new Response(b));}e.disco=l;return true;}catch(x){V.vela='a'+k+': '+x;return false;}};
 V.despierta=()=>{if(hondo)return hondo===true?hondo=sube():hondo;if(!dormido)return;dormido=false;V.prisa=4e6;V.acerca(V.cam.pos).then(()=>V.prisa=1e6);};
 // The sun's shadow is drawn here when the hour is set: the recorded one is not fetched.
 const SOL0=C.sombras&&C.horas&&C.luz?.min!==undefined?C.draws.map(d=>d.tx['directionalShadowMap']?.[0]).find(t=>t>=0):0;
