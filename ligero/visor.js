@@ -4,9 +4,10 @@ const canvas=$('c'),gl=canvas.getContext('webgl2',{antialias:false,alpha:false,d
 gl.getExtension('EXT_color_buffer_float');gl.getExtension('EXT_texture_compression_bptc');gl.getExtension('EXT_texture_compression_rgtc');gl.getExtension('OES_texture_float_linear');const aniso=gl.getExtension('EXT_texture_filter_anisotropic');gl.getExtension('KHR_parallel_shader_compile');
 const T2=gl.TEXTURE_2D,T3=gl.TEXTURE_3D,json=n=>fetch(D+n).then(r=>r.json()),bin=n=>{const z=GZ&&C.gz?.[n];return fetch(D+n+(z?'.gz':'')).then(r=>{if(!r.ok)throw Error(n);V.baja?.(+r.headers.get('content-length')||0);return z?new Response(suelto(r,n)).arrayBuffer():r.arrayBuffer();});};
 const V=globalThis.__v={gl,err:[],baja:globalThis.__baja};
-// The beat of the browser with nothing to draw: some phones give 30 frames a second and not one more (iPhone on low power). Fewer pixels would not change that. Counted while the house comes in and at rest.
+// The beat of the browser with nothing to draw: some phones give 30 frames a second and not one more (iPhone on low power). Fewer pixels would not change that. Counted only at rest: while the house comes in the frames arrive in fits and starts, and a phone was judged slow for them.
 const vacio=[],ocio=d=>{if(d>4&&d<120){vacio.push(d);if(vacio.length>40)vacio.shift();}};V.cadencia=()=>vacio.length<8?0:[...vacio].sort((a,b)=>a-b)[vacio.length>>2];
-{let a=0;const oye=t=>{if(a)ocio(t-a);a=t;if(!V.cam)requestAnimationFrame(oye);};requestAnimationFrame(oye);}
+// When each step of the opening was reached, in ms.
+V.t={};const hito=n=>V.t[n]??=performance.now()|0;
 // Everything big comes in sips: read from the network into one small buffer that is used again and again, and from there to the graphics memory. The tab never holds a whole file.
 const GZ=!!globalThis.__baja||Q.has('gz'),suelto=(r,n)=>{const b=r.body.pipeThrough(new DecompressionStream('gzip'));return n&&C.fil?.[n]?b.pipeThrough(desfiltra()):b;};
 // Undoes what filtra.mjs did before gzip: numbers written as the difference with the one before, by planes of bytes.
@@ -66,7 +67,18 @@ if(EA&&(Q.has('bc')||!ASTC)&&'texStorage2D' in gl)PASA=pasador();V.bc=!!PASA;
 const ALMA='ligero2-'+C.v,alma=ALM&&C.v&&globalThis.caches?caches.open(ALMA).then(c=>{caches.keys().then(l=>l.forEach(k=>/^ligero\d*-/.test(k)&&k!==ALMA&&caches.delete(k)));return c;}).catch(x=>{V.vela='sin almacén: '+x;return null;}):null;
 // What is kept of a file: unpacked, or packed as it came.
 const saca=async f=>{try{const c=await alma;return await Promise.race([c&&(async()=>{const r=await c.match(D+f);if(r)return r;const p=GZ&&await c.match(D+f+'.gz');return p&&new Response(suelto(p,f));})(),new Promise(r=>setTimeout(r,3000))])||undefined;}catch{return undefined;}};
-if(!Q.has('foto')&&EA)pide(['geom.bin','piel.astc','luz.astc','sombra.astc','pielv.u8','luzv.u8','sombrav.u8','solido.u32','envd.astc','envn.astc'],alma);
+// The first visit comes in parts (coc/entra.mjs): one enters with what is seen from the start, and the rest arrives while walking, the rooms near first. A house that is already in the browser's store opens from there, whole, as ever.
+const GORDOS=['geom.bin','piel.astc','luz.astc','sombra.astc','pielv.u8','luzv.u8','sombrav.u8','solido.u32','envd.astc','envn.astc'];
+const PT=!Q.has('foto')&&!Q.has('solo')&&EA&&GZ&&C.partes&&Q.get('partes')!=='0'&&!await Promise.race([(async()=>{const c=await alma;return !!c&&(await Promise.all(C.partes.f.map(([f])=>c.match(D+f).then(r=>r||c.match(D+f+'.gz'))))).every(Boolean);})().catch(()=>false),new Promise(r=>setTimeout(()=>r(false),1500))])?C.partes:null;
+// From the store the files are whole, but one goes in as soon as the programs of what is seen from the start are ready; the others follow.
+const ENT=PT||(!Q.has('foto')&&!Q.has('solo')&&Q.get('partes')!=='0'&&C.partes||null);
+// part 0 is what an upright telephone sees from the start; part 1, what a wider screen sees besides
+const INI=innerWidth>.8*innerHeight?1:0,deInicio=l=>l.slice(0,INI+1).flat();
+hito('casa');V.faltan=PT?PT.n:0;V.espera=PT?PT.l.slice(0,INI+1).reduce((a,l)=>a+l[0],0)+(C.gz['sombras.bin']||0)+deInicio(PT.tx).reduce((a,k)=>a+(C.gz['t'+k+'.bin']||0),0)+4e5:0;
+// One part is always on its way while the one before is being put in its place.
+const pedidas={},pideParte=s=>pedidas[s]??=(()=>{const p=fetch(D+`parte${s}-${PT.h}.bin.gz`,{priority:'high'}).then(r=>{if(!r.ok)throw Object.assign(Error('parte '+s+' '+r.status),{falta:r.status===404});return r;});p.catch(()=>{});return p;})();if(PT)for(let s=0;s<=INI;s++)pideParte(s);
+if(PT)pide(['sombras.bin'],null);
+if(!Q.has('foto')&&EA&&!PT)pide(['geom.bin','piel.astc','luz.astc','sombra.astc','pielv.u8','luzv.u8','sombrav.u8','solido.u32','envd.astc','envn.astc'],alma);
 // Equal values are one and the same object: the drawing loop only compares which one it is.
 {const m=new Map(),una=a=>{const k=JSON.stringify(a);return m.get(k)??(m.set(k,a),a);};for(const d of C.draws)for(const o of [d.u,d.gen,d.propio])for(const k in o||{})o[k]=una(o[k]);}
 const LOD=Q.has('lod')?await import('./nitidez.js'):null;if(LOD)for(const p of C.progs){const r=LOD.cambia(p.f);p.f=r.f;p.nombres=r.names;}
@@ -91,7 +103,11 @@ for(const p of C.progs)p.f=p.f.replace('const float surfaceBias=0.;','uniform fl
 // The alternative finishes and the other floor of the menu: the recording froze them as constants, here they are values again.
 const ACABADOS={oakTint:[1,1,1],stoneTint:[1,1,1],alloyTint:[1,1,1],stoneSheen:[0],alloyMix:[0],floorOrigin:null,floorGrid:null,floorBilbao:[0],floorAxes:[.70710678,.70710678,.70710678,-.70710678],floorKind:[0]};
 for(const p of C.progs)for(const n in ACABADOS)p.f=p.f.replace(new RegExp('const (float|vec[23]|mat2) '+n+'=(?:(?:vec[23]|mat2)\\()?([^;)]*)\\)?;'),(_,t,v)=>{ACABADOS[n]=v.split(',').map(Number);return `uniform ${t} ${n};`;});
-await alto('datos');const progs=C.progs.map(p=>link(p.v,p.f));if(Q.get('solo')==='prog')progs.forEach(done);await alto('prog');
+await alto('datos');const progs=ENT?C.progs.map(()=>({p:null})):C.progs.map(p=>link(p.v,p.f)),PAR=gl.getExtension('KHR_parallel_shader_compile');
+const enlaza=l=>{for(const i of l)if(!progs[i].p)Object.assign(progs[i],link(C.progs[i].v,C.progs[i].f));};if(ENT)enlaza(deInicio(ENT.pr));
+// Waits for them without stopping the page, where the browser can say when they are ready.
+const enlazados=async l=>{if(PAR)while(!l.every(i=>progs[i].U||gl.getProgramParameter(progs[i].p,PAR.COMPLETION_STATUS_KHR)))await new Promise(r=>setTimeout(r,V.listo?30:8));for(const i of l)if(!progs[i].U){done(progs[i]);if(V.listo)await new Promise(requestAnimationFrame);}};
+if(Q.get('solo')==='prog')progs.forEach(done);await alto('prog');
 // ---- textures
 const tex={},fmts={0x8058:[gl.RGBA,gl.UNSIGNED_BYTE,4],0x8c43:[gl.RGBA,gl.UNSIGNED_BYTE,4],0x1908:[gl.RGBA,gl.UNSIGNED_BYTE,4],0x8229:[gl.RED,gl.UNSIGNED_BYTE,1],0x822b:[gl.RG,gl.UNSIGNED_BYTE,2],0x881a:[gl.RGBA,gl.HALF_FLOAT,8],0x822f:[gl.RGBA,gl.HALF_FLOAT,8],0x8c3a:[gl.RGB,gl.FLOAT,12],0x81a5:[gl.DEPTH_COMPONENT,gl.UNSIGNED_SHORT,2]};
 gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);V.texMB=0;
@@ -102,7 +118,7 @@ const texture=async(id,t)=>{const o=gl.createTexture(),b=await bin('t'+id+'.bin'
   for(const k in t.par)if(+k===0x84FE)aniso&&gl.texParameterf(t.target,+k,t.par[k]);else gl.texParameteri(t.target,+k,t.par[k]);if(!('10241' in t.par)&&mips===1)gl.texParameteri(t.target,10241,9729);tex[id]=o;};
 // ASTC where the chip reads it (Apple): less than half of a byte per texel
 const CA=EA?await indice:{};V.astc=!!EA&&!PASA;
-const PESO={},astc=async(id,t,f,b)=>{const o=nueva(t),g=await grifo(f,undefined,b);const n=PESO[f]=await aTextura(g,o,t)/1e6;V.texMB+=n;g.fin();return o;};
+const PESO={},astc=async(id,t,f,b)=>{if(PT&&!b&&GORDOS.includes(f))return vacia0(f,t);const o=nueva(t),g=await grifo(f,undefined,b);const n=PESO[f]=await aTextura(g,o,t)/1e6;V.texMB+=n;g.fin();return o;};
 // Materials by nearness: each one starts from the copy the first place needs, and its finer copies come (and go) as one walks.
 // C.niveles says, for every place of the plan, the finest copy of each material an eye there can use.
 const NV=!Q.has('foto')&&Q.get('res')!=='0'&&EA&&C.niveles?{...C.niveles,m:Uint8Array.from(atob(C.niveles.m),c=>c.charCodeAt(0))}:null,resid={};V.resid=resid;
@@ -122,23 +138,30 @@ const trae=(k,l)=>{const t=CA[k],e=resid[k]??={};e.q=Math.max(0,Math.min(l,t.lv-
     for(let v=0;;v++){let g;const d=e.disco;o=null;try{let r=v?null:b,s=0;if(!r)[r,s]=await capta(k,l,v>0);g=await grifo('a'+k+'.bin',undefined,r);if(s)await g.salta(s);o=nueva(t,l);n=await aTextura(g,o,t,l);g.fin();break;}catch(x){g?.fin();if(o)gl.deleteTexture(o);if(e.disco!==undefined)alma?.then(c=>c?.delete(D+'a'+k+'.bin?l='+d));delete e.disco;V.vela='a'+k+' otra vez: '+x;if(v>1)throw x;}}
     if(tex[k])gl.deleteTexture(tex[k]);tex[k]=o;V.texMB+=(n-(e.n||0))/1e6;e.n=n;e.l=l;}}finally{otro();}})().finally(()=>e.va=null);};
 // Near: what is needed within 1.5 m, now. Let go only of what is not needed within 3 m.
-V.acerca=(pos,previa=0)=>{if(!NV)return Promise.resolve();const a=nivel(pos,1.5),b=nivel(pos,3),p=[];for(const k of NV.ids){const e=resid[k],l=e?.l??99,q=Math.min(Math.max(a[k]??99,previa),CA[k].lv-1),f=Math.min(Math.max(b[k]??99,previa),CA[k].lv-1);if(q<l||f>l||e?.va)p.push(trae(k,q<l?q:f).then(()=>V.toca?.()));}return Promise.all(p);};
+// While the house is still coming its parts have the line: here only a small copy of each material, so that the pieces that wear it can be seen, and refina() sharpens them one at a time beside the parts.
+V.acerca=(pos,previa=0)=>{if(!NV||PT&&!V.finas)return Promise.resolve();if(PT&&V.faltan)return Promise.all(NV.ids.filter(k=>!(resid[k]?.l>=0)).map(k=>trae(k,3).then(()=>V.toca?.())));const a=nivel(pos,1.5),b=nivel(pos,3),p=[];for(const k of NV.ids){const e=resid[k],l=e?.l??99,q=Math.min(Math.max(a[k]??99,previa),CA[k].lv-1),f=Math.min(Math.max(b[k]??99,previa),CA[k].lv-1);if(q<l||f>l||e?.va)p.push(trae(k,q<l?q:f).then(()=>V.toca?.()));}return Promise.all(p);};
+// The most seen first: at the start, by what they fill of the first picture (the order of PT.mat); further on, by what they fill of the house.
+const refina=async()=>{const de=PT.mat.map(q=>''+q[0]),pesa={},mal=new Set();C.draws.forEach(d=>{for(const k of new Set(Object.values(d.tx).flat()))if(k>=0)pesa[k]=(pesa[k]||0)+(d.px||0);});
+ while(V.faltan){const pos=V.cam?.pos||INICIO,a=nivel(pos,1.5),cerca=Math.hypot(pos[0]-INICIO[0],pos[2]-INICIO[2])<2,w=k=>(cerca&&de.includes(k)?1e3-de.indexOf(k):0)+(pesa[k]||0),q=k=>Math.min(Math.max(a[k]??99,1),CA[k].lv-1);
+  const k=NV.ids.map(String).filter(k=>!mal.has(k)&&resid[k]?.l>=0&&!resid[k].va&&q(k)<resid[k].l).sort((a,b)=>w(b)-w(a))[0];if(k)await trae(k,q(k)).then(()=>V.toca?.(),()=>mal.add(k));else await new Promise(r=>setTimeout(r,300));}};
 // Asleep: the finished picture is on the screen by itself, so nobody is reading the materials. They go down to one step below what this place needs, and come back with the first movement,
 // which is drawn with fewer pixels anyway. The files wait in the browser's own store on disk, so waking up does not depend on the network.
-let dormido=false,hondo=null;V.recoge=async sigue=>{if(!NV)return;const a=nivel(V.cam.pos,.5);dormido=true;for(const k of NV.ids){if(!sigue())return;const e=resid[k];if(!e||e.va)continue;const l=Math.min((a[k]??99)+1,CA[k].lv-1);if(l>e.l){await guarda(k,e.l);if(sigue())await trae(k,l);}}};
+let dormido=false,hondo=null;V.recoge=async sigue=>{if(!NV||V.faltan)return;const a=nivel(V.cam.pos,.5);dormido=true;for(const k of NV.ids){if(!sigue())return;const e=resid[k];if(!e||e.va)continue;const l=Math.min((a[k]??99)+1,CA[k].lv-1);if(l>e.l){await guarda(k,e.l);if(sigue())await trae(k,l);}}};
 // Of each material only what this place uses is kept: from its level l on.
 const guarda=async(k,l)=>{const c=await alma,t=CA[k],e=resid[k]??={},f=D+'a'+k+'.bin';if(!c)return false;l=Math.max(0,Math.min(l,t.lv-1));if(e.disco<=l)return true;try{const id=f+'?l='+l;if(!await c.match(id)){let b;for(let v=0;v<2&&!b;v++)try{const [r,s]=await capta(k,l,v>0),a=await r.arrayBuffer();if(a.byteLength-s===t.n-trozo(t,l))b=s?a.slice(s):a;}catch(x){V.vela='a'+k+': '+x;}if(!b)return false;await c.put(id,new Response(b));}e.disco=l;return true;}catch(x){V.vela='a'+k+': '+x;return false;}};
 V.despierta=()=>{if(hondo)return hondo===true?hondo=sube():hondo;if(!dormido)return;dormido=false;V.prisa=4e6;V.acerca(V.cam.pos).then(()=>V.prisa=1e6);};
 // The sun's shadow is drawn here when the hour is set: the recorded one is not fetched.
 const SOL0=C.sombras&&C.horas&&C.luz?.min!==undefined?C.draws.map(d=>d.tx['directionalShadowMap']?.[0]).find(t=>t>=0):0;
-const INICIO=[9.79,1.6,-4.18];await V.acerca(INICIO,2);   // the first picture comes with small copies; the fine ones follow by themselves
-await Promise.all(Object.entries(C.texs).map(async([k,t])=>{if(tex[k]||C.env&&+k===C.env.id||t.noche||SOL0&&+k===SOL0)return;if(CA[k])tex[k]=await astc(k,CA[k],'a'+k+'.bin');else await texture(k,t);}));
+const INICIO=[9.79,1.6,-4.18];if(!PT)await V.acerca(INICIO,2);   // the first picture comes with small copies; the fine ones follow by themselves
+const enCamino={},deDia=si=>Promise.all(Object.entries(C.texs).map(([k,t])=>{if(tex[k]||C.env&&+k===C.env.id||t.noche||SOL0&&+k===SOL0||resid[k]||si&&!si(+k))return;return enCamino[k]??=(async()=>{if(CA[k])tex[k]=await astc(k,CA[k],'a'+k+'.bin');else await texture(k,t);})().finally(()=>delete enCamino[k]);})),conParte=l=>deDia(k=>l.includes(k)&&!PT.mat.some(m=>m[0]===k)),primeras=PT?conParte(deInicio(PT.tx)):null;primeras?.catch(()=>{});if(!PT)await deDia();
 // The pictures of the night (the city lit) only when night comes.
 const nocturnas=()=>Promise.all(Object.entries(C.texs).filter(([k,t])=>t.noche&&!tex[k]).map(async([k,t])=>{if(CA[k])tex[k]=await astc(k,CA[k],'a'+k+'.bin');else await texture(k,t);}));
 const none=gl.createTexture();gl.bindTexture(T2,none);gl.texStorage2D(T2,1,gl.RGBA8,1,1);gl.texSubImage2D(T2,0,0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
 const oct=x=>{const a=new Uint16Array(x),o=new Uint8Array(a.length),f=h=>{const e=h>>10&31,m=h&1023;return h>>15?0:e?2**(e-15)*(1+m/1024):m*2**-24;};for(let i=0;i<a.length;i++){const y=f(a[i]);o[i]=Math.min(255,((i&3)===3?y:Math.log2(1+4*y)/9)*255+.5);}return o;};
 const flat=(data,w,h,lin)=>{const o=gl.createTexture();gl.bindTexture(T2,o);gl.texStorage2D(T2,1,gl.RGBA8,w,h);gl.texSubImage2D(T2,0,0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);for(const k of [10240,10241])gl.texParameteri(T2,k,lin?9729:9728);for(const k of [10242,10243])gl.texParameteri(T2,k,33071);V.texMB+=w*h*4/1e6;return o;};
-const orla={10242:33071,10243:33071},lisa={10240:9729,10241:9729,...orla},vert=async(f,b,fmt,w=4096,h=C.VH)=>{const t={w,h,...(fmt?{fmt}:{}),par:{10240:9728,10241:9728,...orla}},o=nueva(t),g=await grifo(f,undefined,b);const n=PESO[f]=await aTextura(g,o,t)/1e6;V.texMB+=n;g.fin();return o;};
+// In parts, the layers begin empty (hueco) and their files are put together here, in memory, until the last part is in.
+const hueco={},vacia0=(f,t)=>{const o=nueva(t);hueco[f]={o,t};const n=PESO[f]=(t.b?Math.ceil(t.w/t.b)*Math.ceil(t.h/t.b)*16:t.w*t.h*(CRUDO[t.fmt]?.[0]||4))/1e6;V.texMB+=n;return o;};
+const orla={10242:33071,10243:33071},lisa={10240:9729,10241:9729,...orla},vert=async(f,b,fmt,w=4096,h=C.VH)=>{const t={w,h,...(fmt?{fmt}:{}),par:{10240:9728,10241:9728,...orla}};if(PT&&!b)return vacia0(f,t);const o=nueva(t),g=await grifo(f,undefined,b);const n=PESO[f]=await aTextura(g,o,t)/1e6;V.texMB+=n;g.fin();return o;};
 const piel=CA.piel?await astc('piel',{...CA.piel,par:lisa},'piel.astc'):flat(oct(await bin('piel.f16')),C.W,C.H,true),pielV=CA.piel?await vert('pielv.u8'):flat(oct(await bin('pielv.f16')),4096,C.VH,false);
 // The lamps: four sets of circuits, and in the plan which circuits those are and how much each one gives.
 const luz=CA.luz?await astc('luz',{...CA.luz,par:{10240:9729,10241:9729,10242:33071,10243:33071}},'luz.astc'):none,luzV=C.luz?await vert('luzv.u8'):none;
@@ -173,7 +196,35 @@ C.ixN??=Math.max(...C.draws.map(d=>d.ix+d.n*(d.i32?4:2)));
 // The geometry in pieces of a megabyte: for every buffer made empty the browser keeps, for good, a block of zeros as big as the biggest one.
 const trocea=(L,tipo,total)=>{const P=[0];let fin=0;L.sort((a,b)=>a[0]-b[0]);for(const [a,b] of L){if(a>=fin&&a-P.at(-1)>=1<<20)P.push(a);fin=Math.max(fin,b);}return P.map((o,i)=>{const n=(P[i+1]??total)-o,b=gl.createBuffer();gl.bindBuffer(tipo,b);gl.bufferData(tipo,n,gl.STATIC_DRAW);return {o,n,b};});},trozoDe=(P,o)=>{let i=0,j=P.length-1;while(i<j){const m=(i+j+1)>>1;if(P[m].o<=o)i=m;else j=m-1;}return P[i];};
 const paso1=a=>a.div?a.size*4*(a.cols||1):a.stride||a.size*({0x1406:4,0x1403:2,0x1402:2,0x1401:1,0x1400:1}[a.type]||4),VB=trocea(C.draws.flatMap(d=>Object.values(d.at).map(a=>[a.o,a.o+paso1(a)*(a.div?Math.ceil((d.inst||1)/a.div):d.nv)])),gl.ARRAY_BUFFER,C.ixBase),IB=trocea(C.draws.map(d=>[d.ix,d.ix+d.n*(d.i32?4:2)]),gl.ELEMENT_ARRAY_BUFFER,C.ixN);
-{const g=await grifo('geom.bin');for(const t of [...VB,...IB])await aBuffer(g,t.b,t.n);g.fin();}
+if(!PT){const g=await grifo('geom.bin');for(const t of [...VB,...IB])await aBuffer(g,t.b,t.n);g.fin();}
+// What has not come yet is of the usual colour of its layer: a block of zeros would be drawn magenta.
+const lienzo=(N,g)=>{const M=new Uint8Array(N);if(g){M.set([0xFC,0xFD,255,255,255,255,255,255,g[0],g[0],g[1],g[1],g[2],g[2],g[3],g[3]]);for(let n=16;n<N;n*=2)M.copyWithin(n,0,Math.min(n,N-n));}return M;};
+// One part: its cells go to their place in the files (espejo), and from there to the graphics memory what has changed. The lists of triangles go last, so that nothing is drawn with corners that have not come.
+const espejo={},llego=[];
+// Of each layer, only the tiles that have changed.
+const losas=async({o,t},M,S)=>{const b=t.b||1,u=t.b?16:CRUDO[t.fmt]?.[0]||4,nx=Math.ceil(t.w/b),ny=Math.ceil(t.h/b),TX=t.b?64:512,TY=16,cols=Math.ceil(nx/TX),set=new Uint8Array(cols*Math.ceil(ny/TY)),[,f,ty]=CRUDO[t.fmt]||[4,gl.RGBA,gl.UNSIGNED_BYTE];
+  for(let i=0;i<S.length;i+=2){const e=(S[i]+S[i+1])/u;for(let q=S[i]/u;q<e;){const y=q/nx|0,k=(q-y*nx)/TX|0;set[(y/TY|0)*cols+k]=1;q=y*nx+Math.min(nx,(k+1)*TX);}}
+  for(let j=0;j*TY<ny;j++)for(let i=0;i<cols;i++){if(!set[j*cols+i])continue;let e=i+1;while(e<cols&&set[j*cols+e])e++;const x=i*TX,w=Math.min(nx,e*TX)-x,y=j*TY,h=Math.min(TY,ny-y),d=new Uint8Array(w*h*u);for(let r=0;r<h;r++)d.set(M.subarray(((y+r)*nx+x)*u,((y+r)*nx+x+w)*u),r*w*u);i=e;
+    const W=Math.min(w*b,t.w-x*b),H=Math.min(h*b,t.h-y*b),n=d.length,r=PASA&&t.b?await PASA(d,W,H,b,SR(t)?1:0,0):null;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(T2,o);
+    if(t.b)gl.compressedTexSubImage2D(T2,0,x*b,y*b,W,H,r?formato(t,0):t.fmt,r||d);else gl.texSubImage2D(T2,0,x,y,W,H,f,ty,ty===gl.UNSIGNED_INT?new Uint32Array(d.buffer):d);await pausa(n);}};
+const traeParte=async s=>{const r=await pideParte(s).finally(()=>delete pedidas[s]),g=await grifo('parte'+s,undefined,new Response(suelto(cuenta(r)).pipeThrough(desfiltra())));let van=0;const lee=async o=>{for(let at=0;at<o.length;){const b=await g.lee(Math.min(SORBO,o.length-at));o.set(b,at);at+=b.length;}van+=o.length;return o;},sucio=[];
+  for(const [f,c,N,gris] of PT.f){const M=espejo[f]??=lienzo(N,gris),nr=new Uint32Array((await lee(new Uint8Array(4))).buffer)[0],L=new Uint32Array((await lee(new Uint8Array(nr*4))).buffer),S=new Uint32Array(nr);let p=0,total=0,j=0,de=0;
+    for(let i=0;i<nr;i+=2){p+=L[i];S[i]=p*c;S[i+1]=L[i+1]*c;p+=L[i+1];total+=L[i+1]*c;}
+    for(let q=0;q<total;){const b=await g.lee(Math.min(SORBO,total-q));for(let z=0;z<b.length;){const n=Math.min(b.length-z,S[j+1]-de);M.set(b.subarray(z,z+n),S[j]+de);z+=n;de+=n;if(de===S[j+1]){j+=2;de=0;}}q+=b.length;}
+    van+=total;if(van%4)await lee(new Uint8Array(4-van%4));sucio.push([f,S]);}
+  for(const [k,l,b,p] of PT.mat)if(p===s){if(resid[k]){await lee(new Uint8Array(b));continue;}const t=CA[k],o=nueva(t,l),n=await aTextura(g,o,t,l);tex[k]=o;V.texMB+=n/1e6;resid[k]={l,n};}
+  g.fin();hito('datos'+s);{const q=siguiente(s);if(q>0)pideParte(q);}
+  for(const [f,S] of sucio)if(hueco[f])await losas(hueco[f],espejo[f],!s&&f.startsWith('env')?[0,espejo[f].length]:S);
+  {const S=sucio[0][1],M=espejo['geom.bin'],T=[...VB.map(t=>[t.o,t.n,t.b]),...IB.map(t=>[C.ixBase+t.o,t.n,t.b])];let k=0;const sube=async(a,b)=>{while(a<b){while(k<T.length-1&&T[k+1][0]<=a)k++;const [o,n,x]=T[k],e=Math.min(b,o+n,a+SORBO);gl.bindBuffer(gl.COPY_WRITE_BUFFER,x);gl.bufferSubData(gl.COPY_WRITE_BUFFER,a-o,M.subarray(a,e));await pausa(e-a);a=e;}};
+   let a=-1,b=-1;for(let i=0;i<S.length;i+=2){if(a>=0&&(S[i]>b+4096||a<C.ixBase&&S[i]>=C.ixBase)){await sube(a,b);a=-1;}if(a<0)a=S[i];b=S[i]+S[i+1];}if(a>=0)await sube(a,b);gl.bindBuffer(gl.COPY_WRITE_BUFFER,null);}
+  llego[s]=true;};
+// The next one: what the room one stands in still needs, then the others, near ones first.
+const donde=pos=>{let j=1,m=1e9;ENT.r.forEach((b,i)=>{if(!b)return;const l=Math.hypot(Math.max(b[0]-pos[0],0,pos[0]-b[2]),Math.max(b[1]-pos[2],0,pos[2]-b[3]));if(l<m){m=l;j=i;}});return j;};
+// A part that fails waits its turn, a little longer each time, and the others go ahead. One that is not there any more may mean that the house has been published again since this page was opened: then the page opens again.
+const fallos={},tarde={},falla=async(s,x)=>{const n=fallos[s]=(fallos[s]||0)+1;V.vela='parte '+s+': '+x;tarde[s]=performance.now()+Math.min(15e3,500*2**n);if(x.falta&&n>1&&!V.vieja){const h=await fetch(D+'casa.json.gz',{cache:'reload'}).then(r=>new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()).then(c=>c.partes?.h||'',()=>PT.h);if(h!==PT.h&&!V.vieja){V.vieja=true;location.reload();await new Promise(()=>{});}}};
+const siguiente=(ya=-1)=>{const no=s=>!llego[s]&&s!==ya&&!(tarde[s]>performance.now()),aqui=V.cam&&V.listo?PT.q[donde(V.cam.pos)].find(no):undefined;return aqui??PT.l.findIndex((_,i)=>no(i));};
+V.espero=()=>PT&&V.faltan?PT.q[donde(V.cam.pos)].some(s=>!llego[s]):false;
+const carga0=PT?(async()=>{for(let s=0;s<=INI;s++)for(;;)try{await traeParte(s);break;}catch(x){if(fallos[s]>3)throw x;await falla(s,x);await new Promise(r=>setTimeout(r,tarde[s]-performance.now()));}})():null;carga0?.catch(()=>{});
 // Deep asleep: after a while with nobody touching anything, the house itself goes (shapes, light, reflections) and only its finished picture stays. Everything waits in the browser's own store,
 // unpacked, and what could not be kept there is not let go. The mouse that comes near, a finger or a key brings it back before the first step.
 const FIJAS={piel:['piel.astc',b=>astc('piel',{...CA.piel,par:lisa},'piel.astc',b)],pielV:['pielv.u8',b=>vert('pielv.u8',b)],luz:['luz.astc',b=>astc('luz',{...CA.luz,par:lisa},'luz.astc',b)],luzV:['luzv.u8',b=>vert('luzv.u8',b)],...(C.solido?{solido:['solido.u32',b=>vert('solido.u32',b,gl.R32UI,C.solido.w,C.solido.h)]}:{}),...(CA.sombra?{kSombra:['sombra.astc',b=>astc('sombra',{...CA.sombra,par:lisa},'sombra.astc',b)],kSombraV:['sombrav.u8',b=>vert('sombrav.u8',b,gl.RG8)]}:{}),envD:['envd.astc',b=>astc('envd',{...CA.envd,par:lado},'envd.astc',b)],envN:['envn.astc',b=>astc('envn',{...CA.envn,par:lado},'envn.astc',b)]},enDisco=new Set();
@@ -181,26 +232,30 @@ const FIJAS={piel:['piel.astc',b=>astc('piel',{...CA.piel,par:lisa},'piel.astc',
 const trata=async(u,h,pon)=>{for(const cache of ['default','reload'])try{const r=await fetch(u,{...h,cache});if(r.ok){await pon(r);return true;}}catch(x){V.vela=u+': '+x;}return false;};
 const aDisco=async f=>{if(enDisco.has(f))return true;try{const c=await alma;if(!c)return false;if(!await c.match(D+f)){const z=GZ&&C.gz?.[f],u=D+f+(z?'.gz':'');await Promise.race([guardado[f],new Promise(s=>setTimeout(s,4000))]);if(!z||!await c.match(u))if(!await trata(u,{},async r=>c.put(u,new Response(await r.arrayBuffer()))))return false;
   if(z)try{await c.put(D+f,new Response(await new Response(suelto(await c.match(u),f)).arrayBuffer()));await c.delete(u);}catch(x){V.vela=f+' suelto: '+x;}}enDisco.add(f);return true;}catch(x){V.vela=f+': '+x;return false;}};
-V.hunde=async sigue=>{if(!NV||!CA.piel||!CA.luz||!C.env||hondo)return false;for(const f of ['geom.bin',...Object.values(FIJAS).map(q=>q[0])])if(!sigue()||!await aDisco(f))return false;{const a=nivel(V.cam.pos,1.5);for(const k of NV.ids)if(!await guarda(k,a[k]??99)||!sigue())return false;}if(!sigue()||hondo)return false;{const v=Object.keys(resid).filter(k=>resid[k].va);if(v.length){V.vela='en camino: '+v;return false;}}
+V.hunde=async sigue=>{if(V.faltan||!NV||!CA.piel||!CA.luz||!C.env||hondo)return false;for(const f of ['geom.bin',...Object.values(FIJAS).map(q=>q[0])])if(!sigue()||!await aDisco(f))return false;{const a=nivel(V.cam.pos,1.5);for(const k of NV.ids)if(!await guarda(k,a[k]??99)||!sigue())return false;}if(!sigue()||hondo)return false;{const v=Object.keys(resid).filter(k=>resid[k].va);if(v.length){V.vela='en camino: '+v;return false;}}
   hondo=true;for(const n in FIJAS){gl.deleteTexture(capas[n]);capas[n]=none;V.texMB-=PESO[FIJAS[n][0]];}for(const t of [...VB,...IB]){gl.bindBuffer(gl.COPY_WRITE_BUFFER,t.b);gl.bufferData(gl.COPY_WRITE_BUFFER,0,gl.STATIC_DRAW);}gl.bindBuffer(gl.COPY_WRITE_BUFFER,null);
   for(const k of NV.ids){if(hondo!==true)return false;await trae(k,99);}return hondo===true;};
 const sube=async()=>{const t0=performance.now();V.prisa=1e12;dormido=false;for(;;)try{await Promise.all([(async()=>{const g=await grifo('geom.bin',undefined,await saca('geom.bin'));for(const t of [...VB,...IB]){gl.bindBuffer(gl.COPY_WRITE_BUFFER,t.b);gl.bufferData(gl.COPY_WRITE_BUFFER,t.n,gl.STATIC_DRAW);await aBuffer(g,t.b,t.n);}g.fin();})(),
     ...Object.entries(FIJAS).map(async([n,[f,haz]])=>{if(capas[n]===none)capas[n]=await haz(await saca(f));}),(async()=>{if(sinProg)await enciendeProg();})(),...Object.entries(nivel(V.cam.pos,1.5)).map(([k,l])=>trae(k,l))]);break;}catch(e){V.err.push('sube '+e.message);await new Promise(r=>setTimeout(r,1000));}
   V.prisa=1e6;hondo=null;V.recoloca?.();V.subida=performance.now()-t0;};
 Object.defineProperty(V,'hondo',{get:()=>hondo});
+if(PT){await Promise.all([carga0,primeras]);}if(ENT)V.faltan=ENT.n-1-INI;hito('datos');
 const ponVB=o=>{const t=trozoDe(VB,o);gl.bindBuffer(gl.ARRAY_BUFFER,t.b);return o-t.o;};const post={};for(const k in C.post)post[k]=link(C.post[k].v,C.post[k].f);
-progs.forEach(done);for(const k in post)done(post[k]);
+if(ENT)await enlazados(deInicio(ENT.pr));else progs.forEach(done);for(const k in post)done(post[k]);hito('programas');
 // The programs, as they were in the end, wait in the browser's store too (V.apagaProg), and leave the memory of the tab.
-let sinProg=false,escrito=null;if(!LOD&&!Q.has('foto')){if(alma){const todo=new Blob([JSON.stringify(C.progs.map(p=>[p.v,p.f]))]);escrito=alma.then(async c=>{if(!c)return false;await c.put(D+'programas.json',new Response(todo));return true;}).catch(()=>false);}for(const p of C.progs)p.v=p.f='';}
-V.apagaProg=async sigue=>{if(!await escrito||!sigue()||hondo!==true||sinProg)return false;sinProg=true;for(const q of progs){if(!q.A){q.A={};for(let i=gl.getProgramParameter(q.p,gl.ACTIVE_ATTRIBUTES);i-->0;){const n=gl.getActiveAttrib(q.p,i).name,l=gl.getAttribLocation(q.p,n);if(l>=0)q.A[n]=l;}}gl.deleteProgram(q.p);}gl.useProgram(null);return true;};
+let sinProg=false,escrito=null;const escribeProg=()=>{if(alma){const todo=new Blob([JSON.stringify(C.progs.map(p=>[p.v,p.f]))]);escrito=alma.then(async c=>{if(!c)return false;await c.put(D+'programas.json',new Response(todo));return true;}).catch(()=>false);}for(const p of C.progs)p.v=p.f='';};if(!LOD&&!Q.has('foto')&&!ENT)escribeProg();
+V.apagaProg=async sigue=>{if(V.faltan||!await escrito||!sigue()||hondo!==true||sinProg)return false;sinProg=true;for(const q of progs){if(!q.A){q.A={};for(let i=gl.getProgramParameter(q.p,gl.ACTIVE_ATTRIBUTES);i-->0;){const n=gl.getActiveAttrib(q.p,i).name,l=gl.getAttribLocation(q.p,n);if(l>=0)q.A[n]=l;}}gl.deleteProgram(q.p);}gl.useProgram(null);return true;};
 const enciendeProg=async()=>{const t0=performance.now(),L=await(await saca('programas.json'))?.json();if(!L){location.reload();await new Promise(()=>{});}const N=L.map(([v,f],i)=>link(v,f,progs[i].A)),K=gl.getExtension('KHR_parallel_shader_compile');if(K)while(!N.every(n=>gl.getProgramParameter(n.p,K.COMPLETION_STATUS_KHR)))await new Promise(r=>setTimeout(r,8));
   N.forEach((n,i)=>{const q=progs[i];if(!gl.getProgramParameter(n.p,gl.LINK_STATUS))V.err.push('otra vez: '+gl.getProgramInfoLog(n.p));for(const s of [n.a,n.b]){gl.detachShader(n.p,s);gl.deleteShader(s);}q.p=n.p;for(const k in q.U){const u=q.U[k];u.l=gl.getUniformLocation(n.p,u.n);u.r=u.k=u.k1=undefined;}});sinProg=false;V.encendido=performance.now()-t0;};
-const draws=C.draws.map(d=>{const q=progs[d.p],va=gl.createVertexArray(),ti=trozoDe(IB,d.ix);gl.bindVertexArray(va);
-  for(const n in d.at){const l=gl.getAttribLocation(q.p,n),a=d.at[n];if(l<0)continue;const o0=ponVB(a.o);for(let c=0;c<(a.cols||1);c++){gl.enableVertexAttribArray(l+c);gl.vertexAttribPointer(l+c,a.size,a.type,!!a.norm,a.div?a.size*4*(a.cols||1):a.stride,o0+c*16);if(a.div)gl.vertexAttribDivisor(l+c,1);}}
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ti.b);
-  const o={...d,ix:d.ix-ti.o,ib:ti.b,q,va,m:new Float32Array(d.m),ut:'qPiel' in d.at?-1:gl.getAttribLocation(q.p,'qPiel')};
-  if(d.box)o.w=d.inst?null:caja3(d.box,d.m);
-  o.us=Object.entries(d.u).filter(([n])=>q.U[n]&&!(n in LUZ)&&![0x8B5E,0x8B5F,0x8B62,0x8DD2].includes(q.U[n].t)).map(([n,v])=>[q.U[n],v,n]);o.ts=Object.entries(q.U).filter(([,u])=>[0x8B5E,0x8B5F,0x8B62,0x8DD2].includes(u.t)).map(([n,u])=>[u,n,d.tx[n]||d.tx[n+'[0]']||[]]);return o;});
+const draws=C.draws.map((d,i)=>{const ti=trozoDe(IB,d.ix),o={...d,ix:d.ix-ti.o,ib:ti.b,q:progs[d.p],va:null,m:new Float32Array(d.m),ut:-1,us:[],ts:[],gn:Object.keys(d.gen||{}).filter(l=>+l<16).map(l=>[+l,d.gen[l]]),falta:!!ENT,parte:ENT?ENT.d[i]:0};if(d.box)o.w=d.inst?null:caja3(d.box,d.m);return o;});
+// What only the finished program can say: where its numbers go. In parts, when it is ready.
+const viste=o=>{const q=o.q;o.va=gl.createVertexArray();gl.bindVertexArray(o.va);
+  for(const n in o.at){const l=gl.getAttribLocation(q.p,n),a=o.at[n];if(l<0)continue;const o0=ponVB(a.o);for(let c=0;c<(a.cols||1);c++){gl.enableVertexAttribArray(l+c);gl.vertexAttribPointer(l+c,a.size,a.type,!!a.norm,a.div?a.size*4*(a.cols||1):a.stride,o0+c*16);if(a.div)gl.vertexAttribDivisor(l+c,1);}}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,o.ib);gl.bindVertexArray(null);o.ut='qPiel' in o.at?-1:gl.getAttribLocation(q.p,'qPiel');
+  o.us=Object.entries(o.u).filter(([n])=>q.U[n]&&!(n in LUZ)&&![0x8B5E,0x8B5F,0x8B62,0x8DD2].includes(q.U[n].t)).map(([n,v])=>[q.U[n],v,n]);o.ts=Object.entries(q.U).filter(([,u])=>[0x8B5E,0x8B5F,0x8B62,0x8DD2].includes(u.t)).map(([n,u])=>[u,n,o.tx[n]||o.tx[n+'[0]']||[]]);
+  if(!q.de){const U=q.U;q.de={L:Object.keys(LUZ).filter(k=>U[k]&&k!=='uColor').map(k=>[U[k],k]),R:['directionalLights[0].direction','hemisphereLights[0].direction'].filter(k=>U[k]).map(k=>[U[k],k])};}
+  for(const f of o.alVestir||[])f();o.alVestir=null;};
+if(!ENT)draws.forEach(viste);
 gl.bindVertexArray(null);
 await alto('geo');
 const quad=gl.createVertexArray(),qb=gl.createBuffer();gl.bindVertexArray(quad);
@@ -253,12 +308,12 @@ const mira=pos=>{if(!VI||Math.hypot(pos[0]-VI.en[0],pos[2]-VI.en[1])<.08)return;
 let tanda=0;const pon=(u,v)=>{if(u.r===v&&u.k===tanda)return;u.r=v;u.k=tanda;set(u,v);};
 // It leaves nothing behind for the browser to sweep: a walk used to throw away 5 MB per picture, and Chrome keeps some 70 MB for that. Hence the plain loops and the lists made beforehand.
 const MV=new Float32Array(16),NM=new Float32Array(9),uno=[0],solido1=[1,1,1,1];
-for(const d of draws){d.gn=Object.keys(d.gen||{}).filter(l=>+l<16).map(l=>[+l,d.gen[l]]);const q=d.q;if(!q.de){const U=q.U;q.de={L:Object.keys(LUZ).filter(k=>U[k]&&k!=='uColor').map(k=>[U[k],k]),R:['directionalLights[0].direction','hemisphereLights[0].direction'].filter(k=>U[k]).map(k=>[U[k],k])};}}
+let calor=false; // calor: drawn into a few pixels nobody sees, only so that the chip makes ready what it needs for it
 const tinte=d=>{if(d.tc0!==LUZ.uColor||d.tc1!==d.tono){d.tc0=LUZ.uColor;d.tc1=d.tono;d.tc=d.tc0.map(x=>1+(x-1)*d.tono);}return d.tc;};
 function pinta(list,vm,pm,pos,F,phase,twin){LUZ.uGemelo=twin?SIG:NOG;let last=-1,n=0,tri=0;const A=[],G=[],E={},dirs=[],fase=[phase],vivo=V.vivo,sp=vivo.switchPower;
   const liga=(k,tg,t)=>{if(A[k]!==t){A[k]=t;gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(tg,t);}},ata=(u,k,tg,t)=>{liga(k,tg,t);if(u.k1!==k){u.k1=k;gl.uniform1i(u.l,k);}},
     rumbo=w=>{for(let i=0;i<dirs.length;i+=2)if(dirs[i]===w)return dirs[i+1];const v=[0,0,0];for(let r=0;r<3;r++)v[r]=vm[r]*w[0]+vm[4+r]*w[1]+vm[8+r]*w[2];dirs.push(w,v);return v;};
-  for(let y=0;y<list.length;y++){const i=list[y],d=draws[i];if(d.no||d.dentro&&!V.abierto||ve&&!ve[i]&&!d.fuera&&!d.libre)continue;if(V.solo&&!V.solo(d))continue;if(d.solo&&(V.mirada||(d.solo===1)!==!!V.noche))continue;const pw=d.circ?sp?.[d.circ]??1:1;if(d.solo&&!pw)continue;if(d.w&&!cubre(F,d.w))continue;
+  for(let y=0;y<list.length;y++){const i=list[y],d=draws[i];if(!calor&&(d.no||d.falta||d.dentro&&!V.abierto||ve&&!ve[i]&&!d.fuera&&!d.libre))continue;if(V.solo&&!V.solo(d))continue;if(!calor&&d.solo&&(V.mirada||(d.solo===1)!==!!V.noche))continue;const pw=d.circ?sp?.[d.circ]??1:1;if(!calor&&(d.solo&&!pw||d.w&&!cubre(F,d.w)))continue;
     const q=d.q,U=q.U,s=d.st,pr=d.propio;if(d.p!==last){last=d.p;gl.useProgram(q.p);if(U.viewMatrix)pon(U.viewMatrix,vm);if(U.projectionMatrix)pon(U.projectionMatrix,pm);if(U.cameraPosition)pon(U.cameraPosition,pos);if(U.samplePhase)pon(U.samplePhase,fase);const L=q.de.L;for(let k=0;k<L.length;k++)pon(L[k][0],LUZ[L[k][1]]);}
     mul(vm,d.m,MV);if(U.modelViewMatrix)set(U.modelViewMatrix,MV);if(U.normalMatrix)set(U.normalMatrix,nrm(MV,NM));if(U.modelMatrix)set(U.modelMatrix,d.m);
     for(let k=0;k<d.us.length;k++){const x=d.us[k];pon(x[0],pr&&pr[x[2]]||vivo[x[2]]||x[1]);}if(d.circ&&pw<1&&U.diffuse)pon(U.diffuse,(pr?.diffuse||d.u.diffuse).map(x=>x*(d.solo?pw:.06+.94*pw)));if(U.uColor)pon(U.uColor,d.tono?tinte(d):LUZ.uColor);for(let k=0;k<q.de.R.length;k++){const x=q.de.R[k],w=vivo[x[1]]||d.u[x[1]];if(w)pon(x[0],rumbo(w));}
@@ -266,7 +321,7 @@ function pinta(list,vm,pm,pos,F,phase,twin){LUZ.uGemelo=twin?SIG:NOG;let last=-1
     if(LOD){if(U.cual)gl.uniform1i(U.cual.l,V.cual);if(U.marca)gl.uniform1f(U.marca.l,V.cual<0?i:(d.tx[C.progs[d.p].nombres[V.cual]]||[-1])[0]);}if(U.uK)gl.uniform1i(U.uK.l,d.k||0);if(U.pielBase){uno[0]=d.base;set(U.pielBase,uno);}if(U.pielN){uno[0]=d.nv;set(U.pielN,uno);}
     sw(gl.BLEND,!!s.b&&!LOD);if(s.b&&!LOD){const k=s.kb??=s.bf+'/'+s.be;if(E.b!==k){E.b=k;gl.blendFuncSeparate(...s.bf);gl.blendEquationSeparate(...s.be);}}sw(gl.DEPTH_TEST,!!s.dt);if(E.f!==s.df)gl.depthFunc(E.f=s.df);if(E.m!==!!s.dm)gl.depthMask(E.m=!!s.dm);sw(gl.CULL_FACE,!!s.cf);if(s.cf&&E.c!==s.cf)gl.cullFace(E.c=s.cf);if(E.ff!==s.ff){E.ff=s.ff;gl.frontFace(twin?4609-s.ff:s.ff);}sw(gl.POLYGON_OFFSET_FILL,!!s.po);if(s.po&&E.po!==(s.kp??=s.po+''))gl.polygonOffset(...s.po),E.po=s.kp;sw(gl.SAMPLE_ALPHA_TO_COVERAGE,!!s.a2c);if(!!s.a2c!==!!E.a2){E.a2=!!s.a2c;gl.colorMask(true,true,true,!E.a2);} // what is cut out by coverage leaves its coverage in alpha, which the glass in front would take for a shadow
     gl.bindVertexArray(d.va);for(let k=0;k<d.gn.length;k++){const l=d.gn[k][0],g=d.gn[k][1];if(G[l]!==g){G[l]=g;gl.vertexAttrib4f(l,g[0],g[1],g[2],g[3]);}}if(d.ut>=0&&G[d.ut]!==solido1){G[d.ut]=solido1;gl.vertexAttrib2f(d.ut,1,1);}
-    const ty=d.i32?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,pide=V.mirada&&s.b&&V.mirada(i);d.inst?gl.drawElementsInstanced(gl.TRIANGLES,d.n,ty,d.ix,d.inst):gl.drawElements(gl.TRIANGLES,d.n,ty,d.ix);if(pide)gl.endQuery(gl.ANY_SAMPLES_PASSED);n++;tri+=d.n*(d.inst||1);}
+    const ty=d.i32?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,pide=V.mirada&&s.b&&V.mirada(i);d.inst?gl.drawElementsInstanced(gl.TRIANGLES,calor?3:d.n,ty,d.ix,calor?1:d.inst):gl.drawElements(gl.TRIANGLES,calor?3:d.n,ty,d.ix);if(pide)gl.endQuery(gl.ANY_SAMPLES_PASSED);n++;tri+=d.n*(d.inst||1);}
   if(E.a2)gl.colorMask(true,true,true,true);V.n+=n;V.tri+=tri/3;}
 // ---- the hour. The skin holds the light of the sky at one hour: another hour is that light in another colour. The sun is exact at every hour:
 // its shadow is drawn again, once, when it moves, from a small mesh of what stops it.
@@ -283,7 +338,7 @@ const ponSombra=async(on,W=4096,H=2048)=>{if(!SH||shTex===undefined)return;sol??
   gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);};
 // The park keeps the shadows of its trees and houses in a small map of its own (cover): drawn again when the sun has moved.
 const PQ=(C.parque||[]).map(i=>draws[i]).filter(d=>d.u.slope);let parque=PQ.length?{slope:[...PQ[0].u.slope]}:null;
-const ponParque=s=>{const p=parque;if(!p||!s||(s[0]-p.slope[0])**2+(s[1]-p.slope[1])**2<1e-5)return;const t=PQ[0].tx.cover[0],hoja=PQ[0].tx.leaves[0],n=C.texs[t].w;
+const ponParque=s=>{const p=parque;if(!p||!s||V.faltan||(s[0]-p.slope[0])**2+(s[1]-p.slope[1])**2<1e-5)return;const t=PQ[0].tx.cover[0],hoja=PQ[0].tx.leaves[0],n=C.texs[t].w;
   if(CA[t]&&!p.suya){const o=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(T2,o);gl.texStorage2D(T2,1,gl.R8,n,n);const par=C.texs[t].par;for(const k in par)gl.texParameteri(T2,+k,par[k]);gl.deleteTexture(tex[t]);tex[t]=o;p.suya=true;} // a packed picture cannot be drawn on
   if(!p.q){p.q=done(link('#version 300 es\nlayout(location=0) in vec4 qPos;layout(location=1) in vec4 surface;uniform vec3 posA,posB;uniform vec2 slope;out vec3 d;void main(){vec3 p=posA+qPos.xyz*posB;d=surface.xyz;gl_Position=vec4(((p.xz-p.y*slope+vec2(57.,79.))/330.+.5)*2.-1.,.98-p.y*.035,1.);}','#version 300 es\nprecision highp float;uniform sampler2D leaves;in vec3 d;out vec4 o;void main(){if(d.z>7.5&&d.z<8.5&&texture(leaves,d.xy).a<.45)discard;o=vec4(1.-gl_FragCoord.z,0.,0.,1.);}'));
     p.va=PQ.map(d=>{const va=gl.createVertexArray();gl.bindVertexArray(va);['qPos','surface'].forEach((k,l)=>{const a=d.at[k],o0=ponVB(a.o);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,a.size,a.type,!!a.norm,a.stride,o0);});gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,d.ib);return va;});gl.bindVertexArray(null);}
@@ -374,7 +429,7 @@ const cosas=V.cosas=(C.muebles||[]).map((m,i)=>({...m,i,t:m.t0,meta:m.t0,puesta:
   for(const v of c.vis)for(const d of por.get(v.o)||[]){c.de.add(d);if(!oculta.has(d))oculta.set(d,[]);oculta.get(d).push([c,v.v]);}
   for(const v of c.inst)for(const d of por.get(v.o)||[]){c.de.add(d);laminas.push([c,d,v]);}
   // the weave of a blind does not stretch with it
-  for(const v of c.tela||[])for(const d of por.get(v.o)||[]){c.de.add(d);const q=d.us.find(x=>x[2]==='k_uv');if(q)telas.push([c,q,v.u,q[1]]);}}
+  for(const v of c.tela||[])for(const d of por.get(v.o)||[]){c.de.add(d);const hila=()=>{const q=d.us.find(x=>x[2]==='k_uv');if(q)telas.push([c,q,v.u,q[1]]);};d.va?hila():(d.alVestir??=[]).push(hila);}}
  // a drawer inside a cupboard goes with the cupboard first
  for(const q of movil.values())q.l.sort((a,b)=>b[0].de.size-a[0].de.size);}
 for(const i of !LOD&&C.vistas?.dentro||[])if(draws[i])draws[i].dentro=1;
@@ -383,7 +438,7 @@ const coloca=cs=>{V.abierto=cosas.some(c=>c.t!==c.t0);const toca=new Set();for(c
   const v=oculta.get(d);if(v){const en=([c,l])=>l[c.t<=0?0:Math.max(1,Math.round(c.t*(l.length-1)))];d.no=!(v[0][1][0]?v.every(en):v.some(en));}d.fuera=cosas.some(c=>c.de.has(d)&&c.t!==c.t0);}
  for(const [c,q,l,k] of telas)if(cs.includes(c)){const x=c.t*(l.length-1),i=Math.min(l.length-2,Math.floor(x)),[a,b,e,f]=l[i].map((v,r)=>v+(l[i+1][r]-v)*(x-i));q[1]=[a*k[0]+b,e*k[1]+f,a*k[2],e*k[3]];}
  for(const [c,d,v] of laminas)if(cs.includes(c)){const l=v.m;const a=d.at.instanceMatrix;if(!a)continue;const x=c.t*(l.length-1),i=Math.min(l.length-2,Math.floor(x)),f=x-i,A=d.laminas??=new Float32Array(base64f(v.b)),M=A.slice(0,16*d.inst);for(let k=0;k<d.inst;k++){const p=l[i][k],q=l[i+1][k];if(!p||!q)continue;const h=p[0]&&q[0];M[k*16+5]=h?p[0]+(q[0]-p[0])*f:0;M[k*16+12]=p[1]+(q[1]-p[1])*f;M[k*16+13]=h?p[2]+(q[2]-p[2])*f:p[0]?p[2]:q[2];}
-  const o=ponVB(a.o);gl.bufferSubData(gl.ARRAY_BUFFER,o,M);if(d.w)d.w=null;}
+  const o=ponVB(a.o);gl.bufferSubData(gl.ARRAY_BUFFER,o,M);d.puestas=M;if(d.w)d.w=null;}
  // the daylight of the rooms
  const P=cosas.filter(c=>c.rollo>=0),E=cosas.filter(c=>c.dia);if(P.length||E.length){const r=new Array(8).fill(1),b=[...(E[0]?.dia.at(-1)||[1,1,1,1])];for(const c of P)r[c.rollo]=c.t;for(const c of E){const x=c.t*(c.dia.length-1),i=Math.min(c.dia.length-2,Math.floor(x));for(let k=0;k<4;k++)if(c.dia.some(v=>v[k]!==c.dia[0][k]))b[k]=c.dia[i][k]+(c.dia[i+1][k]-c.dia[i][k])*(x-i);}
   LUZ.rollerLift=r;LUZ.blindDay=b;LUZ.uPersiana[0]=P.some(c=>c.t!==c.t0)||E.some(c=>c.t!==c.t0)?1:0;}
@@ -408,13 +463,13 @@ V.arriba=q=>{let i=-1,m=.75;for(const c of cosas)if(c.tipo==='persiana'){const b
 V.recoloca=()=>{const l=cosas.filter(c=>c.t!==c.base||c.puesta===null);if(l.length)coloca(l);};
 V.abre=dt=>{const a=abre(dt),b=alcanza(dt);return a||b;};V.recoloca();
 // One finished picture, for comparing: n samples of the lens.
-V.foto=(cam,n=1)=>{size();media();if(cam.exposure){gl.bindFramebuffer(gl.FRAMEBUFFER,expos[ei].b);gl.clearBufferfv(gl.COLOR,0,[cam.exposure,0,0,1]);}else{sample(cam,0,'meter');meter(1,true,false);}
+V.foto=(cam,n=1)=>{despiertaSol();size();LUZ.surfaceBias[0]=0;LUZ.uCortes=[16];media();if(cam.exposure){gl.bindFramebuffer(gl.FRAMEBUFFER,expos[ei].b);gl.clearBufferfv(gl.COLOR,0,[cam.exposure,0,0,1]);}else{sample(cam,0,'meter');meter(1,true,false);}
   gl.bindFramebuffer(gl.FRAMEBUFFER,mean.b);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.clearBufferfv(gl.COLOR,0,[0,0,0,0]);for(let i=0;i<n;i++)sample(cam,i,'mean',1/(i+1));show();const e=gl.getError();if(e)V.err.push('gl '+e);const x=new Float32Array(4);gl.bindFramebuffer(gl.FRAMEBUFFER,expos[ei].b);gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,x);return {n:V.n,tri:V.tri,exp:x[0],err:V.err.slice(0,5)};};
 // ---- walking: keys or a finger, eyes at 1.6 m, feet only where a person fits
 if(!Q.has('foto')){const cam=V.cam={pos:[9.79,1.6,-4.18],yaw:.894,pitch:-.05,fov:62},keys=new Set(),W=C.walk;let last=0,quiet=0,n=0,parado=0,turno=0,first=true,dirty=true,done=false,bob=null;const REPOSO=+(Q.get('muestras')||48);
   // Walking: a third of the pixels to begin with on a fine screen, and one step less, for good, each time two dozen frames in a row are slow.
-  const ANDA=[+(Q.get('cortes')||6)],QUIETA=[16];const PASOS=[1,.8,.67,.565,.46],fijo=+Q.get('andar'),guarda=(k,x)=>{try{return x===undefined?localStorage.getItem(k):localStorage.setItem(k,x);}catch{return null;}},ritmo=[];let ip=Math.min(4,+(guarda('ligero-paso2')??(innerWidth*innerHeight*Math.min(2,devicePixelRatio||1)**2>3e6?2:0))||0),antes=0,salta=6,seguido=false;V.paso=()=>fijo||PASOS[ip];
-  const juzga=t=>{const d=t-antes;antes=t;if(!seguido){seguido=true;return;}if(fijo)return;if(salta>0){salta--;return;}ritmo.push(d);if(ritmo.length<24)return;const m=ritmo.sort((a,b)=>a-b)[12];ritmo.length=0;if(m>Math.max(26,Math.min(34,V.cadencia())*1.25)&&ip<4){ip++;salta=6;guarda('ligero-paso2',ip);}};
+  const ANDA=[+(Q.get('cortes')||6)],QUIETA=[16];const PASOS=[1,.8,.67,.565,.46],fijo=+Q.get('andar'),guarda=(k,x)=>{try{return x===undefined?localStorage.getItem(k):localStorage.setItem(k,x);}catch{return null;}},ritmo=[];let ip=Math.min(4,+(guarda('ligero-paso3')??(innerWidth*innerHeight*Math.min(2,devicePixelRatio||1)**2>3e6?2:0))||0),antes=0,salta=6,seguido=false;V.paso=()=>fijo||PASOS[ip];
+  const juzga=t=>{const d=t-antes;antes=t;if(!seguido){seguido=true;return;}if(fijo)return;if(V.faltan||!V.cadencia()){ritmo.length=0;return;}if(salta>0){salta--;return;}ritmo.push(d);if(ritmo.length<24)return;const m=ritmo.sort((a,b)=>a-b)[12];ritmo.length=0;if(m>Math.max(26,Math.min(50,V.cadencia())*1.25)&&ip<4){ip++;salta=6;guarda('ligero-paso3',ip);}};
   const free=(x,z)=>V.libre?V.libre(x,z):W.some(p=>Math.abs(p[0]-x)<.2&&Math.abs(p[1]-z)<.2);
   addEventListener('keydown',e=>{keys.add(e.code);dirty=true;if(/^Arrow/.test(e.code))e.preventDefault();});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
   let ptr=null;canvas.addEventListener('pointerdown',e=>{ptr=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);});canvas.addEventListener('pointerup',()=>ptr=null);canvas.addEventListener('pointermove',e=>{if(!ptr)return;cam.yaw+=(e.clientX-ptr[0])*.0032;cam.pitch=Math.max(-1.3,Math.min(1.3,cam.pitch+(e.clientY-ptr[1])*.0032));ptr=[e.clientX,e.clientY];dirty=true;});
@@ -430,7 +485,7 @@ if(!Q.has('foto')){const cam=V.cam={pos:[9.79,1.6,-4.18],yaw:.894,pitch:-.05,fov
   const quita=()=>{paso++;if(!puesta)return;puesta=false;V.alMover?.();canvas.style.display='';lamina.style.display='none';lc.transferFromImageBitmap(null);};
   const avisa=()=>Q.has('avisa')&&fetch('http://127.0.0.1:7011/estado.json',{method:'PUT',body:JSON.stringify({s:performance.now()/1e3|0,dpr:devicePixelRatio,ancho:innerWidth,alto:innerHeight,astc:V.astc,tex:V.texMB,rt:V.rtMB,hondo:!!hondo,err:V.err.slice(0,3),heap:performance.memory?.usedJSHeapSize/1e6})}).catch(()=>{});
   const tick=t=>{requestAnimationFrame(tick);const dt=Math.min(.05,(t-last)/1000);if(parado>1)ocio(t-last);parado++;last=t;let dist=0;if(V.quieto)keys.clear();V.antes?.(dt);if(hondo){if(dirty||keys.size||V.palo)V.despierta();return;}const palo=V.palo,f=palo?-palo[1]:(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),s=palo?palo[0]:(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),g=(keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0);
-    if(g){cam.yaw+=g*dt*1.6;dirty=true;}if(f||s){const c=Math.cos(cam.yaw),q=Math.sin(cam.yaw),k=(keys.has('ShiftLeft')||keys.has('ShiftRight')?2.6:1.5)*dt*Math.min(1,Math.hypot(f,s))/Math.hypot(f,s),dx=(-q*f+c*s)*k,dz=(-c*f-q*s)*k,[x,y,z]=cam.pos;if(free(x+dx,z+dz))cam.pos=[x+dx,y,z+dz];else if(free(x+dx,z))cam.pos=[x+dx,y,z];else if(free(x,z+dz))cam.pos=[x,y,z+dz];dist=Math.hypot(cam.pos[0]-x,cam.pos[2]-z);dirty=true;if(NV&&Math.hypot(cam.pos[0]-(V.ult?.[0]??99),cam.pos[2]-(V.ult?.[2]??99))>.4){V.ult=[...cam.pos];V.acerca(cam.pos);}}
+    if(g){cam.yaw+=g*dt*1.6;dirty=true;}if(f||s){const c=Math.cos(cam.yaw),q=Math.sin(cam.yaw),k=(keys.has('ShiftLeft')||keys.has('ShiftRight')?2.6:1.5)*dt*Math.min(1,Math.hypot(f,s))/Math.hypot(f,s),dx=(-q*f+c*s)*k,dz=(-c*f-q*s)*k,[x,y,z]=cam.pos;if(free(x+dx,z+dz))cam.pos=[x+dx,y,z+dz];else if(free(x+dx,z))cam.pos=[x+dx,y,z];else if(free(x,z+dz))cam.pos=[x,y,z+dz];dist=Math.hypot(cam.pos[0]-x,cam.pos[2]-z);dirty=true;if(NV&&Math.hypot(cam.pos[0]-(V.ult?.[0]??99),cam.pos[2]-(V.ult?.[2]??99))>.4){V.ult=[...cam.pos];V.acerca(cam.pos);if(V.faltan&&V.espero())V.alFaltar?.();}}
     if(V.abre(dt))dirty=true;if(dirty){dirty=false;parado=0;done=puede=false;V.despierta();despiertaSol();quiet=t;n=0;juzga(t);size(V.paso(),Math.ceil(NS/2));LUZ.surfaceBias[0]=Math.max(-1,Math.log2(V.paso()));LUZ.uCortes=ANDA;if(first){sample(cam,0,'meter');meter(1,true,false);V.previo=R.sig;}V.previo=R.sig;sample(cam,0,'screen');[R.sig,R.mips[0]]=[R.mips[0],R.sig];brillo();V.previo=null;if(dist||first)meter(1-Math.exp(-dist*1.35),false,true);first=false;quita();V.cuadros.push(t);if(V.cuadros.length>600)V.cuadros.shift();return;}
     seguido=false;if(done||t-quiet<140)return;parado=0;size();LUZ.surfaceBias[0]=0;LUZ.uCortes=QUIETA;media();sample(cam,n,'mean',1/(n+1));n++;show();if(n>=REPOSO){done=true;const listo=fija(),W=R.w,H=R.h,yo=++turno;suelta();duermeSol();V.reposo=t;if(Q.get('recoge')!=='0')listo.then(()=>{if(done&&yo===turno)apaga();}).then(()=>new Promise(r=>setTimeout(r,3000))).then(()=>V.recoge(()=>done&&yo===turno)).catch(x=>{V.vela='recoge: '+x;}).then(()=>{if(done&&yo===turno){puede=true;return vacia();}});else listo.then(vacia);if(Q.has('avisa'))setTimeout(avisa,500);}};
   requestAnimationFrame(tick);
@@ -458,5 +513,25 @@ precision highp float;uniform sampler2D s;uniform float n;void main(){ivec2 z=te
   gl.bindFramebuffer(gl.FRAMEBUFFER,g.o.b);gl.readPixels(0,0,N,1,gl.RGBA,gl.UNSIGNED_BYTE,px);for(let i=0;i<N;i++)if(px[4*i])sale[i]=1;V.mirada=null;
   for(const [i,q,t2] of pid){while(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))await new Promise(r=>setTimeout(r,0));if(gl.getQueryParameter(q,gl.QUERY_RESULT)){sale[i]=1;if(!t2)cerr[i]=1;}gl.deleteQuery(q);}draws.forEach((d,i)=>{if(d.solo)sale[i]=cerr[i]=1;});if(!cosas.length)return [...sale];for(const c of cosas)c.t=c.meta=c.t0;coloca(cosas);return [...sale].map((v,i)=>v?cerr[i]?1:2:0);};  // 2: only with cupboards and drawers open
 if(LOD)V.niveles=(cam,off)=>{size();const o=new Map(),b=new Float32Array(R.w*R.hs*4);for(const s in state)delete state[s];for(let c=0;c<LOD.SLOTS;c++){V.cual=c;const vm=view(cam.pos,cam.yaw,cam.pitch),pm=persp(cam.fov||62,R.w/R.h,.05,1200);V.fondo=[0,-1,0,1];scene(vm,pm,cam.pos,0,0);gl.bindFramebuffer(gl.FRAMEBUFFER,R.one.b);gl.readPixels(0,M,R.w,R.hs,gl.RGBA,gl.FLOAT,b);for(let i=0;i<b.length;i+=4){const t=Math.round(b[i+1]);if(t<0||b[i]>50)continue;let h=o.get(t);if(!h)o.set(t,h=new Array(20).fill(0));h[Math.max(0,Math.min(19,Math.floor((b[i]+off)*2)+8))]++;}}return [...o];};
+// The very first drawing of a piece makes the chip prepare it, and that stopped the walk for a quarter of a second: here it is done beforehand, a few pieces in each frame.
+let horno=null;const calienta=async L=>{if(Q.get('calor')==='0')return;if(!horno){const b=gl.createFramebuffer(),c=gl.createRenderbuffer(),z=gl.createRenderbuffer(),S=R?.S||4;gl.bindRenderbuffer(gl.RENDERBUFFER,c);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,+(Q.get('msaa')||4),gl.RGBA16F,4,4);gl.bindRenderbuffer(gl.RENDERBUFFER,z);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,+(Q.get('msaa')||4),gl.DEPTH24_STENCIL8,4,4);gl.bindFramebuffer(gl.FRAMEBUFFER,b);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,c);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_STENCIL_ATTACHMENT,gl.RENDERBUFFER,z);horno=b;}
+  const visto=new Set(),P=L.filter(i=>{const d=draws[i],k=[d.p,Object.keys(d.at).map(n=>n+d.at[n].type+d.at[n].size+d.at[n].stride),d.st.b&&d.st.bf+''+d.st.be,d.st.a2c].join();if(visto.has(k))return false;visto.add(k);return true;});
+  for(let i=0;i<P.length;i+=2){if(hondo||sinProg)return;const n=V.n,tri=V.tri;for(const s in state)delete state[s];gl.bindFramebuffer(gl.FRAMEBUFFER,horno);gl.viewport(0,0,4,4);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.STENCIL_TEST);gl.colorMask(true,true,true,true);tanda++;calor=true;try{pinta(P.slice(i,i+2),view(INICIO,0,0),persp(62,1,.05,1200),INICIO,[],0,false);}finally{calor=false;}V.n=n;V.tri=tri;gl.bindVertexArray(null);for(const s in state)delete state[s];await new Promise(requestAnimationFrame);}};
+// A piece appears when everything it needs is in: its first triangles, its program, its materials.
+const revisa=()=>{const L=[];draws.forEach((d,i)=>{if(d.falta&&d.va&&llego[d.parte]&&d.ts.every(([,n,l])=>capas[n]||l.every(t=>!(t>=0)||t in tex||C.texs[t]?.noche||t===SOL0||t===C.env?.id)))L.push(i);});return L;},muestra=L=>{for(const i of L)draws[i].falta=false;};
+if(ENT){if(!PT)ENT.l.forEach((_,i)=>llego[i]=true);for(const d of draws)if(d.q.U)viste(d);muestra(revisa());}
 if(SOL0)await V.hora(C.luz.min);
-V.C=C;V.draws=draws;V.persp=persp;V.view=view;V.listo=true;document.title='listo';V.acerca(V.cam?.pos||INICIO);$('m').textContent=Q.has('foto')?'':'listo';
+// The rest of the house, part by part. If the line fails it is asked for again until it comes.
+// The next part goes first, by itself; what is left of the rest and, one at a time, sharper materials, beside the ones after it. The finest, when the house is whole.
+const resto=async()=>{let pares=null;if(!INI)conParte(PT.tx[1]).catch(()=>{});for(;;){const s=siguiente();if(s<0){if(PT.l.every((_,i)=>llego[i]))break;await new Promise(r=>setTimeout(r,300));continue;}
+   try{enlaza(PT.pr[s]);await traeParte(s);}catch(x){await falla(s,x);continue;}
+   if(!pares){V.finas=true;pares=Promise.all([V.acerca(V.cam?.pos||INICIO),deDia()]).then(()=>V.toca?.());pares.catch(()=>{});if(NV)refina();}
+   await enlazados(PT.pr[s]);for(const d of draws)if(!d.va&&d.q.U)viste(d);if(s===PT.n-1||PT.l.every((_,i)=>llego[i]))await pares.catch(x=>V.err.push('texturas '+x.message));const L=revisa();await calienta(L);muestra(L);V.recoloca();V.faltan=PT.l.filter((_,i)=>!llego[i]).length;V.toca?.();hito('parte'+s);}
+  {const L=revisa();await calienta(L);muestra(L);const q=draws.filter(d=>d.falta);if(q.length)V.err.push('sin acabar: '+q.length+' '+q[0].name);}
+  ponParque(V.vivo.slope);V.toca?.();escribeProg();V.acerca(V.cam?.pos||INICIO).then(()=>hito('finas'),()=>{});
+  // whole at last: the files, as if they had come whole, to the browser's own store
+  const c=await alma;for(const [f] of PT.f){const M=espejo[f];delete espejo[f];if(c)try{await c.put(D+f,new Response(new Blob([M])));enDisco.add(f);}catch(x){V.vela=f+': '+x;}}hito('entera');V.alAcabar?.();};
+// Later visits: the rest of the programs, those of the room one stands in first.
+const completa=async()=>{const ya=new Set(ENT.l.map((_,i)=>i).slice(0,INI+1)),no=s=>!ya.has(s);while(ya.size<ENT.n){const s=ENT.q[donde(V.cam?.pos||INICIO)].find(no)??ENT.l.findIndex((_,i)=>no(i));ya.add(s);enlaza(ENT.pr[s]);await enlazados(ENT.pr[s]);for(const d of draws)if(!d.va&&d.q.U)viste(d);const L=revisa();if(L.length){await calienta(L);muestra(L);V.recoloca();V.toca?.();}V.faltan=ENT.n-ya.size;}
+  {const q=draws.filter(d=>d.falta);if(q.length)V.err.push('sin acabar: '+q.length+' '+q[0].name);}escribeProg();hito('entera');calientaTodo();},calientaTodo=()=>setTimeout(()=>{if(!hondo)calienta(draws.map((_,i)=>i));},1500);
+V.espejo=espejo;V.C=C;V.draws=draws;V.persp=persp;V.view=view;V.listo=true;hito('listo');if(PT)resto().catch(x=>V.err.push('resto '+x.stack));else if(ENT)completa().catch(x=>V.err.push('completa '+x.stack));else{hito('entera');if(!Q.has('foto')&&!LOD)calientaTodo();}document.title='listo';V.acerca(V.cam?.pos||INICIO);$('m').textContent=Q.has('foto')?'':'listo';

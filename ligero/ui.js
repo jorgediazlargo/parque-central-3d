@@ -7,12 +7,14 @@ const $=id=>document.getElementById(id),movil=matchMedia('(pointer:coarse)').mat
 const fallo=t=>{$('error').textContent=t;$('error').hidden=false;$('enter').textContent='No se ha podido cargar';};
 if(document.documentElement.dataset.sin){fallo('Este navegador no puede mostrar la casa: su tarjeta gráfica no lee las texturas comprimidas. Prueba con Chrome, Edge o Safari al día.');throw Error('sin ASTC ni BC7');}
 const total=+localStorage.getItem('piel-bytes')||3.2e7;let leido=0,visto=0;
-const avanza=n=>{leido+=n;if(!document.body.classList.contains('loading'))return;const p=Math.min(97,leido/total*100)|0;if(p<=visto)return;visto=p;$('loadbar').firstElementChild.style.transform=`scaleX(${p/100})`;$('loadbar').setAttribute('aria-valuenow',p);$('enter').textContent=`Cargando vivienda… ${p} %`;};
+const avanza=n=>{leido+=n;if(!document.body.classList.contains('loading'))return;const p=Math.min(97,leido/(globalThis.__v?.espera||total)*100)|0;if(p<=visto)return;visto=p;$('loadbar').firstElementChild.style.transform=`scaleX(${p/100})`;$('loadbar').setAttribute('aria-valuenow',p);$('enter').textContent=`Cargando vivienda… ${p} %`;};
 globalThis.__baja=avanza;
-let V,P;try{[P]=await Promise.all([fetch('datos/planta.json').then(r=>r.json()),import('./visor.js?v=c583d2c509')]);V=globalThis.__v;}catch(e){console.error(e);fallo('No se ha podido abrir la casa. Recarga la página; si sigue igual, prueba con Chrome o Safari al día.');throw e;}
-localStorage.setItem('piel-bytes',leido);V.ui=true;V.quieto=true;
+let V,P;try{[P]=await Promise.all([fetch('datos/planta.json').then(r=>r.json()),import('./visor.js?v=92d12e267b')]);V=globalThis.__v;}catch(e){console.error(e);fallo('No se ha podido abrir la casa. Recarga la página; si sigue igual, prueba con Chrome o Safari al día.');throw e;}
+if(!V.espera)localStorage.setItem('piel-bytes',leido);V.ui=true;V.quieto=true;
 const cam=V.cam;let jugando=false,arr=null,avisoT,estancia='';
 const avisa=t=>{$('notice').textContent=t;$('notice').classList.add('visible');clearTimeout(avisoT);avisoT=setTimeout(()=>$('notice').classList.remove('visible'),2200);};
+// the first visit comes in parts: who walks faster than the line is told
+let dicho=0;V.alFaltar=()=>{if(jugando&&performance.now()-dicho>6e3){dicho=performance.now();avisa('Trayendo esta estancia…');}};
 // ---- views and plan
 // the same walls, furniture and doors in the way as in the full viewer; a view that starts inside one begins at the nearest free place
 const son=sonidos(V,P);try{son.on=localStorage.getItem('ligero-sonido')!=='0';}catch{}$('ambience').checked=son.on;$('ambience').onchange=()=>{son.on=$('ambience').checked;try{localStorage.setItem('ligero-sonido',son.on?'1':'0');}catch{}};
