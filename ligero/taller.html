@@ -1,0 +1,14 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="data:,"><title>Taller del salón · Parque Central</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#2a241e}#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#m{display:none}#espera{position:fixed;inset:0;display:grid;place-items:center;color:#f4eee6;font:17px/1.5 system-ui;background:#2a241ecc;text-align:center;padding:24px}#espera a,#vuelta{color:#f4eee6}#vuelta{position:fixed;z-index:30;left:16px;top:16px;padding:10px 14px;border-radius:8px;background:#241f1af2;font:15px/1.4 system-ui;text-decoration:none}#vuelta:focus-visible{outline:2px solid #e8b98a}</style>
+<canvas id="c" aria-label="El salón, para mover los muebles"></canvas><div id="m"></div><a id="vuelta" href="./">Volver a la casa</a><div id="espera" role="status">Abriendo la casa…</div>
+<script type="module">
+// The house never goes to sleep while the workshop is open: what is painted lives in its memory.
+const q=new URLSearchParams(location.search);q.set('recoge','0');q.set('hondo','0');q.set('gz','');history.replaceState(null,'','?'+q);
+const e=document.getElementById('espera'),fin=t=>{e.textContent=t;};
+try{await import('./visor.js');const V=globalThis.__v,{json}=await import('./taller/datos.js');
+// the workshop knows one painting of the house, place by place: with another it would put the light where it does not belong
+const C=V.C;let h=0x811c9dc5;for(const c of [`${C.W},${C.H},${C.VH}`,...C.draws.map(d=>`${d.n},${d.nv},${d.inst},${d.base},${d.ix}`)].join('|'))h=Math.imul(h^c.charCodeAt(0),0x01000193)>>>0;
+if((await json('tex.json')).firma!==h)fin('La casa se ha vuelto a pintar y el taller todavía no está al día.');
+else{V.mueve({pos:[9.79,1.6,-4.18],yaw:.894,pitch:-.25,fov:62});fin('Preparando el taller. La primera vez tarda unos veinte segundos…');await new Promise(r=>setTimeout(r,300));
+const M=globalThis.M=await (await import('./taller/mueble.js')).abre(V,new URL('taller/',location.href).href);globalThis.panelTaller=(await import('./taller/panel.js')).panel(V,M);e.remove();V.toca();}}catch(x){console.error(x);fin('No se ha podido abrir el taller: '+x.message);}
+</script></html>
