@@ -19,6 +19,26 @@ import {probeVolume,fetchProbeData,patchLighting,liveHooks} from './lighting.mjs
 // daylight alone (data.dayOff, same UVs), for Luces encendidas unticked.
 // RGBM needs the alpha untouched: decode without premultiplication or colour conversion.
 const bitmaps=new THREE.ImageBitmapLoader().setOptions({imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none'});
+// The pages and probes carry the bake's version, which a re-denoise keeps. The browser may only keep a
+// file for good (index.html) under the hash of its own content, stamped here by scripts/version.mjs.
+const BY_CONTENT=new Map([
+  './assets/house-light-0-media.webp?v=887282a5a2',
+  './assets/house-light-1-media.webp?v=5a5034c3a7',
+  './assets/house-night-0-media.webp?v=5dd53f8cdd',
+  './assets/house-night-1-media.webp?v=338ff33115',
+  './assets/house-dayoff-0-media.webp?v=2b7af53d59',
+  './assets/house-dayoff-1-media.webp?v=345bfb20bf',
+  './assets/house-probes.bin?v=19dff0f29d',
+  './assets/house-night-probes.bin?v=6f4829f1c8',
+  './assets/house-dayoff-probes.bin?v=4712930382',
+  './assets/salon-light-0.webp?v=8985fd7362',
+  './assets/salon-light-1.webp?v=780238eab9',
+  './assets/salon-night-0.webp?v=9f2cb79845',
+  './assets/salon-night-1.webp?v=35bd66a92a',
+  './assets/salon-dayoff-0.webp?v=8baeb87d2b',
+  './assets/salon-dayoff-1.webp?v=d85c66855d',
+].map(u=>[u.slice(9,u.indexOf('?')),u.slice(u.indexOf('=')+1)]));
+export const versionOf=(name,bake)=>BY_CONTENT.get(name)??bake;
 const bakeVersion=data=>data.contextSha256.slice(0,10)+data.samples;
 // Without its own bake (an older house-light.json) 'dayoff' is the day.
 const modeOf=(data,m)=>m==='dayoff'&&!data.dayOff?'day':m;
@@ -35,7 +55,7 @@ const salonUsable=(s,data)=>!!s&&s.data.houseContextSha256===data.contextSha256&
 // The skirting, the wall's returns (faces along x) and its west end (x < 5.4, the door head)
 // keep the house bake: the salon bake is blotchy on those small faces.
 const SALON_OPEN={x:10.18,z:-3.70,x0:7.915};
-const loadPages=(names,version)=>Promise.all(names.map(name=>bitmaps.loadAsync('./assets/'+name.replace(/^(house-(?:light|night|dayoff)-\d)\.webp$/,'$1-media.webp')+'?v='+version)));
+const loadPages=(names,version)=>Promise.all(names.map(n=>n.replace(/^(house-(?:light|night|dayoff)-\d)\.webp$/,'$1-media.webp')).map(name=>bitmaps.loadAsync('./assets/'+name+'?v='+versionOf(name,version))));
 // Requests the bake of `mode` now (its JSON and UVs) and its pages and probes once
 // `after` settles, so it downloads alongside the geometry; loadLightmap takes the result.
 // The JSON and the UVs are versioned by content (scripts/version.mjs); the pages and
@@ -51,7 +71,7 @@ export function fetchLightmap(mode='day',{after=null}={}){
   const maps=Promise.all([json,after]).then(([data])=>{
     if(data.encoding!=='rgbm-sqrt-range-64')throw Error('Iluminación con un formato antiguo.');
     const m=modeOf(data,mode),{pages,probes,version}=bakeFiles(data,m);
-    return Promise.all([loadPages(lowPages(data,m)||pages,version),fetchProbeData(probes,version),salon.then(s=>salonUsable(s,data)?loadPages(salonFiles(s.data,m),bakeVersion(s.data)):null)]);
+    return Promise.all([loadPages(lowPages(data,m)||pages,version),fetchProbeData(probes,versionOf(probes,version)),salon.then(s=>salonUsable(s,data)?loadPages(salonFiles(s.data,m),bakeVersion(s.data)):null)]);
   });
   // Loopback can decode both sets concurrently. Keep the low pages as a fallback.
   const full=Promise.all([json,after]).then(([data])=>{const m=modeOf(data,mode),f=bakeFiles(data,m);return lowPages(data,m)?loadPages(f.pages,f.version):null;});
@@ -91,7 +111,7 @@ export async function loadLightmap(renderer,sourceHash,lighting,{upCoves=[],pref
     next=modeOf(data,next);
     if(next===current)return false;
     const f=bakeFiles(data,next);
-    modes[next]??=Promise.all([loadPages(f.pages,f.version),fetchProbeData(f.probes,f.version),salon?loadPages(salonFiles(salon.data,next),bakeVersion(salon.data)):null])
+    modes[next]??=Promise.all([loadPages(f.pages,f.version),fetchProbeData(f.probes,versionOf(f.probes,f.version)),salon?loadPages(salonFiles(salon.data,next),bakeVersion(salon.data)):null])
       .then(([b,p,s])=>({bitmaps:b,probes:p,salonBitmaps:s})).catch(e=>{delete modes[next];throw e;});
     const v=await modes[next];
     show(v.bitmaps,v.salonBitmaps);

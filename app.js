@@ -34,7 +34,7 @@ import {Reflector} from './assets/Reflector.js';
 import {sunGates,ReflectionProbes,captureSize,probeRooms,lightObject,pocketUniforms} from './lighting.mjs?v=3f26e794f3';
 import {Post} from './post.mjs?v=78917e051f';
 import {artwork,curtainMaterial} from './salon.mjs?v=b7250cae86';
-import {loadLightmap,fetchLightmap} from './lightmap.mjs?v=099dd41fa5';
+import {loadLightmap,fetchLightmap,versionOf} from './lightmap.mjs?v=d84c9a1eb5';
 import {kitchenColliders} from './kitchen.mjs?v=b9b650fbe8';
 import {textile,textileNormal,textileDetail,textileNormalScale} from './textiles.mjs?v=38a84f72f7';
 import {masterBedding,hideExportedBedding,prepareBedding,beddingReady} from './bedding.mjs?v=b890fc39fc';
@@ -741,7 +741,7 @@ async function initScene(buffer,bake){
   const hash=crypto.subtle.digest('SHA-256',buffer).then(h=>Array.from(new Uint8Array(h),v=>v.toString(16).padStart(2,'0')).join(''));
   lightmap=await loadLightmap(renderer,hash,lighting,{upCoves:(data.litCoves||[]).map(i=>data.coves[i]),prefetched:bake});
   reflections=new ReflectionProbes(probeRooms(data),captureSize(renderer,mobile));
-  const grid=async file=>new Uint16Array(await (await fetch('./assets/'+file+'?v='+lightmap.data.contextSha256)).arrayBuffer());
+  const grid=async file=>new Uint16Array(await (await fetch('./assets/'+file+'?v='+versionOf(file,lightmap.data.contextSha256))).arrayBuffer());
   localLight=field(data,lightmap.data.probes,...await Promise.all([grid(lightmap.data.dayOff.probes),grid(lightmap.data.night.probes)]));
   lighting.uniforms={...finishes,circuitField:{value:localLight.tex},circuitNight:{value:0},rollerLift:{value:new Float32Array(8).fill(1)},blindDay:{value:new THREE.Vector4(1,1,1,1)},...solar,...lightmap.probes.uniforms,...reflections.uniforms,...pocketUniforms(data)};
   mats.art=artwork();const sheer=curtainMaterial(mats.curtain);sheer.userData.translucency=.75;
