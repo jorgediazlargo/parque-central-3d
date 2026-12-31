@@ -9,7 +9,7 @@ if(document.documentElement.dataset.sin){fallo('Este navegador no puede mostrar 
 const total=+localStorage.getItem('piel-bytes')||3.2e7;let leido=0,visto=0;
 const avanza=n=>{leido+=n;if(!document.body.classList.contains('loading'))return;const p=Math.min(97,leido/(globalThis.__v?.espera||total)*100)|0;if(p<=visto)return;visto=p;$('loadbar').firstElementChild.style.transform=`scaleX(${p/100})`;$('loadbar').setAttribute('aria-valuenow',p);$('enter').textContent=`Cargando vivienda… ${p} %`;};
 globalThis.__baja=avanza;
-let V,P;try{[P]=await Promise.all([fetch('datos/planta.json').then(r=>r.json()),import('./visor.js?v=b84f4aafe6')]);V=globalThis.__v;}catch(e){console.error(e);fallo('No se ha podido abrir la casa. Recarga la página; si sigue igual, prueba con Chrome o Safari al día.');throw e;}
+let V,P;try{[P]=await Promise.all([fetch('datos/planta.json').then(r=>r.json()),import('./visor.js?v=63f6d9c661')]);V=globalThis.__v;}catch(e){console.error(e);fallo('No se ha podido abrir la casa. Recarga la página; si sigue igual, prueba con Chrome o Safari al día.');throw e;}
 if(!V.espera)localStorage.setItem('piel-bytes',leido);V.ui=true;V.quieto=true;
 const cam=V.cam;let jugando=false,arr=null,avisoT,estancia='';
 const avisa=t=>{$('notice').textContent=t;$('notice').classList.add('visible');clearTimeout(avisoT);avisoT=setTimeout(()=>$('notice').classList.remove('visible'),2200);};

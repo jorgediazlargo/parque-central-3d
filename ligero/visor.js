@@ -61,6 +61,9 @@ const set=(u,v)=>{const t=u.t,l=u.l;switch(t){case 0x1406:gl.uniform1fv(l,v);bre
 const alto=async n=>{if(Q.get('solo')!==n)return;gl.finish();V.listo=true;await new Promise(()=>{});};
 if(Q.has('solo')){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHeight*devicePixelRatio;gl.clear(gl.COLOR_BUFFER_BIT);}await alto('lienzo');
 const indice=json('astc.json').catch(()=>({})),C=await(GZ?fetch(D+'casa.json.gz'):Promise.reject()).then(r=>{if(!r.ok)throw 0;V.baja?.(+r.headers.get('content-length')||0);return new Response(suelto(r)).json();}).catch(()=>json('casa.json'));
+// The pores of the porcelain are cut in texels of the WHOLE picture (poreCut), but a material may be here only in a coarser copy: measured in that one, the cuts fell on other places of the picture
+// (joints, shadows) and drew bricks all over the floor. So the size of the whole picture is written down, and the level it is compared with is counted from the copy that is in.
+{const PORO=C.texs[C.draws.find(d=>d.tx.poreMap)?.tx.poreMap[0]];let n=0;if(PORO)for(const p of C.progs)if(p.f.includes('poreMap'))p.f=p.f.replace(/extent\s*=\s*vec2\(\s*textureSize\(\s*poreMap\s*,\s*0\s*\)\s*\)/g,()=>(n++,`extent=vec2(${PORO.w}.,${PORO.h}.)`)).replace(/textureLod\(\s*poreMap\s*,\s*coord\s*,\s*3\.55\s*\)/g,()=>(n++,'textureLod(poreMap,coord,3.55-log2(extent.x/float(textureSize(poreMap,0).x)))'));if(PORO&&(!n||n%2))V.err.push('poros '+n);}
 const ASTC=gl.getExtension('WEBGL_compressed_texture_astc'),EA=Q.get('astc')!=='0'&&(!Q.has('bc')&&ASTC||gl.getExtension('EXT_texture_compression_bptc')||ASTC),ALM=!Q.has('foto')&&Q.get('res')!=='0'&&EA&&C.niveles;
 if(EA&&(Q.has('bc')||!ASTC)&&'texStorage2D' in gl)PASA=pasador();V.bc=!!PASA;
 // The browser's own store on disk, one for each version of the house.
